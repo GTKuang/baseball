@@ -466,6 +466,7 @@ function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
 
 /* ---------- 進攻動作 ---------- */
 /* ---------- 挑戰判決（電視輔助）：跑壘對決結束後，被判輸的一方可以挑戰，每隊每場 2 次，成功不扣 ---------- */
+const REV_MAX = 10;
 function act(s, choice) {
   const P = s.pending; if (!P || s.rev) return;
   const can = !s._noRev && s.human.some(Boolean) && P.type !== 'coin';
@@ -476,6 +477,7 @@ function act(s, choice) {
   if (!snap || !dl.length) return;
   const L = dl[dl.length - 1], loser = L.win ? L.def : L.off, winner = L.win ? L.off : L.def;
   if (!s.revLeft) s.revLeft = s.teams.map(() => 2);
+  if (Math.abs(L.tot[0] - L.tot[1]) > REV_MAX) return;   // 差距超過 10 點的對決不能挑戰
   if (s.revLeft[loser] > 0) s.rev = { snap, choice, k: L.k, evn: L.evn, win: L.win, tot: L.tot, what: L.what, runner: L.runner, off: L.off, def: L.def, loser, winner };
 }
 function review(s, team) {
@@ -497,7 +499,7 @@ function review(s, team) {
 function noReview(s) { s.rev = null; }
 function cpuReview(s) {
   const R = s.rev; if (!R) return null;
-  if (Math.abs(R.tot[0] - R.tot[1]) <= 12) return review(s, R.loser);
+  if (Math.abs(R.tot[0] - R.tot[1]) <= REV_MAX) return review(s, R.loser);
   noReview(s); return { flip: false, none: true };
 }
 function actCore(s, choice) {
@@ -638,7 +640,7 @@ function bat(s, power) {
     const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), inf = !!INF[pos];
     Object.assign(e, { r2, vel, pw: PW, extra, d2, lo, hi, fname: f.n, pos, al: alignOK(s) ? align(s).of + (align(s).inf ? 'I' : '') : '' });
     if (d2 <= 0) res = inf ? 'POP' : 'FLY';
-    else if (d2 >= 100) res = inf ? '2B_IF' : 'HR';
+    else if (d2 >= 100) res = pos === 'C' ? '1B_OVER' : inf ? '2B_IF' : 'HR';   // 捕手區最多一壘安打
     else if (d2 >= lo && d2 <= hi) res = inf ? 'GO' : 'FLY';
     else if (d2 < lo) res = inf ? '1B_IF' : '1B_OF';
     else res = inf ? '1B_OVER' : '2B_OF';

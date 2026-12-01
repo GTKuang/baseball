@@ -76,8 +76,8 @@ function lineScore(s) {
   };
   return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
-function top(back, slim, extra) {
-  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">Dice Skipper<small>2026 MLB Edition</small></div><div class="row">${extra || ''}<button class="ghost" data-act="bug" aria-label="Report a problem">🐞 Report</button>${back ? `<button class="ghost" data-act="home">Home</button>` : ''}</div></div>`;
+function top(back, slim) {
+  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">Dice Skipper<small>2026 MLB Edition</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="Report a problem">🐞 Report</button>${back ? `<button class="ghost" data-act="home">Home</button>` : ''}</div></div>`;
 }
 function playerStats(p) {
   if (p.kind === 'P') return `Stamina ${p.sta} · Control ${p.ctl} · Stuff ${p.vel}`;
@@ -88,11 +88,30 @@ function playerStats(p) {
 function statChips(p, sta) {
   const c = (k, v) => `<span><i>${k}</i>${v}</span>`;
   if (p.kind === 'P') return c('STA', sta != null ? sta : p.sta) + c('CTL', p.ctl) + c('STF', p.vel) + c('K', '1–' + p.tb.K[1]) + c('BB', p.tb.BB[0] + '–100') + c('IF', zInf(p.tb)) + c('OF', zOf(p.tb));
-  return c('CON', p.sk) + c('POW', p.pw) + c('SPD', p.sp) + c('ARM', p.ar) + c('RNG', p.lo + '–' + p.hi);
+  return c('CON', p.sk) + c('POW', p.pw) + c('SPD', p.sp) + c('ARM', p.ar) + c('RNG', p.hi - p.lo);
+}
+/* 守備範圍：版面窄的地方只顯示「上限 − 下限」的大小，點球員名字看完整數據 */
+function rngW(p, pos) { const [lo, hi] = E.fieldRange(p, pos); return hi - lo; }
+function pFind(id) { return (G.L && G.L.pl && G.L.pl[id]) || PL[id]; }
+function pinfoModal(m) {
+  const p = pFind(m.id); if (!p) return '';
+  const row = (k, v) => `<tr><td class="l">${k}</td><td class="num">${v}</td></tr>`;
+  let body = '';
+  if (p.kind === 'P') {
+    const Z = ['K', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'BB'];
+    body = `<table class="t">${row('Stamina', p.sta)}${row('Control', p.ctl)}${row('Stuff', p.vel)}</table>
+    <h3>Contact zones</h3><table class="t"><thead><tr><th class="l">Zone</th><th>Points</th><th>Size</th></tr></thead><tbody>${Z.filter(k => p.tb[k]).map(k => { const [a, b] = p.tb[k]; return `<tr><td class="l">${k === 'K' ? 'Strikeout' : k === 'BB' ? 'Walk' : ZH[k]}</td><td class="num">${a}–${b}</td><td class="num">${Math.max(0, b - a + 1)}</td></tr>`; }).join('')}</tbody></table>`;
+  } else {
+    body = `<table class="t">${row('Contact', p.sk)}${row('Power', p.pw)}${row('Speed', p.sp)}${row('Arm', p.ar)}</table>
+    <h3>Range at each position</h3><table class="t"><thead><tr><th class="l">Position</th><th>Lower–upper</th><th>Size</th></tr></thead><tbody>${E.POS.map(k => { const [lo, hi] = E.fieldRange(p, k), own = p.pos.includes(k); return `<tr class="${own ? '' : 'mute'}"><td class="l">${ZH[k]}${own ? '' : ' ' + '(unfamiliar)'}</td><td class="num">${lo}–${hi}</td><td class="num"><b>${hi - lo}</b></td></tr>`; }).join('')}</tbody></table>
+    <p class="mute">Size = upper − lower; bigger is better. Grey rows are unfamiliar positions, already reduced.</p>`;
+  }
+  return `<div class="modal" role="dialog" aria-modal="true"><div class="card pinfo"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(p.n)}</h2><button class="go" data-act="pclose">Close</button></div>
+  <p class="mute">${esc(p.tm || '')}${p.kind === 'P' ? '' : '・' + p.pos.join('/')}</p>${body}</div></div>`;
 }
 function prow(p, o) {
   const meta = p.kind === 'P' ? `${esc(p.tm)} · ${p.th === 'L' ? 'LHP' : 'RHP'} · ${esc(p.role)} · ${esc(p.ty)}` : `${esc(p.tm)} · Bats ${p.b === 'L' ? 'L' : p.b === 'S' ? 'S' : 'R'} · ${p.pos.join('/')}`;
-  return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b>${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
+  return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b class="pn" data-act="pinfo" data-v="${p.id}">${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
   <div class="st">${statChips(p, o.sta)}</div>${o.ex ? `<div class="ex">${o.ex}</div>` : ''}
   <div class="sd">${o.price ? `<span class="pr">${o.price}</span>` : ''}${o.btn ? `<span class="bt">${o.btn}</span>` : ''}</div></div>`;
 }
@@ -124,6 +143,10 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/01', 'Replay challenges are now only allowed when the duel was within 10 points: 80 vs 60 can\'t be challenged, 80 vs 75 can. The re-roll still ignores speed and arm, and the original winner adds his margin (+5 in that example)'],
+  ['2026/12/01', 'Fielding range is easier to read: player lists, the mini field and lineup tables now show just the range size (upper − lower), bigger is better. Tap a player\'s name for full stats, including the lower and upper limits at every position'],
+  ['2026/12/01', 'Fix: balls hit to the catcher zone are now singles at most (a second roll of 100+ used to make them doubles down the line)'],
+  ['2026/12/01', 'Replay challenge buttons rearranged: "No challenge, play on" is now on the left where the bat button usually is, and the challenge buttons moved to the right so a quick double tap won\'t challenge by mistake'],
   ['2026/12/01', 'Season pitching decisions now follow the official scoring rules: the win goes to the pitcher of record when his team takes the lead for good (a starter needs 5 innings, otherwise the most-used reliever gets it), the loss to the pitcher who gave up the go-ahead lead; saves require entering in a save situation and finishing the game (lead of 3 or less and 1+ inning, tying run on base, at bat or on deck, or 3+ innings); holds are now tracked. New Saves and Holds leaderboards'],
   ['2026/12/01', 'Fix: when the third out comes on a close play, the replay challenge is offered before the inning changes (it used to ask after the switch)'],
   ['2026/12/01', 'Season diving plays: after an outfield diving catch the fielder is on the ground, so the runner on third scores on the sac fly without a duel'],
@@ -176,12 +199,12 @@ function vRules() {
   return `${top(true)}<div class="card"><h2>Rules</h2>
   <h3>Hitting: two 100-sided dice</h3>
   <p>Die 1 = roll − pitcher Control + batter Contact, read against the pitcher's chart: the strikeout zone (or ≤ 0) is a strikeout, the walk zone is a walk, anything else goes to a fielder's zone. Over 100 goes straight to the outfield (random left, center or right) and the excess is added to die 2.</p>
-  <p>Die 2 = roll − pitcher Stuff + batter Power, read against that fielder's range: inside the range is an out (groundout or flyout); below the range is an infield single or bloop single; above the range is a single through the infield (to the catcher's zone: a single down the line the catcher can't reach) or a double over the outfielder's head; 100 or more is a double on the infield and a home run in the outfield; 0 or less is an overpowered foul out or popup.</p>
+  <p>Die 2 = roll − pitcher Stuff + batter Power, read against that fielder's range: inside the range is an out (groundout or flyout); below the range is an infield single or bloop single; above the range is a single through the infield (to the catcher's zone: a single down the line the catcher can't reach) or a double over the outfielder's head; 100 or more is a double on the infield (still a single in the catcher zone) and a home run in the outfield; 0 or less is an overpowered foul out or popup.</p>
   <h3>Pitcher fatigue</h3><p>Past his stamina, the first batter costs 10 Control and 10 Stuff, the second 20, and so on, down to a floor of −10.</p>
   <h3>Baserunning duels</h3><p>Runner's roll + Speed against the fielder's roll + Arm; higher wins, ties go to the defense. Catcher +10 on steals of third; runner +20 when the bunt throw goes to a base without a force; on a sac fly the outfielder's arm adjusts to the depth of the fly: +2 for each point die 2 is below 50 and −2 for each point above (deeper flies are easier to score on); a tag from second to third also uses fly depth, with baselines of 60 in left, 50 in center and 40 in right: +2 arm per point below the baseline, −2 per point above, and no runner bonus; runner on second trying to score on a single +20 (+30 with two outs); other runners taking an extra base on a hit +10 with two outs; runner tagging from third on a sac fly +20.</p>
   <h3>Tactics</h3><p>Steal second, steal third, double steal with runners on first and third (the defense chooses to throw to second or home), sacrifice bunt, squeeze, drag bunt, sac fly, the lead runner taking an extra base on a hit; turn a double play on a grounder with a runner on first (first the throw to second against the runner, +70 arm for the second baseman or shortstop and +50 for the corners, a late throw meaning everyone is safe; then the relay to first against the batter, +20, with left-handed batters +5 because they start closer to first); with a runner on third, the offense chooses whether he breaks for home (forced with the bases loaded); if the defense throws home, the fielder loses 1 arm for each point die 2 is from 50.</p>
   <h3>Season mode</h3><p>Six teams snake-draft from the same pool of 300 position players and 200 pitchers. Each roster holds up to 15 position players and 10 pitchers, with a monthly payroll cap of $70M in season one, rising $5M per year. You start with $100M in cash and pay a quarter of the monthly payroll every 4 days; if cash goes negative, it's game over. Each game earns gate revenue from your own team's hits, extra-base hits, home runs, leadoff homers, runs, strikeouts, double plays, 1-2-3 innings, steals and quality starts (6+ innings, 3 or fewer runs), plus special bonuses: walk-off $0.5M, grand slam $0.4M, 3-hit game $0.1M per player, two-homer game $0.3M, complete game $0.4M, shutout $0.8M, save $0.2M, caught stealing $0.1M each, comeback from 4+ down $0.5M, extra-inning win $0.3M. Season awards pay the player's club: MVP and Cy Young $3M each, stat titles $1M each, All-League and Gold Gloves $0.5M each, Rookie of the Year $1M. Base gate is $1.7M at home and $1.2M on the road; winning or losing doesn't change revenue. A season is 120 games, all three-game series, split into two halves of 60. The two half-season winners plus the best remaining full-season record make the playoffs: the half winner with the better full-season record goes straight to the World Series (best of seven); the other two play a best-of-five playoff series, with the half winner starting up 1-0. If one team wins both halves, the second and third best full-season records play the playoff series. Pitcher stamina: starters lose 1 per batter faced and relievers 2; a day off restores 10. Once in-game stamina runs out, the fatigue rule applies (−10 per batter). When down by 6 or more, you can send a position player to pitch: Control and Stuff −8, unlimited stamina, no season stamina used. Diving plays: when an infield ball goes up to 5 past the fielder's range, or an outfield ball lands up to 5 short of or past it, the defense may dive. Both sides roll; the hitter adds 10 for every point past the range and is safe with the higher roll (ties go to the fielder). After an infield dive the throw to first is a duel against the batter's speed; an outfield diving catch lets the runner on third score without a duel, and a missed outfield dive turns a double into a triple. The fielder then rolls for injury: 1–70 fine, 71–90 leaves the game, 91–95 also misses the next game, 96–99 misses 2 games, 100 misses 3. Every week each player's training item is rolled and may go up or down. Offseason raises: players you don't raise won't improve next season, +5% is normal, +10% improves the odds of growth.</p>
-  <h3>Replay challenges</h3><p>After any baserunning duel (steals, throws home, tag plays, the batter racing a double play and so on), the side that lost the call can challenge, twice per team per game; a successful challenge isn't used up. Both teams re-roll one die with no speed or arm, and the original winner adds his winning margin (50 vs 70 means +20 for the winner). If the challenger rolls higher, the call is overturned; a tie means the call stands.</p>
+  <h3>Replay challenges</h3><p>After any baserunning duel (steals, throws home, tag plays, the batter racing a double play and so on), if the two totals were within 10 points, the side that lost the call can challenge, twice per team per game; a successful challenge isn't used up. Both teams re-roll one die with no speed or arm, and the original winner adds his winning margin (50 vs 70 means +20 for the winner). If the challenger rolls higher, the call is overturned; a tie means the call stands.</p>
   <h3>Power swing</h3><p>Before the at-bat you can choose a power swing: Contact −15 and Power +10 for that at-bat. More strikeouts and fewer walks, but more extra-base hits when you make contact. A good gamble with two outs and nobody on, or when you're behind and need the long ball.</p>
   <h3>Bunting</h3><p>The ball goes at random to the first baseman, third baseman or catcher, and one die is rolled (no ratings apply). <b>Sacrifice / squeeze</b>: inside that fielder's range, the defense can take the out at first or throw to second, third or home to duel the lead runner (runner +20 without a force); outside the range the bunt works: the batter is out and every runner moves up. <b>Drag bunt</b> (bases empty): the batter's Speed duels the fielder's Arm for first, and winning is an infield hit; inside the range means the fielder got to it quickly, Arm +30.</p>
   <h3>Draft</h3><p>Opening draft: $15, 1–2 stars only, and you need 9 position players and 3 pitchers. Before the 3rd inning you get $10 and can take up to 4 stars; before the 5th, 7th, 9th... $10 with up to 5 stars. Stars are the price, and money doesn't carry over. The draft snakes, with the visitors picking first.</p>
@@ -225,7 +248,7 @@ function midRoster(s, t) {   // 換局選秀：列出這隊所有還能上場的
   const pen = T.pen.map(id => line('Bullpen', id, pit(id, PL[id].sta))).join('');
   const SP = { C: [50, 90], '1B': [76, 60], '2B': [63, 42], '3B': [24, 60], SS: [37, 42], LF: [18, 22], CF: [50, 10], RF: [82, 22] };
   const dia = `<div class="subfield mini">${fieldSVG({})}${E.POS.filter(k => T.field[k]).map(k => { const id = T.field[k], p = PL[id], [lo, hi] = E.fieldRange(p, k), warn = !p.pos.includes(k);
-    return `<div class="chip f" style="left:${SP[k][0]}%;top:${SP[k][1]}%"><b>${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${lo}–${hi}</span></div>`; }).join('')}</div>`;
+    return `<div class="chip f" style="left:${SP[k][0]}%;top:${SP[k][1]}%"><b>${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${hi - lo}</span></div>`; }).join('')}</div>`;
   return `${dia}<div class="mlist"><div class="mh">Position players</div>${field}${bench || ''}<div class="mh">Pitchers</div>${cur}${pen || '<div class="mute" style="padding:2px 0">Bullpen is empty</div>'}</div>`;
 }
 function rosterBox(s, t) {
@@ -289,9 +312,9 @@ function vLineup() {
   const L = G.lu, posOf = id => Object.keys(L.field).find(k => L.field[k] === id);
   const rows = L.order.map((id, i) => {
     const p = PL[id], pos = posOf(id);
-    const rng = pos === 'DH' ? '—' : E.fieldRange(p, pos).join('–');
+    const rng = pos === 'DH' ? '—' : rngW(p, pos);
     const warn = pos !== 'DH' && !p.pos.includes(pos);
-    return `<tr><td class="num">${i + 1}</td><td class="l"><b>${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span></td>
+    return `<tr><td class="num">${i + 1}</td><td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span></td>
     <td class="l"><select data-lupos="${id}" aria-label="Position">${E.SLOTS.map(k => `<option value="${k}" ${k === pos ? 'selected' : ''}>${ZH[k]}</option>`).join('')}</select></td>
     <td class="num ${warn ? 'tired' : ''}">${rng}</td><td>${p.sk}/${p.pw}/${p.sp}</td>
     <td><button class="ghost" data-act="up" data-v="${i}" aria-label="Move up">↑</button><button class="ghost" data-act="down" data-v="${i}" aria-label="Move down">↓</button></td></tr>`;
@@ -319,7 +342,7 @@ function reviewView(s) {
   const R = s.rev, safe = R.win, lab = `Call: ${esc(PL[R.runner].n)} ${safe ? 'safe' : 'out'} (${R.tot[0]} vs ${R.tot[1]}). Challenge the call?`;
   const btn = t => { const mine = t === R.loser, ok = mine && s.human[t] && s.revLeft[t] > 0;
     return `<button class="${ok ? 'go' : ''}" data-act="rev" data-v="${t}" ${ok ? '' : 'disabled'}>${esc(s.names[t])} challenge<small>${mine ? `${s.revLeft[t]} left` : 'call went their way'}</small></button>`; };
-  return `<div class="prompt">${lab}</div><div class="acts">${btn(R.off)}${btn(R.def)}${s.human[R.loser] ? `<button data-act="revno">No challenge, play on</button>` : ''}</div>
+  return `<div class="prompt">${lab}</div><div class="acts">${s.human[R.loser] ? `<button data-act="revno">No challenge, play on</button>` : ''}${btn(R.off)}${btn(R.def)}</div>
   <p class="mute" style="margin:6px 0 0">On a challenge both teams re-roll one die with no speed or arm; the original winner adds his winning margin (${Math.abs(R.tot[0] - R.tot[1])}). If the challenger rolls higher, the call is overturned. Two per team per game, and a successful challenge isn't used up.${s.human[R.loser] ? '' : ' The computer is deciding whether to challenge…'}</p>`;
 }
 function actionsView() {
@@ -503,6 +526,7 @@ function bkModal() {
 }
 function modalView() {
   const m = G.modal; if (!m) return '';
+  if (m.kind === 'pinfo') return pinfoModal(m);
   if (m.kind === 'bug') return bugModal();
   if (m.kind === 'backup') return bkModal();
   const s = G.s, T = s.teams[m.t];
@@ -527,7 +551,7 @@ function modalView() {
     const p = PL[id], pos = posOf(id), on = s.bases.indexOf(id), [x, y] = SPOT[pos];
     const warn = pos !== 'DH' && !p.pos.includes(pos);
     return `<div class="chip f${G.sel === 'f' + i ? ' sel' : ''}" style="left:${x}%;top:${y}%" data-act="slot" data-v="${i}" data-drag="f${i}" data-drop="${i}">
-      <b>${i + 1}. ${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${ZH[pos]}${pos !== 'DH' ? ' ' + E.fieldRange(p, pos).join('–') : ''}</span>
+      <b>${i + 1}. ${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${ZH[pos]}${pos !== 'DH' ? ' ' + rngW(p, pos) : ''}</span>
       <span class="mute">${p.sk}/${p.pw}/${p.sp}/${p.ar}</span>${on >= 0 && m.t === E.offT(s) ? `<i class="onb">on ${E.BASE_ZH[on]}</i>` : ''}</div>`;
   };
   return `<div class="modal" role="dialog" aria-modal="true"><div class="card subcard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(s.names[m.t])}: subs and positions</h2><button class="go" data-act="close">Done</button></div>
@@ -647,18 +671,13 @@ function dayLabel(L) {
 }
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.capOf(L.year), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
-  const rb = L.phase !== 'over' ? `<button class="${G.resetPending ? 'warn' : 'ghost'}" data-act="sreset" title="Press again to go to the new-league screen. Your current league is kept until you actually start a new one">${G.resetPending ? 'Sure? Press again' : 'Start over'}</button>` : '';
-  return `${top(true, true, rb)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
+  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
   <div class="row"><span>Cash <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>Payroll <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / cap ${$M(cap)}</span><span class="mute">Weekly pay ${money(pay / 4)}</span>${R ? `<span>Record <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', 'Overview'], ['roster', 'Roster & training'], ['market', 'Market'], ['stats', 'Standings & leaders']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
-  return vSeasonBody();
-}
-function vSeasonBody() {
-  const L = G.L;
   if (L.phase === 'draft') return vSDraft();
   if (L.phase === 'over') return `${seasonTop()}<div class="card" style="max-width:640px"><h2>Game over</h2><p>${TN(L.human)} ran out of money in season ${L.over.year} (${money(L.over.cash)}) and the league took over the club.</p>
     <p class="mute">History: ${L.hist.length ? L.hist.map(h => `Season ${h.year} ${h.rec[L.human][0]}-${h.rec[L.human][1]}${h.champ === L.human ? ' (champions)' : ''}`).join(', ') : 'none'}</p><button class="go" data-act="snew">Start a new season</button></div>`;
@@ -791,9 +810,9 @@ function vSRoster() {
   const grow = p => p.grow ? `<span class="${p.grow > 0 ? 'up' : 'tired'}">${p.grow > 0 ? '+' : ''}${p.grow}</span>` : '';
   const orderRows = lu.order.map((id, i) => {
     const p = L.pl[id], pos = posOf(id), warn = pos !== 'DH' && pos && !p.pos.includes(pos);
-    return `<tr><td class="num">${i + 1}</td><td class="l"><b>${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span> ${injTag(id)}</td>
+    return `<tr><td class="num">${i + 1}</td><td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span> ${injTag(id)}</td>
     <td class="l"><select data-slpos="${id}" aria-label="Position">${E.SLOTS.map(k => `<option value="${k}" ${k === pos ? 'selected' : ''}>${ZH[k]}</option>`).join('')}</select></td>
-    <td class="num ${warn ? 'tired' : ''}">${pos === 'DH' ? '—' : E.fieldRange(p, pos).join('–')}</td><td class="num">${avg(id)}</td>
+    <td class="num ${warn ? 'tired' : ''}">${pos === 'DH' ? '—' : rngW(p, pos)}</td><td class="num">${avg(id)}</td>
     <td><button class="ghost" data-act="slup" data-v="${i}" aria-label="Move up">↑</button><button class="ghost" data-act="sldown" data-v="${i}" aria-label="Move down">↓</button><button class="ghost" data-act="slout" data-v="${i}" aria-label="Remove from lineup">✕</button></td></tr>`;
   }).join('');
   const benchF = F.filter(id => !lu.order.includes(id));
@@ -922,9 +941,8 @@ function seasonBack() {
 function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
-    case 'season': G.resetPending = false; G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
-    case 'sreset': if (!G.resetPending) { G.resetPending = true; toast('Press again to go to the new-league screen. Your current league is kept until you actually start a new one'); render(); return true; } // falls through to snew on second press
-    case 'snew': G.resetPending = false; G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
+    case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
+    case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
@@ -1173,6 +1191,8 @@ app.addEventListener('click', ev => {
     case 'dopp': E.posPitch(s, G.modal.t, v); G.seen = s.evn; G.modal = null; render(); save(); break;
     case 'mpitch': G.modal = { kind: 'pitch', t: +v }; render(); break;
     case 'msub': G.modal = { kind: 'sub', t: +v }; G.sel = null; render(); break;
+    case 'pinfo': G.modal = { kind: 'pinfo', id: v, back: G.modal }; render(); break;
+    case 'pclose': G.modal = G.modal && G.modal.back || null; render(); break;
     case 'close': G.modal = null; G.sel = null; G.lastErr = null; render(); break;
     case 'bug': G.modal = { kind: 'bug' }; render(); break;
     case 'backup': G.modal = { kind: 'backup' }; G.bk = {}; render(); bkMake().then(c => { if (G.modal && G.modal.kind === 'backup') { G.bk.code = c; render(); } }); break;
