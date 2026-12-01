@@ -67,14 +67,14 @@ function buntBar(e, anim, T) {
 }
 function duelBox(e, anim, T) {
   const L = timeline(e);
-  return `<div class="duel"><div class="dr"><span>${esc(e.runner)}<small>跑速 ${e.att}</small></span><b class="die" id="tk1">${anim ? '--' : e.ra}</b><b class="tot${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${e.ra + e.att}</b></div>
-  <div class="dr"><span>${esc(e.dfnName)}<small>肩膀 ${e.dfn}</small></span><b class="die r" id="tk2">${anim ? '--' : e.rd}</b><b class="tot${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${e.rd + e.dfn}</b></div></div>`;
+  return `<div class="duel"><div class="dr"><span>${esc(e.runner)}<small>${e.labs ? esc(e.labs[0]) + ' +' : '跑速 '}${e.att}</small></span><b class="die" id="tk1">${anim ? '--' : e.ra}</b><b class="tot${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${e.ra + e.att}</b></div>
+  <div class="dr"><span>${esc(e.dfnName)}<small>${e.labs ? esc(e.labs[1]) : '肩膀 ' + e.dfn}</small></span><b class="die r" id="tk2">${anim ? '--' : e.rd}</b><b class="tot${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${e.rd + e.dfn}</b></div></div>`;
 }
 function panel(e, anim, T) {
   if (!e) return '<div class="dice"><p class="mute">按下「打擊」開始這個打席。</p></div>';
   const L = timeline(e);
   let body = '', res = '', cls = '';
-  if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = HITS.includes(e.res) ? 'good' : 'bad'; }
+  if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = e.dive ? '' : HITS.includes(e.res) ? 'good' : 'bad'; }
   else if (e.k === 'bunt') { body = buntBar(e, anim, T); res = e.inside ? (e.kind === 'drag' ? '很快接到球，肩膀 +30' : '守備員處理到球') : (e.kind === 'drag' ? '點到空檔！拼一壘' : e.kind === 'sq' ? '強迫取分成功' : '犧牲觸擊成功'); cls = e.inside ? 'bad' : 'good'; }
   else if (e.k === 'duel') { body = `<div class="mute">${esc(e.what)}${e.extra ? '・' + esc(e.extra) : ''}</div>` + duelBox(e, anim, T); res = e.win ? '安全！' : '出局！'; cls = e.win ? 'good' : 'bad'; }
   else return `<div class="dice"><p>${esc(e.text || '')}</p></div>`;
@@ -109,7 +109,7 @@ function ballSVG(e, anim, T, FP, n) {
   }
   if (e.k !== 'pa' || !e.pos) return '';
   const L = landing(e, FP); if (!L) return '';
-  const lab = e.res === 'HR' ? '全壘打！' : L.out ? '出局' : '安打';
+  const lab = e.dive ? '撲接？' : e.res === 'HR' ? '全壘打！' : L.out ? '出局' : '安打';
   if (!anim) return ring(L.to, L.out) + label(L.to, lab, L.out);
   const tl = timeline(e), b = tl.ball * T, d = (L.ground ? 0.55 : tl.fly) * T;
   let path;
@@ -429,6 +429,7 @@ function play(e, T) {
       const flyEnd = L.ball + (['GO', '1B_IF', '1B_OVER', '2B_IF'].includes(e.res) ? 0.55 : L.fly);
       if (['GO', 'FLY', 'POP'].includes(e.res)) at(flyEnd + (e.res === 'GO' ? L.thr : 0), () => Snd.mitt());
       if (e.res === 'HR') { at(flyEnd - 0.2, () => cheer('全壘打！', 3)); at(flyEnd + 0.3, () => batFlip(e, T, FLIP)); }
+      else if (e.dive) { }
       else if (e.res === '2B_OF' || e.res === '2B_IF') at(flyEnd, () => cheer('二壘安打！', 1));
       else if (e.res.startsWith('1B')) at(flyEnd, () => cheer('安打！', 1));
     }
