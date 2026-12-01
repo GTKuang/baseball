@@ -143,6 +143,8 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/01', 'Pitcher cards now show a stamina bar with the batters he has left: yellow under 50%, red under 30%'],
+  ['2026/12/01', 'Clearer wording: hit results and zones now spell out the fielder ("Single past the second baseman", "Hit to the shortstop") so a single past the 2B no longer reads like a double'],
   ['2026/12/01', 'Replay challenges are now only allowed when the duel was within 10 points: 80 vs 60 can\'t be challenged, 80 vs 75 can. The re-roll still ignores speed and arm, and the original winner adds his margin (+5 in that example)'],
   ['2026/12/01', 'Fielding range is easier to read: player lists, the mini field and lineup tables now show just the range size (upper − lower), bigger is better. Tap a player\'s name for full stats, including the lower and upper limits at every position'],
   ['2026/12/01', 'Fix: balls hit to the catcher zone are now singles at most (a second roll of 100+ used to make them doubles down the line)'],
@@ -328,6 +330,11 @@ function vLineup() {
 }
 
 /* ---------- 比賽 ---------- */
+/* 投手體力條：剩餘人次 ÷ 體力，低於 50% 變黃、低於 30% 變紅 */
+function staBar(label, rem, max) {
+  const f = max > 0 ? Math.max(0, Math.min(1, rem / max)) : 0, cls = f < 0.3 ? 'sred' : f < 0.5 ? 'syel' : '';
+  return `<div class="bar ${cls}"><span>${label}</span><u><i style="width:${Math.round(f * 100)}%"></i></u><span class="num">${Math.max(0, rem)}</span></div>`;
+}
 function bar(label, v) { return `<div class="bar"><span>${label}</span><u><i style="width:${Math.max(0, Math.min(100, v * 2))}%"></i></u><span class="num">${v}</span></div>`; }
 const T = () => fast() ? 0.35 : 1;
 function diceView() { return window.YQA.panel(G.cur, G.animNow, T()); }
@@ -433,7 +440,7 @@ function vPlay() {
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab} · Outs ${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)} <small class="mute">bats ${bt.b}</small></div>${bar('Contact', bt.sk)}${bar('Power', bt.pw)}${bar('Speed', bt.sp)}</div>
-    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}<div class="st">${pt.role === 'POS' ? `${bfShow} BF · unlimited` : `${bfShow}/${pt.sta} BF`}${tired}</div></div></div>
+    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}${pt.role === 'POS' ? '' : staBar('Stamina', pt.sta - bfShow, pt.sta)}<div class="st">${pt.role === 'POS' ? `${bfShow} BF · unlimited` : `${bfShow}/${pt.sta} BF`}${tired}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} batting</span>${diceView()}</div>
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired)}</div>
