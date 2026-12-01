@@ -37,12 +37,12 @@ function bar1(e, anim, T) {
   segs += seg(tb.BB[0], 100, COL.BB, 'BB');
   const oz = e.d1 > 100 && tb[e.zone] ? tb[e.zone] : null;   // 超過 100：游標停在隨機抽到的外野區
   const x = e.d1 <= 0 ? 0 : oz ? (oz[0] + oz[1]) / 2 - 0.5 : e.d1 > 100 ? 100 : e.d1 - 0.5;
-  const zone = e.d1 <= 0 ? '≤ 0: strikeout' : e.zone === 'K' ? 'Strikeout zone' : e.zone === 'BB' ? 'Walk zone' : e.over100 ? `Over 100 → random fly to ${esc(posName(e.zone))}, die 2 +${e.over100}` : `${esc(posName(e.zone))} zone`;
+  const zone = e.d1 <= 0 ? '≤ 0: strikeout' : e.zone === 'K' ? 'Strikeout zone' : e.zone === 'BB' ? 'Walk zone' : e.over100 ? `Over 100 → random fly to the ${esc(posName(e.zone))}, die 2 +${e.over100}` : `Hit to the ${esc(posName(e.zone))}`;
   return `<div class="dbar"><div class="tk"><b id="tk1">${anim ? '--' : e.d1}</b><small>roll ${e.r1} −ctl ${e.ctl} +con ${e.sk}${e.power ? ' (power swing −15)' : ''}</small></div>
   <div class="strip">${segs}${e.d1 > 100 ? '<span class="ovr">→</span>' : ''}${cursor(x, L.t1 * T, (L.c1 - L.t1) * T, anim)}</div>
   <div class="zl${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${zone}</div></div>`;
 }
-function posName(p) { return { C: 'catcher', '1B': 'first', '2B': 'second', '3B': 'third', SS: 'short', LF: 'left', CF: 'center', RF: 'right' }[p] || p; }
+function posName(p) { return { C: 'catcher', '1B': 'first baseman', '2B': 'second baseman', '3B': 'third baseman', SS: 'shortstop', LF: 'left fielder', CF: 'center fielder', RF: 'right fielder' }[p] || p; }
 
 /* ---------- 第二顆骰：守備範圍條 ---------- */
 function bar2(e, anim, T) {
@@ -55,8 +55,8 @@ function bar2(e, anim, T) {
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
   return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>roll ${e.r2} −stuff ${e.vel} +pow ${e.pw}${e.power ? ' (power swing +10)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
-  <div class="strip">${segs}<span class="hr100">${inf ? '2B' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
-  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? 'Overpowered by the pitch' : e.d2 >= 100 ? (inf ? 'Smoked through' : 'Gone, over the wall') : e.d2 < e.lo ? 'Drops in front of the fielder' : e.d2 > e.hi ? 'Beyond the fielder\'s range' : 'Within the fielder\'s range'}</div></div>`;
+  <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '1B' : inf ? '2B' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
+  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? 'Overpowered by the pitch' : e.d2 >= 100 ? (e.pos === 'C' ? 'Down the line' : inf ? 'Smoked through' : 'Gone, over the wall') : e.d2 < e.lo ? 'Drops in front of the fielder' : e.d2 > e.hi ? 'Beyond the fielder\'s range' : 'Within the fielder\'s range'}</div></div>`;
 }
 function buntBar(e, anim, T) {
   const L = timeline(e);

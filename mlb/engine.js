@@ -8,6 +8,7 @@ const OFp = { LF: 1, CF: 1, RF: 1 };
 const MID = { '2B': 1, SS: 1, CF: 1 };
 const HIT_DIR = { '1B': 'RF', '2B': 'CF', SS: 'CF', '3B': 'LF' };
 const POS_ZH = { C: 'C', '1B': '1B', '2B': '2B', '3B': '3B', SS: 'SS', LF: 'LF', CF: 'CF', RF: 'RF', DH: 'DH' };
+const POS_FULL = { C: 'catcher', '1B': 'first baseman', '2B': 'second baseman', '3B': 'third baseman', SS: 'shortstop', LF: 'left fielder', CF: 'center fielder', RF: 'right fielder' };
 const DIR_ZH = { C: 'in front of the plate', '1B': 'toward first', '2B': 'toward second', '3B': 'toward third', SS: 'toward short', LF: 'to left', CF: 'to center', RF: 'to right' };
 const LEVELS = [
   { name: 'Wild Card', off: -2 }, { name: 'Division Series', off: 0 }, { name: 'LCS', off: 1 },
@@ -742,10 +743,10 @@ function resText(res, pos, d2) {
     case 'GO': return `Groundout ${dz}`;
     case '1B_IF': return `Infield single ${dz}`;
     case '1B_OF': return `Bloop single ${dz}`;
-    case '1B_OVER': return pos === 'C' ? 'Single slicing down the line, the catcher can\'t get to it' : `Single over the ${POS_ZH[pos]}`;
+    case '1B_OVER': return pos === 'C' ? 'Single slicing down the line, the catcher can\'t get to it' : `Single past the ${POS_FULL[pos]}`;
 
     case '2B_IF': return pos === 'C' ? 'Double hammered down the line' : `Double ripped ${dz}`;
-    case '3B_OF': return `Triple past the ${POS_ZH[pos]}`;
+    case '3B_OF': return `Triple past the ${POS_FULL[pos]}`;
     case '2B_OF': return `Double over the ${POS_ZH[pos]}'s head`;
     case 'HR': return `Home run ${dz}!`;
   }
