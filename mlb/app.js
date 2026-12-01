@@ -654,6 +654,12 @@ function seasonTop() {
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
+  const body = vSeasonBody();
+  if (L.phase === 'over') return body;
+  return body + `<div class="card" style="max-width:640px;margin-top:18px"><button class="warn" data-act="sreset">${G.resetPending ? 'Are you sure? Press again' : 'Abandon this league and start over'}</button><p class="mute" style="margin-top:8px">Takes you back to the new-league screen. Your current league is kept until you actually start a new one; go Home and back to Season to return to it.</p></div>`;
+}
+function vSeasonBody() {
+  const L = G.L;
   if (L.phase === 'draft') return vSDraft();
   if (L.phase === 'over') return `${seasonTop()}<div class="card" style="max-width:640px"><h2>Game over</h2><p>${TN(L.human)} ran out of money in season ${L.over.year} (${money(L.over.cash)}) and the league took over the club.</p>
     <p class="mute">History: ${L.hist.length ? L.hist.map(h => `Season ${h.year} ${h.rec[L.human][0]}-${h.rec[L.human][1]}${h.champ === L.human ? ' (champions)' : ''}`).join(', ') : 'none'}</p><button class="go" data-act="snew">Start a new season</button></div>`;
@@ -918,7 +924,8 @@ function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
     case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
-    case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
+    case 'sreset': if (!G.resetPending) { G.resetPending = true; render(); return true; } // falls through to snew on second press
+    case 'snew': G.resetPending = false; G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
