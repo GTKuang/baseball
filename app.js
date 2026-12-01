@@ -138,6 +138,7 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/01', '投手卡新增體力條：顯示剩下還能面對幾位打者，剩不到一半變黃色，剩不到 30% 變紅色'],
   ['2026/12/01', '挑戰判決改成只有雙方點數相差 10 點以內的跑壘對決才能挑戰，例如 80 比 60 不能挑戰，80 比 75 可以；重擲時不加跑速和肩膀，原判勝方加上原本贏的點數（這例子是 +5）'],
   ['2026/12/01', '守備範圍顯示更直觀：球員列表、球場小圖、打序表等版面較窄的地方，只顯示守備範圍的大小（上限 − 下限），數字越大守得越好；點球員名字可以打開完整數據，看各守位的上下限'],
   ['2026/12/01', '修正：打到捕手區的球最多只會是一壘安打（原本第二顆骰子 100 以上會變成沿邊線的二壘安打）'],
@@ -363,6 +364,11 @@ function vLineup() {
 }
 
 /* ---------- 比賽 ---------- */
+/* 投手體力條：剩餘人次 ÷ 體力，低於 50% 變黃、低於 30% 變紅 */
+function staBar(label, rem, max) {
+  const f = max > 0 ? Math.max(0, Math.min(1, rem / max)) : 0, cls = f < 0.3 ? 'sred' : f < 0.5 ? 'syel' : '';
+  return `<div class="bar ${cls}"><span>${label}</span><u><i style="width:${Math.round(f * 100)}%"></i></u><span class="num">${Math.max(0, rem)}</span></div>`;
+}
 function bar(label, v) { return `<div class="bar"><span>${label}</span><u><i style="width:${Math.max(0, Math.min(100, v * 2))}%"></i></u><span class="num">${v}</span></div>`; }
 const T = () => fast() ? 0.35 : 1;
 function diceView() { return window.YQA.panel(G.cur, G.animNow, T()); }
@@ -468,7 +474,7 @@ function vPlay() {
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab}・出局${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)} <small class="mute">${bt.b === 'L' ? '左打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp)}</div>
-    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('控球', ctl)}${bar('球威', vel)}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : `${bfShow}/${pt.sta} 人次`}${tired}</div></div></div>
+    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : staBar('體力', pt.sta - bfShow, pt.sta)}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : `${bfShow}/${pt.sta} 人次`}${tired}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} 進攻</span>${diceView()}</div>
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired)}</div>
