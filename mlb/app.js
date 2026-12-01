@@ -76,8 +76,8 @@ function lineScore(s) {
   };
   return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
-function top(back, slim) {
-  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">Dice Skipper<small>2026 MLB Edition</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="Report a problem">🐞 Report</button>${back ? `<button class="ghost" data-act="home">Home</button>` : ''}</div></div>`;
+function top(back, slim, extra) {
+  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">Dice Skipper<small>2026 MLB Edition</small></div><div class="row">${extra || ''}<button class="ghost" data-act="bug" aria-label="Report a problem">🐞 Report</button>${back ? `<button class="ghost" data-act="home">Home</button>` : ''}</div></div>`;
 }
 function playerStats(p) {
   if (p.kind === 'P') return `Stamina ${p.sta} · Control ${p.ctl} · Stuff ${p.vel}`;
@@ -647,16 +647,15 @@ function dayLabel(L) {
 }
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.capOf(L.year), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
-  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
+  const rb = L.phase !== 'over' ? `<button class="${G.resetPending ? 'warn' : 'ghost'}" data-act="sreset" title="Press again to go to the new-league screen. Your current league is kept until you actually start a new one">${G.resetPending ? 'Sure? Press again' : 'Start over'}</button>` : '';
+  return `${top(true, true, rb)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
   <div class="row"><span>Cash <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>Payroll <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / cap ${$M(cap)}</span><span class="mute">Weekly pay ${money(pay / 4)}</span>${R ? `<span>Record <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', 'Overview'], ['roster', 'Roster & training'], ['market', 'Market'], ['stats', 'Standings & leaders']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
-  const body = vSeasonBody();
-  if (L.phase === 'over') return body;
-  return body + `<div class="card" style="max-width:640px;margin-top:18px"><button class="warn" data-act="sreset">${G.resetPending ? 'Are you sure? Press again' : 'Abandon this league and start over'}</button><p class="mute" style="margin-top:8px">Takes you back to the new-league screen. Your current league is kept until you actually start a new one; go Home and back to Season to return to it.</p></div>`;
+  return vSeasonBody();
 }
 function vSeasonBody() {
   const L = G.L;
@@ -923,8 +922,8 @@ function seasonBack() {
 function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
-    case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
-    case 'sreset': if (!G.resetPending) { G.resetPending = true; render(); return true; } // falls through to snew on second press
+    case 'season': G.resetPending = false; G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
+    case 'sreset': if (!G.resetPending) { G.resetPending = true; toast('Press again to go to the new-league screen. Your current league is kept until you actually start a new one'); render(); return true; } // falls through to snew on second press
     case 'snew': G.resetPending = false; G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
