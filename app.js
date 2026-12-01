@@ -689,6 +689,12 @@ function seasonTop() {
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
+  const body = vSeasonBody();
+  if (L.phase === 'over') return body;
+  return body + `<div class="card" style="max-width:640px;margin-top:18px"><button class="warn" data-act="sreset">${G.resetPending ? '確定要重新開始？再按一次' : '放棄這個聯盟，重新開始季賽'}</button><p class="mute" style="margin-top:8px">會回到建立聯盟的畫面；在你按下開始之前，目前的聯盟都還保留，按「首頁」再進季賽就能回來。</p></div>`;
+}
+function vSeasonBody() {
+  const L = G.L;
   if (L.phase === 'draft') return vSDraft();
   if (L.phase === 'over') return `${seasonTop()}<div class="card" style="max-width:640px"><h2>經營結束</h2><p>${TN(L.human)}在第 ${L.over.year} 季資金用盡（${money(L.over.cash)}），球隊被聯盟接管。</p>
     <p class="mute">歷年成績：${L.hist.length ? L.hist.map(h => `第 ${h.year} 季 ${h.rec[L.human][0]}-${h.rec[L.human][1]}${h.champ === L.human ? '（總冠軍）' : ''}`).join('、') : '無'}</p><button class="go" data-act="snew">重新開始季賽</button></div>`;
@@ -953,7 +959,8 @@ function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
     case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
-    case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
+    case 'sreset': if (!G.resetPending) { G.resetPending = true; render(); return true; } // falls through to snew on second press
+    case 'snew': G.resetPending = false; G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
