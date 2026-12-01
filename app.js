@@ -71,8 +71,8 @@ function lineScore(s) {
   };
   return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
-function top(back, slim, extra) {
-  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">野球司令<small>2026 中職球員版</small></div><div class="row">${extra || ''}<button class="ghost" data-act="bug" aria-label="回報問題">🐞 回報</button>${back ? `<button class="ghost" data-act="home">回首頁</button>` : ''}</div></div>`;
+function top(back, slim) {
+  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">野球司令<small>2026 中職球員版</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="回報問題">🐞 回報</button>${back ? `<button class="ghost" data-act="home">回首頁</button>` : ''}</div></div>`;
 }
 function playerStats(p) {
   if (p.kind === 'P') return `體力 ${p.sta}・控球 ${p.ctl}・球威 ${p.vel}`;
@@ -83,11 +83,30 @@ function playerStats(p) {
 function statChips(p, sta) {
   const c = (k, v) => `<span><i>${k}</i>${v}</span>`;
   if (p.kind === 'P') return c('體', sta != null ? sta : p.sta) + c('控', p.ctl) + c('威', p.vel) + c('振', '1–' + p.tb.K[1]) + c('壞', p.tb.BB[0] + '–100') + c('內', zInf(p.tb)) + c('外', zOf(p.tb));
-  return c('技', p.sk) + c('力', p.pw) + c('速', p.sp) + c('肩', p.ar) + c('守', p.lo + '–' + p.hi);
+  return c('技', p.sk) + c('力', p.pw) + c('速', p.sp) + c('肩', p.ar) + c('守', p.hi - p.lo);
+}
+/* 守備範圍：版面窄的地方只顯示「上限 − 下限」的大小，點球員名字看完整數據 */
+function rngW(p, pos) { const [lo, hi] = E.fieldRange(p, pos); return hi - lo; }
+function pFind(id) { return (G.L && G.L.pl && G.L.pl[id]) || PL[id]; }
+function pinfoModal(m) {
+  const p = pFind(m.id); if (!p) return '';
+  const row = (k, v) => `<tr><td class="l">${k}</td><td class="num">${v}</td></tr>`;
+  let body = '';
+  if (p.kind === 'P') {
+    const Z = ['K', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'BB'];
+    body = `<table class="t">${row('體力', p.sta)}${row('控球', p.ctl)}${row('球威', p.vel)}</table>
+    <h3>落點表</h3><table class="t"><thead><tr><th class="l">區域</th><th>點數</th><th>大小</th></tr></thead><tbody>${Z.filter(k => p.tb[k]).map(k => { const [a, b] = p.tb[k]; return `<tr><td class="l">${k === 'K' ? '三振' : k === 'BB' ? '四壞' : ZH[k]}</td><td class="num">${a}–${b}</td><td class="num">${Math.max(0, b - a + 1)}</td></tr>`; }).join('')}</tbody></table>`;
+  } else {
+    body = `<table class="t">${row('技巧', p.sk)}${row('力量', p.pw)}${row('跑速', p.sp)}${row('肩膀', p.ar)}</table>
+    <h3>各守位的守備範圍</h3><table class="t"><thead><tr><th class="l">守位</th><th>下限–上限</th><th>大小</th></tr></thead><tbody>${E.POS.map(k => { const [lo, hi] = E.fieldRange(p, k), own = p.pos.includes(k); return `<tr class="${own ? '' : 'mute'}"><td class="l">${ZH[k]}${own ? '' : ' ' + '（不熟）'}</td><td class="num">${lo}–${hi}</td><td class="num"><b>${hi - lo}</b></td></tr>`; }).join('')}</tbody></table>
+    <p class="mute">大小＝上限 − 下限，越大守得越好。灰色是不熟的守位，範圍已經扣減。</p>`;
+  }
+  return `<div class="modal" role="dialog" aria-modal="true"><div class="card pinfo"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(p.n)}</h2><button class="go" data-act="pclose">關閉</button></div>
+  <p class="mute">${esc(p.tm || '')}${p.kind === 'P' ? '' : '・' + p.pos.join('/')}</p>${body}</div></div>`;
 }
 function prow(p, o) {
   const meta = p.kind === 'P' ? `${esc(p.tm)}・${p.th === 'L' ? '左投' : '右投'}・${esc(p.role)}・${esc(p.ty)}` : `${esc(p.tm)}・${p.b === 'L' ? '左打' : '右打'}・${p.pos.join('/')}`;
-  return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b>${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
+  return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b class="pn" data-act="pinfo" data-v="${p.id}">${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
   <div class="st">${statChips(p, o.sta)}</div>${o.ex ? `<div class="ex">${o.ex}</div>` : ''}
   <div class="sd">${o.price ? `<span class="pr">${o.price}</span>` : ''}${o.btn ? `<span class="bt">${o.btn}</span>` : ''}</div></div>`;
 }
@@ -119,6 +138,10 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/01', '挑戰判決改成只有雙方點數相差 10 點以內的跑壘對決才能挑戰，例如 80 比 60 不能挑戰，80 比 75 可以；重擲時不加跑速和肩膀，原判勝方加上原本贏的點數（這例子是 +5）'],
+  ['2026/12/01', '守備範圍顯示更直觀：球員列表、球場小圖、打序表等版面較窄的地方，只顯示守備範圍的大小（上限 − 下限），數字越大守得越好；點球員名字可以打開完整數據，看各守位的上下限'],
+  ['2026/12/01', '修正：打到捕手區的球最多只會是一壘安打（原本第二顆骰子 100 以上會變成沿邊線的二壘安打）'],
+  ['2026/12/01', '挑戰判決的按鈕換位置：「不挑戰，繼續」放在最左邊（原本打擊按鈕的位置），兩隊的挑戰按鈕移到右邊，避免連按時誤按挑戰'],
   ['2026/12/01', '季賽投手成績改照職棒記錄規則：勝投給球隊取得最後領先時的投手（先發未滿 5 局不能拿勝投，改給投最多局的後援），敗投給讓對手取得領先的投手；救援成功需在救援機會上場並投到比賽結束（領先 3 分內投滿 1 局、追平分在壘上或打擊區準備區，或投滿 3 局）；新增中繼點。排行榜新增救援、中繼'],
   ['2026/12/01', '修正：最後一個出局的跑壘對決，會先問要不要挑戰判決，挑戰完才換局（之前會先換局才問）'],
   ['2026/12/01', '季賽撲接：外野撲接接殺時，外野手倒在地上，三壘跑者直接回本壘得分，不用再擲高飛犧牲打的對決'],
@@ -211,12 +234,12 @@ function vRules() {
   return `${top(true)}<div class="card"><h2>規則說明</h2>
   <h3>打擊：兩顆 100 面骰</h3>
   <p>第一顆 = 骰子 − 投手控球 + 打者技巧，對照投手的點數分布表：落在三振區（或 ≤ 0）三振，落在四壞區保送，其餘落在某位野手的區域。超過 100 直接打到外野（左中右隨機），超過的點數加到第二顆。</p>
-  <p>第二顆 = 骰子 − 投手球威 + 打者力量，對照那位野手的守備範圍：範圍內出局（內野封殺、外野接殺）；低於範圍是內野安打或鳥飛安打；高於範圍是飛越內野的一壘安打（打向捕手區則是沿著邊線滾出去、捕手來不及處理的安打）或飛過外野手頭頂的二壘安打；≥ 100 內野是二壘安打、外野是全壘打；≤ 0 是被壓制的界外或鳥飛接殺。</p>
+  <p>第二顆 = 骰子 − 投手球威 + 打者力量，對照那位野手的守備範圍：範圍內出局（內野封殺、外野接殺）；低於範圍是內野安打或鳥飛安打；高於範圍是飛越內野的一壘安打（打向捕手區則是沿著邊線滾出去、捕手來不及處理的安打）或飛過外野手頭頂的二壘安打；≥ 100 內野是二壘安打（捕手區仍是一壘安打）、外野是全壘打；≤ 0 是被壓制的界外或鳥飛接殺。</p>
   <h3>投手疲勞</h3><p>超過體力後，第 1 位打者控球和球威各扣 10，第 2 位扣 20，依此類推，最低只會降到 −10。</p>
   <h3>跑壘對決</h3><p>跑者骰子 + 跑速，對上守備員骰子 + 肩膀，高者勝，平手算出局。盜三壘捕手 +10；點球傳非封殺壘包時跑者 +20；高飛犧牲打依飛球深度調整外野手肩膀：第二顆骰子比 50 每少 1 點 +2、每多 1 點 −2（越深越容易回來）；二壘跑者觸壘衝三壘也看飛球深度，但基準不同：左外野 60、中外野 50、右外野 40，每少 1 點肩膀 +2、每多 1 點 −2，跑者沒有加成；一壘安打時二壘跑者衝本壘 +20（兩出局 +30）；兩出局時其他安打後多搶壘的跑者 +10；高飛犧牲打三壘跑者回本壘 +20。</p>
   <h3>戰術</h3><p>盜二壘、盜三壘、一三壘雙盜壘（守方選觸殺二壘或傳本壘）、犧牲觸擊、強迫取分、偷點、高飛犧牲打、安打後最前面的跑者多搶一個壘；一壘有人的內野滾地球可抓雙殺：先傳二壘和一壘跑者對決（二遊接球肩膀 +70、一三壘手 +50，失手就是野手選擇全員安全），再轉傳一壘和打者對決（肩膀 +20，左打者離一壘較近，跑者 +5）；三壘有人時進攻方先決定三壘跑者要不要衝本壘（滿壘被迫跑），衝的話防守方可傳本壘，此時第二顆骰子離 50 每差 1 點，守備員肩膀 −1。</p>
   <h3>季賽模式</h3><p>六隊從 2026 中職 178 位野手、131 位投手中 S 型選秀，每隊最多野手 15、投手 10 人，月薪總額上限第一季 700 萬、之後每年 +50 萬。開局資金 1000 萬，每 4 天發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的安打、長打、全壘打、首打席全壘打、得分、三振、雙殺、三上三下、盜壘與優質先發（先發投滿 6 局、失分 3 分以內）賺門票收入；另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 1 萬、雙響砲 3 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 1 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：先發每面對一位打者 −1、後援 −2，當天沒上場 +10；比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步或退步。季末調薪：不調的人下一季訓練沒效果，+5% 正常，+10% 進步機率較高。</p>
-  <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
+  <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，如果雙方點數相差 10 點以內，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
   <h3>強振</h3><p>打擊前可以選擇「強振」：這個打席技巧 −15、力量 +10。三振會變多、四壞球變少，但打得出去時長打機會變大。適合兩出局壘上無人、或落後需要長打的時候賭一把。</p>
   <h3>觸擊</h3><p>球隨機點向一壘手、三壘手或捕手，擲一顆骰子（不受任何能力影響）。<b>犧牲觸擊／強迫取分</b>：落在該守備員範圍內，守方可選擇傳一壘，或傳二、三壘、本壘和最前面的跑者對決（非封殺跑者 +20）；落在範圍外則觸擊成功，打者出局、跑者全部推進。<b>偷點</b>（壘上無人）：打者跑速和守備員肩膀對決拼一壘，贏了是內野安打；若落在範圍內代表守備員很快接到球，肩膀 +30。</p>
   <h3>選秀</h3><p>開場 15 元，只能選 1–2 星，需要 9 名野手和 3 名投手。第 3 局前 10 元可選到 4 星，第 5、7、9… 局前 10 元可選到 5 星。星數就是價錢，錢不累積。選秀採 S 型輪流，先攻方先選。</p>
@@ -260,7 +283,7 @@ function midRoster(s, t) {   // 換局選秀：列出這隊所有還能上場的
   const pen = T.pen.map(id => line('牛棚', id, pit(id, PL[id].sta))).join('');
   const SP = { C: [50, 90], '1B': [76, 60], '2B': [63, 42], '3B': [24, 60], SS: [37, 42], LF: [18, 22], CF: [50, 10], RF: [82, 22] };
   const dia = `<div class="subfield mini">${fieldSVG({})}${E.POS.filter(k => T.field[k]).map(k => { const id = T.field[k], p = PL[id], [lo, hi] = E.fieldRange(p, k), warn = !p.pos.includes(k);
-    return `<div class="chip f" style="left:${SP[k][0]}%;top:${SP[k][1]}%"><b>${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${lo}–${hi}</span></div>`; }).join('')}</div>`;
+    return `<div class="chip f" style="left:${SP[k][0]}%;top:${SP[k][1]}%"><b>${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${hi - lo}</span></div>`; }).join('')}</div>`;
   return `${dia}<div class="mlist"><div class="mh">野手</div>${field}${bench || ''}<div class="mh">投手</div>${cur}${pen || '<div class="mute" style="padding:2px 0">牛棚沒有投手</div>'}</div>`;
 }
 function rosterBox(s, t) {
@@ -324,9 +347,9 @@ function vLineup() {
   const L = G.lu, posOf = id => Object.keys(L.field).find(k => L.field[k] === id);
   const rows = L.order.map((id, i) => {
     const p = PL[id], pos = posOf(id);
-    const rng = pos === 'DH' ? '—' : E.fieldRange(p, pos).join('–');
+    const rng = pos === 'DH' ? '—' : rngW(p, pos);
     const warn = pos !== 'DH' && !p.pos.includes(pos);
-    return `<tr><td class="num">${i + 1}</td><td class="l"><b>${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span></td>
+    return `<tr><td class="num">${i + 1}</td><td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span></td>
     <td class="l"><select data-lupos="${id}" aria-label="守位">${E.SLOTS.map(k => `<option value="${k}" ${k === pos ? 'selected' : ''}>${ZH[k]}</option>`).join('')}</select></td>
     <td class="num ${warn ? 'tired' : ''}">${rng}</td><td>${p.sk}/${p.pw}/${p.sp}</td>
     <td><button class="ghost" data-act="up" data-v="${i}" aria-label="上移">↑</button><button class="ghost" data-act="down" data-v="${i}" aria-label="下移">↓</button></td></tr>`;
@@ -354,7 +377,7 @@ function reviewView(s) {
   const R = s.rev, safe = R.win, lab = `判決：${esc(PL[R.runner].n)} ${safe ? '安全' : '出局'}（${R.tot[0]} 對 ${R.tot[1]}）。要挑戰判決嗎？`;
   const btn = t => { const mine = t === R.loser, ok = mine && s.human[t] && s.revLeft[t] > 0;
     return `<button class="${ok ? 'go' : ''}" data-act="rev" data-v="${t}" ${ok ? '' : 'disabled'}>${esc(s.names[t])} 挑戰<small>${mine ? `剩 ${s.revLeft[t]} 次` : '判決對他有利'}</small></button>`; };
-  return `<div class="prompt">${lab}</div><div class="acts">${btn(R.off)}${btn(R.def)}${s.human[R.loser] ? `<button data-act="revno">不挑戰，繼續</button>` : ''}</div>
+  return `<div class="prompt">${lab}</div><div class="acts">${s.human[R.loser] ? `<button data-act="revno">不挑戰，繼續</button>` : ''}${btn(R.off)}${btn(R.def)}</div>
   <p class="mute" style="margin:6px 0 0">挑戰後兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上這次贏的點數（${Math.abs(R.tot[0] - R.tot[1])}）。挑戰方點數較大就推翻判決。每隊每場 2 次，挑戰成功不扣次數。${s.human[R.loser] ? '' : '電腦正在考慮要不要挑戰…'}</p>`;
 }
 function actionsView() {
@@ -538,6 +561,7 @@ function bkModal() {
 }
 function modalView() {
   const m = G.modal; if (!m) return '';
+  if (m.kind === 'pinfo') return pinfoModal(m);
   if (m.kind === 'bug') return bugModal();
   if (m.kind === 'backup') return bkModal();
   const s = G.s, T = s.teams[m.t];
@@ -562,7 +586,7 @@ function modalView() {
     const p = PL[id], pos = posOf(id), on = s.bases.indexOf(id), [x, y] = SPOT[pos];
     const warn = pos !== 'DH' && !p.pos.includes(pos);
     return `<div class="chip f${G.sel === 'f' + i ? ' sel' : ''}" style="left:${x}%;top:${y}%" data-act="slot" data-v="${i}" data-drag="f${i}" data-drop="${i}">
-      <b>${i + 1}. ${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${ZH[pos].replace('手', '')}${pos !== 'DH' ? ' ' + E.fieldRange(p, pos).join('–') : ''}</span>
+      <b>${i + 1}. ${esc(p.n)}</b><span class="${warn ? 'tired' : ''}">${ZH[pos].replace('手', '')}${pos !== 'DH' ? ' ' + rngW(p, pos) : ''}</span>
       <span class="mute">${p.sk}/${p.pw}/${p.sp}/${p.ar}</span>${on >= 0 && m.t === E.offT(s) ? `<i class="onb">在${E.BASE_ZH[on]}</i>` : ''}</div>`;
   };
   return `<div class="modal" role="dialog" aria-modal="true"><div class="card subcard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(s.names[m.t])}：換人・守位</h2><button class="go" data-act="close">完成</button></div>
@@ -682,18 +706,13 @@ function dayLabel(L) {
 }
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.capOf(L.year), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
-  const rb = L.phase !== 'over' ? `<button class="${G.resetPending ? 'warn' : 'ghost'}" data-act="sreset" title="再按一次會回到建立聯盟的畫面；在你按下開始之前，目前的聯盟都還保留">${G.resetPending ? '確定？再按一次' : '重新開始'}</button>` : '';
-  return `${top(true, true, rb)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
+  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>月薪 <b class="num ${pay > cap ? 'tired' : ''}">${pay}</b>／上限 ${cap} 萬</span><span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
-  return vSeasonBody();
-}
-function vSeasonBody() {
-  const L = G.L;
   if (L.phase === 'draft') return vSDraft();
   if (L.phase === 'over') return `${seasonTop()}<div class="card" style="max-width:640px"><h2>經營結束</h2><p>${TN(L.human)}在第 ${L.over.year} 季資金用盡（${money(L.over.cash)}），球隊被聯盟接管。</p>
     <p class="mute">歷年成績：${L.hist.length ? L.hist.map(h => `第 ${h.year} 季 ${h.rec[L.human][0]}-${h.rec[L.human][1]}${h.champ === L.human ? '（總冠軍）' : ''}`).join('、') : '無'}</p><button class="go" data-act="snew">重新開始季賽</button></div>`;
@@ -826,9 +845,9 @@ function vSRoster() {
   const grow = p => p.grow ? `<span class="${p.grow > 0 ? 'up' : 'tired'}">${p.grow > 0 ? '+' : ''}${p.grow}</span>` : '';
   const orderRows = lu.order.map((id, i) => {
     const p = L.pl[id], pos = posOf(id), warn = pos !== 'DH' && pos && !p.pos.includes(pos);
-    return `<tr><td class="num">${i + 1}</td><td class="l"><b>${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span> ${injTag(id)}</td>
+    return `<tr><td class="num">${i + 1}</td><td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span> ${injTag(id)}</td>
     <td class="l"><select data-slpos="${id}" aria-label="守位">${E.SLOTS.map(k => `<option value="${k}" ${k === pos ? 'selected' : ''}>${ZH[k]}</option>`).join('')}</select></td>
-    <td class="num ${warn ? 'tired' : ''}">${pos === 'DH' ? '—' : E.fieldRange(p, pos).join('–')}</td><td class="num">${avg(id)}</td>
+    <td class="num ${warn ? 'tired' : ''}">${pos === 'DH' ? '—' : rngW(p, pos)}</td><td class="num">${avg(id)}</td>
     <td><button class="ghost" data-act="slup" data-v="${i}" aria-label="上移">↑</button><button class="ghost" data-act="sldown" data-v="${i}" aria-label="下移">↓</button><button class="ghost" data-act="slout" data-v="${i}" aria-label="移出先發">✕</button></td></tr>`;
   }).join('');
   const benchF = F.filter(id => !lu.order.includes(id));
@@ -957,9 +976,8 @@ function seasonBack() {
 function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
-    case 'season': G.resetPending = false; G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
-    case 'sreset': if (!G.resetPending) { G.resetPending = true; toast('再按一次會回到建立聯盟的畫面；在你按下開始之前，目前的聯盟都還保留'); render(); return true; } // falls through to snew on second press
-    case 'snew': G.resetPending = false; G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
+    case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
+    case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
@@ -1208,6 +1226,8 @@ app.addEventListener('click', ev => {
     case 'dopp': E.posPitch(s, G.modal.t, v); G.seen = s.evn; G.modal = null; render(); save(); break;
     case 'mpitch': G.modal = { kind: 'pitch', t: +v }; render(); break;
     case 'msub': G.modal = { kind: 'sub', t: +v }; G.sel = null; render(); break;
+    case 'pinfo': G.modal = { kind: 'pinfo', id: v, back: G.modal }; render(); break;
+    case 'pclose': G.modal = G.modal && G.modal.back || null; render(); break;
     case 'close': G.modal = null; G.sel = null; G.lastErr = null; render(); break;
     case 'bug': G.modal = { kind: 'bug' }; render(); break;
     case 'backup': G.modal = { kind: 'backup' }; G.bk = {}; render(); bkMake().then(c => { if (G.modal && G.modal.kind === 'backup') { G.bk.code = c; render(); } }); break;
