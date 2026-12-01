@@ -55,8 +55,8 @@ function bar2(e, anim, T) {
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
   return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}${e.power ? '（強振 +10）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
-  <div class="strip">${segs}<span class="hr100">${inf ? '二安' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
-  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div></div>`;
+  <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '一安' : inf ? '二安' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
+  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (e.pos === 'C' ? '沿邊線滾出' : inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div></div>`;
 }
 function buntBar(e, anim, T) {
   const L = timeline(e);
