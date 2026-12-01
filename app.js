@@ -71,8 +71,8 @@ function lineScore(s) {
   };
   return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
-function top(back, slim) {
-  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">野球司令<small>2026 中職球員版</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="回報問題">🐞 回報</button>${back ? `<button class="ghost" data-act="home">回首頁</button>` : ''}</div></div>`;
+function top(back, slim, extra) {
+  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">野球司令<small>2026 中職球員版</small></div><div class="row">${extra || ''}<button class="ghost" data-act="bug" aria-label="回報問題">🐞 回報</button>${back ? `<button class="ghost" data-act="home">回首頁</button>` : ''}</div></div>`;
 }
 function playerStats(p) {
   if (p.kind === 'P') return `體力 ${p.sta}・控球 ${p.ctl}・球威 ${p.vel}`;
@@ -682,16 +682,15 @@ function dayLabel(L) {
 }
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.capOf(L.year), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
-  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
+  const rb = L.phase !== 'over' ? `<button class="${G.resetPending ? 'warn' : 'ghost'}" data-act="sreset" title="再按一次會回到建立聯盟的畫面；在你按下開始之前，目前的聯盟都還保留">${G.resetPending ? '確定？再按一次' : '重新開始'}</button>` : '';
+  return `${top(true, true, rb)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>月薪 <b class="num ${pay > cap ? 'tired' : ''}">${pay}</b>／上限 ${cap} 萬</span><span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
-  const body = vSeasonBody();
-  if (L.phase === 'over') return body;
-  return body + `<div class="card" style="max-width:640px;margin-top:18px"><button class="warn" data-act="sreset">${G.resetPending ? '確定要重新開始？再按一次' : '放棄這個聯盟，重新開始季賽'}</button><p class="mute" style="margin-top:8px">會回到建立聯盟的畫面；在你按下開始之前，目前的聯盟都還保留，按「首頁」再進季賽就能回來。</p></div>`;
+  return vSeasonBody();
 }
 function vSeasonBody() {
   const L = G.L;
@@ -958,8 +957,8 @@ function seasonBack() {
 function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
-    case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
-    case 'sreset': if (!G.resetPending) { G.resetPending = true; render(); return true; } // falls through to snew on second press
+    case 'season': G.resetPending = false; G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
+    case 'sreset': if (!G.resetPending) { G.resetPending = true; toast('再按一次會回到建立聯盟的畫面；在你按下開始之前，目前的聯盟都還保留'); render(); return true; } // falls through to snew on second press
     case 'snew': G.resetPending = false; G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
