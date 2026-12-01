@@ -331,6 +331,7 @@ function cpuIBB(s) {
 }
 function prePA(s) {
   if (s.result) return;
+  if (s.injOut && s.injOut.length) injurySubs(s);
   const d = defT(s), o = offT(s), D = s.teams[d];
   if (!s.human[d]) cpuPitching(s, d);
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
@@ -388,13 +389,52 @@ function fatigue(s, t) {
 function addOut(s) { s.outs++; boxP(s, defT(s), s.teams[defT(s)].pitcher).outs++; }
 function scoreRun(s, rid, rbiId) {
   const o = offT(s);
+  const d0 = defT(s), before = s.score[o] - s.score[d0];
   s.score[o]++; s.halfRuns++; s.line[o][s.inning - 1] = (s.line[o][s.inning - 1] || 0) + 1;
+  if (s.n === 2) leadChange(s, o, d0, before);
   boxB(s, o, rid).r++;
   if (rbiId) boxB(s, o, rbiId).rbi++;
   boxP(s, defT(s), s.teams[defT(s)].pitcher).r++;
   s.maxDef = s.maxDef || {};
   for (const t of TEAMS(s)) { const best = Math.max(...TEAMS(s).filter(u => u !== t).map(u => s.score[u])); s.maxDef[t] = Math.max(s.maxDef[t] || 0, best - s.score[t]); }
   emit(s, { k: 'run', text: `${PL[rid].n} scores!`, score: s.score.slice() });
+}
+/* ---------- 勝投、敗投、救援、中繼（照職棒記錄規則，只在兩隊比賽計算） ---------- */
+/* 後援投手上場時記下領先分數和壘上人數；之後只要領先被追平或超前，就算他守不住 */
+function addApp(s, t, pid) {
+  if (s.n !== 2) return;
+  const lead = s.score[t] - s.score[1 - t], on = s.bases.filter(Boolean).length;
+  (s.apps || (s.apps = [])).push({ t, id: pid, lead, on, blew: false });
+}
+function leadChange(s, o, d, before) {
+  const after = s.score[o] - s.score[d];
+  if (before <= 0 && after > 0) (s.goAh || (s.goAh = {}))[o] = { pw: s.teams[o].pitcher, pl: s.teams[d].pitcher };   // 取得領先：當下兩隊場上的投手
+  if (before < 0 && after >= 0) for (const a of s.apps || []) if (a.t === d && a.id === s.teams[d].pitcher) a.blew = true;   // 守方的領先沒了
+}
+/* 救援機會：上場時領先，且領先 3 分以內，或追平分已在壘上、打擊區或準備區 */
+const saveSit = a => a.lead >= 1 && (a.lead <= 3 || a.lead <= a.on + 2);
+function decisions(s) {
+  if (s.n !== 2 || !s.result || s.result.winner == null) return null;
+  const w = s.result.winner, l = 1 - w, T = s.teams[w], outs = (t, id) => (s.box.pit[t][id] || { outs: 0 }).outs;
+  const g = (s.goAh || {})[w]; if (!g) return null;
+  let W = g.pw;
+  const sp = T.usedP[0];
+  if (W === sp && outs(w, sp) < 15) {   // 先發未滿 5 局不能拿勝投：給投最多局的後援
+    const rel = T.usedP.slice(1).sort((a, b) => outs(w, b) - outs(w, a));
+    if (rel.length) W = rel[0];
+  }
+  const res = { w: W, l: g.pl, sv: null, hd: [], bs: [] };
+  const fin = T.pitcher, app = (t, id) => (s.apps || []).filter(a => a.t === t && a.id === id).pop();
+  if (fin !== sp && fin !== W) {
+    const a = app(w, fin), o = outs(w, fin);
+    if (a && !a.blew && a.lead >= 1 && o >= 1 && ((a.lead <= 3 && o >= 3) || a.lead <= a.on + 2 || o >= 9)) res.sv = fin;
+  }
+  for (const a of s.apps || []) {
+    if (!saveSit(a)) continue;
+    if (a.blew) { res.bs.push(a.id); continue; }
+    if (a.id !== s.teams[a.t].pitcher && a.id !== W && outs(a.t, a.id) >= 1) res.hd.push(a.id);
+  }
+  return res;
 }
 function forceAdvance(s, batter, rbiId) {
   const b = s.bases;
@@ -409,7 +449,7 @@ function advanceAll(s, n, rbiId) {
   for (let i = 2; i >= 0; i--) if (b[i]) { const j = i + n; if (j >= 3) scoreRun(s, b[i], rbiId); else nb[j] = b[i]; }
   s.bases = nb;
 }
-function duel(s, what, runId, att, dfnName, dfn, extra) {
+function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
   const ra = d100(s), rd = d100(s);
   let win = ra + att > rd + dfn;
   if (s._dl) {   // 挑戰判決：記下這次對決；重播時依挑戰結果改判
@@ -419,7 +459,8 @@ function duel(s, what, runId, att, dfnName, dfn, extra) {
   }
   { const d = defT(s), pos = POS.slice().sort((a, b) => POS_ZH[b].length - POS_ZH[a].length).find(q => String(dfnName).startsWith(POS_ZH[q]));
     const fid = pos && s.teams[d].field[pos]; if (fid) { const F = boxF(s, d, fid, pos); F[3]++; if (!win) F[2]++; } }
-  emit(s, { k: 'duel', what, runner: PL[runId].n, att, ra, dfnName, dfn, rd, win, extra: extra || '' });
+  emit(s, { k: 'duel', what, runner: PL[runId].n, att, ra, dfnName, dfn, rd, win, extra: extra || '', labs });
+  if (s._dl && s._dl.length) s._dl[s._dl.length - 1].evn = s.evn;   // 挑戰判決：記下這次對決的事件編號，畫面先停在這裡
   return win;
 }
 
@@ -435,7 +476,7 @@ function act(s, choice) {
   if (!snap || !dl.length) return;
   const L = dl[dl.length - 1], loser = L.win ? L.def : L.off, winner = L.win ? L.off : L.def;
   if (!s.revLeft) s.revLeft = s.teams.map(() => 2);
-  if (s.revLeft[loser] > 0) s.rev = { snap, choice, k: L.k, win: L.win, tot: L.tot, what: L.what, runner: L.runner, off: L.off, def: L.def, loser, winner };
+  if (s.revLeft[loser] > 0) s.rev = { snap, choice, k: L.k, evn: L.evn, win: L.win, tot: L.tot, what: L.what, runner: L.runner, off: L.off, def: L.def, loser, winner };
 }
 function review(s, team) {
   const R = s.rev; if (!R || team !== R.loser || !(s.revLeft[team] > 0)) return null;
@@ -472,6 +513,7 @@ function actCore(s, choice) {
     case 'tag': return tagResolve(s, choice);
     case 'extra': return extraResolve(s, choice);
     case 'batter3': return batter3Resolve(s, choice);
+    case 'dive': return diveResolve(s, choice);
   }
 }
 function offense(s, a) {
@@ -602,9 +644,58 @@ function bat(s, power) {
     else res = inf ? '1B_OVER' : '2B_OF';
   }
   e.res = res; e.text = resText(res, pos, d2);
-  if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos], pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; }
+  const dv = s.season && pos ? diveChance(res, pos, d2, e.lo, e.hi) : null;
+  if (dv) { const f = fielder(s, pos); e.dive = dv.diff; e.text = `Hard-hit ball, ${f.n} has a chance to dive for it!`; }
+  else if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos], pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; }
   emit(s, e);
   s.ctx = { bt, pos, d2, res };
+  if (dv) {
+    s.ctx.dive = dv;
+    s.pending = { type: 'dive', team: d, options: [{ a: true, label: 'Dive', sub: `Hitter +${dv.diff * 10} (${dv.diff} past the range ×10) · injury roll either way`, p: 1 - pWin(dv.diff * 10, 0) }, { a: false, label: 'Play it safe', sub: resText(res, pos, d2) }] };
+    return;
+  }
+  return finishPA(s);
+}
+/* 撲接（季賽）：內野球超過守備範圍上限 5 點以內；外野球低於下限或超過上限 5 點以內 */
+function diveChance(res, pos, d2, lo, hi) {
+  if (res === '1B_OVER' && pos !== 'C' && d2 - hi <= 5) return { diff: d2 - hi };
+  if (res === '1B_OF' && lo - d2 <= 5) return { diff: lo - d2 };
+  if (res === '2B_OF' && d2 - hi <= 5) return { diff: d2 - hi };
+  return null;
+}
+function diveResolve(s, go) {
+  const c = s.ctx, dv = c.dive, d = defT(s), f = fielder(s, c.pos), inf = !!INF[c.pos];
+  if (!go) { const F = boxF(s, d, f.id, c.pos); F[0]++; return finishPA(s); }
+  const safe = duel(s, 'Diving play', c.bt, dv.diff * 10, `${POS_ZH[c.pos]} ${f.n}`, 0, `${dv.diff} past the range ×10`, ['Hit', 'Dive']);
+  const F = boxF(s, d, f.id, c.pos); F[0]++;
+  if (!safe) { F[1]++; c.res = inf ? 'GO' : 'FLY'; c.dove = true; }
+  else if (c.res === '2B_OF') { c.res = '3B_OF'; say(s, 'It skips past the glove, triple!', 'good'); }
+  // 受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場
+  const r = d100(s), games = r <= 70 ? -1 : r <= 90 ? 0 : r <= 95 ? 1 : r <= 99 ? 2 : 3;
+  if (games < 0) say(s, `Injury roll ${r}: ${f.n} is fine`);
+  else {
+    say(s, `Injury roll ${r}: ${f.n} ${games === 0 ? 'is hurt and has to leave the game' : `is hurt, leaves the game and will miss ${games} game${games > 1 ? 's' : ''}`}`, 'bad');
+    (s.injOut || (s.injOut = [])).push({ t: d, id: f.id });
+    (s.inj || (s.inj = [])).push({ t: d, id: f.id, games });
+  }
+  return finishPA(s);
+}
+/* 受傷退場：下一個打席前自動由板凳最適合的野手接替 */
+function injurySubs(s) {
+  const list = s.injOut; s.injOut = [];
+  for (const x of list) {
+    const T = s.teams[x.t], slot = T.order.indexOf(x.id); if (slot < 0) continue;
+    const pos = Object.keys(T.field).find(k => T.field[k] === x.id); if (!pos || pos === 'DH') continue;
+    const cand = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => fitVal(PL[b], pos) - fitVal(PL[a], pos));
+    if (!cand.length) { say(s, `No position players on the bench, ${PL[x.id].n} has to play through it`); continue; }
+    const nid = cand[0];
+    T.order[slot] = nid; T.field[pos] = nid; T.bench.splice(T.bench.indexOf(nid), 1); T.removed.push(x.id); boxB(s, x.t, nid);
+    say(s, `${s.names[x.t]}: ${PL[x.id].n} leaves with an injury, ${PL[nid].n} takes over at ${POS_ZH[pos]}`, 'bad');
+  }
+}
+function fitVal(p, pos) { const [lo, hi] = fieldRange(p, pos); return (p.pos.includes(pos) ? 100 : 0) + (pos === 'C' && !p.pos.includes('C') ? -200 : 0) + (hi - lo) + batVal(p) * 0.2; }
+function finishPA(s) {
+  const c = s.ctx, res = c.res, pos = c.pos, bt = c.bt, d = defT(s), o = offT(s), D = s.teams[d], O = s.teams[o], B = PL[bt];
   const bx = boxB(s, o, bt), px = boxP(s, d, D.pitcher), b = s.bases;
   if (res !== 'BB') bx.ab++;
   switch (res) {
@@ -623,6 +714,10 @@ function bat(s, power) {
       bx.h++; bx.d++; px.h++; advanceAll(s, 2, bt);
       s.ctx.of = OFp[pos] ? pos : (HIT_DIR[pos] || pick(s, ['LF', 'CF', 'RF'])); s.ctx.hit = 2;
       return extraOffer(s);
+    }
+    case '3B_OF': {
+      bx.h++; bx.d++; bx.t = (bx.t || 0) + 1; px.h++; advanceAll(s, 3, bt); s.bases[2] = bt;
+      return after(s);
     }
     case 'HR': {
       bx.h++; bx.hr++; px.h++; px.hr++;
@@ -648,6 +743,7 @@ function resText(res, pos, d2) {
     case '1B_OVER': return pos === 'C' ? 'Single slicing down the line, the catcher can\'t get to it' : `Single over the ${POS_ZH[pos]}`;
 
     case '2B_IF': return pos === 'C' ? 'Double hammered down the line' : `Double ripped ${dz}`;
+    case '3B_OF': return `Triple past the ${POS_ZH[pos]}`;
     case '2B_OF': return `Double over the ${POS_ZH[pos]}'s head`;
     case 'HR': return `Home run ${dz}!`;
   }
@@ -658,6 +754,13 @@ function flyAfter(s) {
   const c = s.ctx, b = s.bases;
   if (s.outs >= 3 || !OFp[c.pos]) return after(s);
   const shallow = c.d2 <= 49, a0 = arm(s, c.pos) + (shallow ? 30 : 0);
+  if (b[2] && c.dove) {   // 撲接接殺：外野手倒地，三壘跑者不用對決直接回本壘
+    const r = b[2]; b[2] = null;
+    if (b[1]) { b[2] = b[1]; b[1] = null; }
+    scoreRun(s, r, c.bt); const bx = boxB(s, offT(s), c.bt); bx.ab--; bx.sf++;
+    say(s, `The outfielder is on the ground, ${PL[r].n} jogs home!`, 'good');
+    return after(s);
+  }
   if (b[2]) {
     const dep = (50 - c.d2) * 2, a3 = arm(s, c.pos) + dep;   // fly depth: each point of die 2 below 50 is arm +2, above 50 arm −2
     const dn = `Fly depth ${c.d2}: arm ${dep >= 0 ? '+' : '−'}${Math.abs(dep)}`;
@@ -697,6 +800,10 @@ function tagResolve(s, go) {
 /* 內野滾地球傳本壘：第二顆骰子離 50 每差 1 點，守備員處理時間變長，肩膀 −1 */
 function homeArm(s, c) { return arm(s, c.pos) + (align(s).inf ? 30 : 0) - Math.abs((c.d2 || 50) - 50); }
 const dpB2 = pos => pos === '2B' || pos === 'SS' ? 70 : 50;   // 雙殺傳二壘：二遊 +70、一三壘手 +50
+/* 雙殺跑一壘：左打者離一壘較近，跑者 +5（左右開弓的打者面對右投時站左打席） */
+const LEFT_DP = 5;
+function dpLefty(s, bt) { const b = PL[bt].b; return b === 'L' || (b === 'S' && PL[s.teams[defT(s)].pitcher].th !== 'L'); }
+function dpRunAtt(s, bt) { return PL[bt].sp + (dpLefty(s, bt) ? LEFT_DP : 0); }
 function groundOut(s) {
   const b = s.bases, c0 = s.ctx;
   if (s.outs === 2 || (!b[0] && !b[2])) return groundResolve(s, 'first');
@@ -711,13 +818,28 @@ function groundOut(s) {
   const c = s.ctx, left = c.pos === '3B' || c.pos === 'SS', pivot = left ? '2B' : 'SS';
   c.pivot = pivot;
   const ops = [{ a: 'first', label: 'Take the out at first' }];
-  if (b[0]) ops.push({ a: 'dp', label: `Turn two (${POS_ZH[pivot]} relays to first)`, sub: `Throw to second +${dpB2(c.pos)}, relay to first +20`, p: (1 - pWin(PL[b[0]].sp, arm(s, c.pos) + dpB2(c.pos))) * (1 - pWin(PL[c.bt].sp, arm(s, pivot) + 20)) });
+  if (b[0]) ops.push({ a: 'dp', label: `Turn two (${POS_ZH[pivot]} relays to first)`, sub: `Throw to second +${dpB2(c.pos)}, relay to first +20${dpLefty(s, c.bt) ? `, lefty batter +${LEFT_DP}` : ''}`, p: (1 - pWin(PL[b[0]].sp, arm(s, c.pos) + dpB2(c.pos))) * (1 - pWin(dpRunAtt(s, c.bt), arm(s, pivot) + 20)) });
   if (b[2] && c.go3 !== false) ops.push({ a: 'home', label: `Throw home for the runner${align(s).inf ? ' (infield in +30)' : ''}`, sub: `Ball ${Math.abs((c.d2 || 50) - 50)} from 50: arm −${Math.abs((c.d2 || 50) - 50)}`, p: 1 - pWin(PL[b[2]].sp, homeArm(s, c)) });
   s.pending = { type: 'go_def', team: defT(s), options: ops };
 }
 function groundResolve(s, ch) {
   const c = s.ctx, b = s.bases, o = offT(s), r1 = b[0], r2 = b[1], r3 = b[2];
   const right = c.pos === '1B' || c.pos === '2B';
+  if (ch === 'first' && c.dove) {
+    c.dove = false;
+    const f1 = fielder(s, c.pos);
+    if (duel(s, 'Throw to first after the dive', c.bt, PL[c.bt].sp, `${POS_ZH[c.pos]} ${f1.n}`, arm(s, c.pos), 'Getting up from the dive')) {
+      const d0 = defT(s), F = boxF(s, d0, f1.id, c.pos); F[1]--;
+      boxB(s, o, c.bt).h++; boxP(s, d0, s.teams[d0].pitcher).h++;
+      const nb = [c.bt, null, null], hold = r3 && c.go3 === false;
+      if (r3 && !hold) scoreRun(s, r3, c.bt);
+      if (hold) nb[2] = r3;
+      if (r1) { nb[1] = r1; if (r2) nb[2] = r2; }
+      else if (r2) { if (right && !hold) nb[2] = r2; else nb[1] = r2; }
+      s.bases = nb; say(s, 'The throw after the dive is late, infield single!', 'good');
+      return after(s);
+    }
+  }
   if (ch === 'first') {
     addOut(s);
     if (s.outs >= 3) return after(s);
@@ -743,7 +865,7 @@ function groundResolve(s, ch) {
     if (r2) nb[2] = r2;
     const f = fielder(s, c.pivot);
     let safe = false;
-    if (duel(s, 'Double play: batter to first', c.bt, PL[c.bt].sp, `${POS_ZH[c.pivot]} ${f.n}`, arm(s, c.pivot) + 20, 'Relay to first +20')) { safe = true; nb[0] = c.bt; say(s, 'Batter beats the relay, no double play'); }
+    if (duel(s, 'Double play: batter to first', c.bt, dpRunAtt(s, c.bt), `${POS_ZH[c.pivot]} ${f.n}`, arm(s, c.pivot) + 20, ['Relay to first +20', dpLefty(s, c.bt) ? `lefty batter +${LEFT_DP}` : ''].filter(Boolean).join(', '))) { safe = true; nb[0] = c.bt; say(s, 'Batter beats the relay, no double play'); }
     else { addOut(s); say(s, 'Double play!', 'bad'); emit(s, { k: 'hl', what: 'dp', text: 'Double play!', pivot: f.n, runner: PL[r1].n, chain: [c.pos, c.pivot, '1B'].map(q => ({ C: 2, '1B': 3, '2B': 4, '3B': 5, SS: 6, LF: 7, CF: 8, RF: 9 })[q]).join('-') }); s.notes.push({ k: 'dp', t: defT(s), inn: s.inning }); }
     s.bases = nb;
     if (r3 && c.go3 === false) { if (!nb[2]) nb[2] = r3; }
@@ -885,6 +1007,7 @@ function changePitcher(s, t, pid) {
   if (!T.pen.includes(pid) || t !== defT(s)) return false;
   T.pen.splice(T.pen.indexOf(pid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid);
   (s.relief = s.relief || {})[t] = { id: pid, lead: s.score[t] - Math.max(...TEAMS(s).filter(u => u !== t).map(u => s.score[u])) };
+  addApp(s, t, pid);
   say(s, `${s.names[t]} pitching change: ${PL[pid].n} comes in`);
   if (s.pending && s.pending.type === 'offense') s.pending.options = offenseOptions(s);
   return true;
@@ -897,7 +1020,7 @@ function posPitch(s, t, fid) {
   const T = s.teams[t];
   if (!posPitchOK(s, t) || !T.bench.includes(fid) || PL[fid].kind !== 'F') return false;
   const pid = 'PP' + fid; PL[pid];
-  T.bench.splice(T.bench.indexOf(fid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid);
+  T.bench.splice(T.bench.indexOf(fid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid); addApp(s, t, pid);
   say(s, `${s.names[t]} pitching change: position player ${PL[fid].n} takes the mound (control and stuff ${PP_CV})`);
   if (s.pending && s.pending.type === 'offense') s.pending.options = offenseOptions(s);
   return true;
@@ -1037,6 +1160,7 @@ function cpuDecide(s) {
     case 'tag': { const t = P.options[0]; return t.p >= (s.ctx.tag.from === 2 ? 0.5 : 0.7); }
     case 'extra': { const t = P.options[0]; return t.p >= (s.ctx.lead === 2 ? 0.55 : 0.7); }
     case 'batter3': return P.options[0].p >= 0.65;
+    case 'dive': { const p = P.options[0].p, late = s.inning >= 7 && Math.abs(s.score[0] - s.score[1]) <= 2, x = s.ctx && s.ctx.res === '2B_OF' ? 0.05 : 0; return p >= (late ? 0.2 : 0.3) + x; }
   }
   return P.options ? P.options[0].a : null;
 }
@@ -1116,7 +1240,7 @@ function summary(s) {      // 給後台的精簡紀錄
 }
 
 const api = { init, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
-  act, review, noReview, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
+  act, review, noReview, diveChance, decisions, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);

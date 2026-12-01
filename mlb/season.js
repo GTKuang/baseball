@@ -272,7 +272,7 @@ function emptyRec() { return Array.from({ length: 6 }, () => ({ w: 0, l: 0, rs: 
 function startSeason(L) {
   L.phase = 'regular'; L.day = 0; makeSchedule(L);
   L.rec = { h1: emptyRec(), h2: emptyRec(), year: emptyRec() };
-  L.stats = {}; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {};
+  L.stats = {}; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
   for (const id in L.pl) if (L.pl[id].kind === 'P') L.sta[id] = L.pl[id].mx;
   for (const T of L.teams) { T.rotI = 0; T.earn = 0; T.spent = 0; }
   if (!L.started) { L.started = true; addNews(L, `Season ${L.year} is underway! Payroll cap ${$M(capOf(L.year))}`); }
@@ -311,11 +311,11 @@ function buildGame(L, g, humanSlots) {
   const PL = E.PLmap();
   teams.forEach((t, i) => {
     const T = L.teams[t], sp = pickStarter(L, t);
-    const lu = T.lu, nine = E.SLOTS.map(k => lu.field[k]);
+    const lu = gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
     const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp);
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 4);
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2);
-    s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id)),
+    s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id) && !injured(L, id)),
       pen, usedP: [sp], pitcher: sp, bf: 0, li: 0, removed: [], picks: [] };
     s.season.sta[sp] = L.sta[sp];
     for (const id of pen) s.season.sta[id] = Math.floor(L.sta[id] / 2);
@@ -324,6 +324,22 @@ function buildGame(L, g, humanSlots) {
   s.ready = [false, false]; s.phase = 'lineup';
   E.lineupReady(s, 0); E.lineupReady(s, 1);
   return s;
+}
+/* 受傷：休息中的球員不能上場，先發九人裡受傷的由板凳最適合的人暫代（不改玩家排好的打序） */
+function injured(L, id) { return !!(L.inj && L.inj[id] > 0); }
+function gameLineup(L, t) {
+  const T = L.teams[t], lu = T.lu;
+  if (!L.inj || !E.SLOTS.some(k => injured(L, lu.field[k]))) return lu;
+  const field = Object.assign({}, lu.field), order = lu.order.slice();
+  const val = (id, pos) => { const p = L.pl[id]; if (pos === 'DH') return batVal(p); const [lo, hi] = E.fieldRange(p, pos); return batVal(p) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : 6) - (pos === 'C' && !p.pos.includes('C') ? 200 : 0); };
+  for (const k of E.SLOTS) {
+    const id = field[k]; if (!injured(L, id)) continue;
+    const used = new Set(Object.values(field));
+    const c = T.roster.filter(x => L.pl[x].kind === 'F' && !used.has(x) && !injured(L, x)).sort((a, b) => val(b, k) - val(a, k))[0];
+    if (!c) continue;
+    field[k] = c; order[order.indexOf(id)] = c;
+  }
+  return { field, order };
 }
 function applyGameSta(s) { const PL = E.PLmap(); for (const id in s.season.sta) PL[id].sta = s.season.sta[id]; }
 function simGame(s) {
@@ -343,7 +359,7 @@ function revenueOf(s, i) {
   const walkoff = nn('walkoff'), gslam = nn('gslam');
   const bats = Object.values(s.box.bat[i]), multi3 = bats.filter(x => x.h >= 3).length, multihr = bats.filter(x => x.hr >= 2).length;
   const T = s.teams[i], cg = T.usedP.length === 1 ? 1 : 0, sho = cg && s.score[opp] === 0 ? 1 : 0;
-  const rl = s.relief && s.relief[i], save = win && !cg && rl && rl.id === T.pitcher && rl.lead >= 1 && rl.lead <= 3 ? 1 : 0;
+  const dec = E.decisions(s), save = win && dec && dec.sv ? 1 : 0;   // 救援成功照職棒記錄規則
   let cs = 0; for (const x of Object.values(s.box.bat[opp])) cs += x.cs || 0;
   const comeback = win && s.maxDef && s.maxDef[i] >= 4 ? 1 : 0, xwin = win && s.result.innings > 9 ? 1 : 0;
   const parts = { base: i === 1 ? PAY.home : PAY.away, single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin };
@@ -391,10 +407,23 @@ function recordGame(L, s) {
       const S = L.stats[id] || (L.stats[id] = { g: 0, outs: 0, r: 0, k: 0, bb: 0, h: 0, w: 0, l: 0 });
       S.g = (S.g || 0) + 1; S.outs = (S.outs || 0) + x.outs; S.r = (S.r || 0) + x.r; S.k = (S.k || 0) + x.k; S.bb = (S.bb || 0) + x.bb; S.h = (S.h || 0) + x.h;
     }
-    const sp = s.teams[i].usedP[0], S = L.stats[sp];
-    if (S) { if (w === i) S.w = (S.w || 0) + 1; else S.l = (S.l || 0) + 1; }
-    if (rev[i].save) { const S = L.stats[s.teams[i].pitcher]; if (S) S.sv = (S.sv || 0) + 1; }
+    // 勝投、敗投、救援、中繼、救援失敗：照職棒記錄規則（E.decisions）
+    const dec = E.decisions(s), mine = id => s.teams[i].usedP.includes(id) && L.stats[id];
+    if (dec) {
+      if (mine(dec.w)) L.stats[dec.w].w = (L.stats[dec.w].w || 0) + 1;
+      if (mine(dec.l)) L.stats[dec.l].l = (L.stats[dec.l].l || 0) + 1;
+      if (dec.sv && mine(dec.sv)) L.stats[dec.sv].sv = (L.stats[dec.sv].sv || 0) + 1;
+      for (const id of dec.hd) if (mine(id)) L.stats[id].hd = (L.stats[id].hd || 0) + 1;
+      for (const id of dec.bs) if (mine(id)) L.stats[id].bs = (L.stats[id].bs || 0) + 1;
+    }
   });
+  // 受傷：這場有出賽的球隊，休息中的球員少休一場；再加上這場新受傷的人
+  L.inj = L.inj || {};
+  for (const t of g.teams) for (const id of L.teams[t].roster) if (L.inj[id] > 0) { L.inj[id]--; if (!L.inj[id]) delete L.inj[id]; }
+  for (const x of s.inj || []) if (x.games > 0) {
+    L.inj[x.id] = Math.max(L.inj[x.id] || 0, x.games);
+    addNews(L, `${L.teams[g.teams[x.t]].name}: ${L.pl[x.id].n} was hurt on a diving play and will miss ${x.games} game${x.games > 1 ? 's' : ''}`, 'bad');
+  }
   const item = { y: L.year, d: L.day, kind: g.kind, a, h, sc: sc.slice(), w: win, inn: s.result.innings, rev: [rev[0].total, rev[1].total], head: E.news(s).head };
   L.log.unshift(item); if (L.log.length > 300) L.log.length = 300;
   return item;
@@ -711,7 +740,7 @@ function startNext(L) {
 }
 
 const api = {
-  newLeague, apply, payroll, capOf, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
+  injured, newLeague, apply, payroll, capOf, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
