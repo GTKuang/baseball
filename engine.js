@@ -133,7 +133,7 @@ function startDraft(s, kind) {
   const base = open ? 15 : 10;
   s.draft = {
     kind, maxStar, label: open ? '開場選秀' : `第 ${s.inning} 局前選秀`,
-    money: TEAMS(s).map(t => moneyFor(s, t, base)), ord: draftOrder(s), slot: 0,
+    money: TEAMS(s).map(t => moneyFor(s, t, base) + (open ? 0 : Math.max(0, s.teams[t].money || 0))), ord: draftOrder(s), slot: 0,   // 上次沒用完的錢累積到這次
     done: TEAMS(s).map(t => !s.active.includes(t)), needB: TEAMS(s).map(() => open ? 9 : 0), needP: TEAMS(s).map(() => open ? 3 : 0), log: []
   };
   s.draft.first = s.draft.ord[0]; s.draftNo = (s.draftNo || 0) + 1;
