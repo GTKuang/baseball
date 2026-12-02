@@ -22,7 +22,12 @@ const slotOf = (s, t) => { const i = (s.order || [s.away, 1 - s.away]).indexOf(t
 const tcls = (s, t) => SLOTC[slotOf(s, t)];
 const slotLabel = (s, t) => s.n === 3 ? ['上（紅）', '中（藍）', '下（綠）'][slotOf(s, t)] : ['先攻（紅）', '後攻（藍）'][slotOf(s, t)];
 const halfZh = s => E.halfName(s);
-const prog = () => ld('yq_prog') || { unlocked: 0, won: [] };
+/* 三國武將球池有自己的戰役關卡和進度 */
+const SG_LV = [{ name: '黃巾之亂', foe: '黃巾軍' }, { name: '虎牢關之戰', foe: '董卓軍' }, { name: '官渡之戰', foe: '袁紹軍' }, { name: '赤壁之戰', foe: '曹操大軍' }, { name: '五丈原之戰', foe: '司馬懿軍' }];
+const isSG = s => !!(s && s.libs && s.libs.includes('sg'));
+const lvName = (i, sg) => sg ? SG_LV[i].name : LV[i].name;
+const progKey = sg => sg ? 'yq_prog_sg' : 'yq_prog';
+const prog = sg => ld(progKey(sg === undefined ? (ld('yq_libs') || {}).sg : sg)) || { unlocked: 0, won: [] };
 const fast = () => G.speed === 'fast';
 
 /* ---------- 共用畫面元件 ---------- */
@@ -102,7 +107,7 @@ function pinfoModal(m) {
     <p class="mute">大小＝上限 − 下限，越大守得越好。灰色是不熟的守位，範圍已經扣減。</p>`;
   }
   return `<div class="modal" role="dialog" aria-modal="true"><div class="card pinfo"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(p.n)}</h2><button class="go" data-act="pclose">關閉</button></div>
-  <p class="mute">${esc(p.tm || '')}${p.kind === 'P' ? '' : '・' + p.pos.join('/')}</p>${body}</div></div>`;
+  <p class="mute">${esc(p.tm || '')}${p.kind === 'P' ? '・' + esc(p.ty || '') + (p.nick ? '・稱號「' + esc(p.nick) + '」' : '') : '・' + p.pos.join('/')}</p>${body}</div></div>`;
 }
 function prow(p, o) {
   const meta = p.kind === 'P' ? `${esc(p.tm)}・${p.th === 'L' ? '左投' : '右投'}・${esc(p.role)}・${esc(p.ty)}` : `${esc(p.tm)}・${p.b === 'L' ? '左打' : '右打'}・${p.pos.join('/')}`;
@@ -138,6 +143,8 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/02', '修正：三國武將球池選投手時，依類型篩選會找不到人。三國投手現在也分成三振王、火球暴投、軟投等類型，原本的稱號（例如諸葛亮「神機妙算」）點名字就看得到；類型按鈕只顯示球池裡有的類型'],
+  ['2026/12/02', '三國武將球池有自己的「三國戰役」：黃巾之亂、虎牢關之戰、官渡之戰、赤壁之戰、五丈原之戰，對手依序是黃巾軍、董卓軍、袁紹軍、曹操大軍、司馬懿軍，進度跟一般挑戰模式分開；三國模式的電腦球隊也改成曹魏軍、東吳軍、黃巾軍'],
   ['2026/12/02', '新增球員庫選擇（對電腦、雙人、三國模式）：2026 中職是基本球池，可以加選「台灣名人堂」「日職明星」「MLB 明星」，明星多為 3–6 星，第 5 局起可以選到 6 星。另外新增獨立的「三國武將」球池：武將當野手、文官當投手，數值爆走，三振區最大到 50，實驗看看好不好玩。季賽不受影響，仍只用中職球員'],
   ['2026/12/01', '季賽撲接受傷時，你自己的球隊會跳出選單，讓你挑板凳上的野手接替（會顯示每個人在那個守位的範圍大小和打擊能力）；電腦隊伍一樣自動換最適合的人'],
   ['2026/12/01', '挑戰成功後的改判不再重擲一次骰子動畫，直接顯示結果；比賽紀錄會標註「挑戰推翻」，避免原本點數和結果對不起來時看不懂'],
@@ -210,12 +217,13 @@ function updatesCard() {
   <details><summary>查看全部 ${UPDATES.length} 項更新</summary><ul>${UPDATES.slice(3).map(row).join('')}</ul></details></div>`;
 }
 function vLevels() {
-  const g = prog();
-  return `${top(true)}<h2>挑戰模式</h2><p class="mute">每一關電腦每次選秀拿到的錢不同。贏了才能挑戰下一關。</p>
+  const sg = libSel().sg, g = prog(sg);
+  return `${top(true)}<h2>${sg ? '三國戰役' : '挑戰模式'}</h2><p class="mute">每一關電腦每次選秀拿到的錢不同。贏了才能挑戰下一關。${sg ? '目前選的是三國武將球池，關卡和進度跟一般挑戰模式分開。' : ''}</p>
+  <div class="acts" style="margin:8px 0 12px"><button class="${sg ? '' : 'go'}" data-act="pool-lv" data-v="0">2026 中職挑戰</button><button class="${sg ? 'go' : ''}" data-act="pool-lv" data-v="1">三國戰役</button></div>
   <div class="levels">${LV.map((l, i) => {
     const open = i <= g.unlocked, done = g.won && g.won[i];
     const diff = l.off < 0 ? `電腦少 ${-l.off} 元` : l.off === 0 ? '雙方一樣多' : `電腦多 ${l.off} 元`;
-    return `<button class="card lv ${done ? 'done' : ''}" data-act="${open ? 'setup-cpu' : ''}" data-v="${i}" ${open ? '' : 'disabled'}><span class="mute">第 ${i + 1} 關</span><b>${l.name}</b><span>${diff}</span><span class="mute">${done ? '已過關' : open ? '可挑戰' : '尚未解鎖'}</span></button>`;
+    return `<button class="card lv ${done ? 'done' : ''}" data-act="${open ? 'setup-cpu' : ''}" data-v="${i}" ${open ? '' : 'disabled'}><span class="mute">第 ${i + 1} 關</span><b>${lvName(i, sg)}</b>${sg ? `<span class="mute">對手：${SG_LV[i].foe}</span>` : ''}<span>${diff}</span><span class="mute">${done ? '已過關' : open ? '可挑戰' : '尚未解鎖'}</span></button>`;
   }).join('')}</div>`;
 }
 /* 球員庫選擇：2026 中職是基本球池，可加選台灣名人堂、日職明星、MLB 明星；三國武將是獨立球池 */
@@ -240,7 +248,7 @@ function vSetup() {
     ${poolPicker()}<button class="go" type="submit">開始</button></form></div>`;
   }
   const cpu = G.setup.mode === 'cpu';
-  return `${top(true)}<div class="card" style="max-width:560px"><h2>${cpu ? `第 ${G.setup.level + 1} 關：${LV[G.setup.level].name}` : '雙人同機'}</h2>
+  return `${top(true)}<div class="card" style="max-width:560px"><h2>${cpu ? `第 ${G.setup.level + 1} 關：${lvName(G.setup.level, libSel().sg)}` : '雙人同機'}</h2>
   <form id="setupForm"><p><label for="n0">${cpu ? '你的球隊名稱' : '玩家一的球隊'}</label><br><input id="n0" maxlength="10" value="${esc(ld('yq_name') || '我的球隊')}"></p>
   ${cpu ? '' : `<p><label for="n1">玩家二的球隊</label><br><input id="n1" maxlength="10" value="挑戰者"></p>`}
   <p class="mute">開場雙方各擲一顆骰子，點數大的人決定先攻或後攻。先攻的一方每次選秀都先選。</p>
@@ -337,7 +345,7 @@ function vDraft() {
   const s = G.s, d = s.draft, f = G.filter, P = s.pending;
   const turn = P && P.type === 'draft' ? P.team : null;
   const hum = turn != null && s.human[turn];
-  const posOpts = f.kind === 'F' ? ['all'].concat(E.POS) : ['all', '三振王', '三振型', '火球暴投', '精準控球', '軟投', '滾地球高手', '滾地球', '飛球', '平均'];
+  const posOpts = f.kind === 'F' ? ['all'].concat(E.POS) : ['all'].concat(['三振王', '三振型', '火球暴投', '精準控球', '軟投', '滾地球高手', '滾地球', '飛球', '平均'].filter(t => (d.offer || s.pool).some(id => s.pool.includes(id) && PL[id].kind === 'P' && PL[id].ty === t)));   // 只列出目前選得到的類型
   const me = turn != null && hum ? turn : (s.human[0] ? 0 : 1), MT = s.teams[me];
   const dstat = `<div class="dstat ${turn == null ? '' : tcls(s, turn)}"><b>${turn == null ? '' : hum ? `輪到 ${esc(s.names[turn])}` : `${esc(s.names[turn])} 選人中…`}</b><span>${esc(s.names[me])}：剩 <b class="num">${MT.money}</b> 元${d.kind === 'open' ? `・還要野手 ${d.needB[me]}、投手 ${d.needP[me]}${MT.money - d.needB[me] - d.needP[me] > 0 ? `・可買 ${MT.money - d.needB[me] - d.needP[me]} 位 2 星` : '・只夠買 1 星'}` : ''}</span></div>`;
   return `${top(true, true)}${dstat}${s.phase === 'draft' && d.kind === 'mid' ? `<div class="midboard">${lineScore(s)}</div>` : ''}
@@ -508,7 +516,7 @@ function bugInfo() {
   L.push(`版本：${UPDATES[0][0]}`, `畫面：${G.view}`);
   try { L.push(`裝置：${navigator.userAgent}`, `螢幕：${window.innerWidth}x${window.innerHeight}`); } catch (e) { }
   if (s) {
-    L.push(`模式：${s.season ? '季賽' : s.mode}${s.mode === 'cpu' && !s.season ? `（${LV[s.level].name}）` : ''}・階段 ${s.phase}・第 ${s.inning} 局${E.halfName(s)}・${s.outs} 出局`);
+    L.push(`模式：${s.season ? '季賽' : s.mode}${s.mode === 'cpu' && !s.season ? `（${lvName(s.level, isSG(s))}）` : ''}・階段 ${s.phase}・第 ${s.inning} 局${E.halfName(s)}・${s.outs} 出局`);
     L.push(`比分：${s.order.map(t => `${s.names[t]} ${s.score[t]}`).join('、')}`);
     if (s.pending) L.push(`等待：${s.pending.type}（${s.names[s.pending.team] || ''}）`);
     const ev = s.ev.slice(-10).map(logText).filter(Boolean);
@@ -532,7 +540,7 @@ function bugModal() {
   <div class="row" style="margin-top:12px"><a class="btn go" href="${esc(bugMailto(info))}" target="_blank" rel="noopener">用 Email 寄出</a><button data-act="bugcopy">複製資訊</button><button data-act="close">關閉</button></div></div></div>`;
 }
 /* ---------- 存檔備份：匯出／匯入（換電腦接著玩） ---------- */
-const BK_APP = 'yq-cpbl', BK_KEYS = ['yq_season', 'yq_save', 'yq_prog', 'yq_name', 'yq_speed', 'yq_snd'];
+const BK_APP = 'yq-cpbl', BK_KEYS = ['yq_season', 'yq_save', 'yq_prog', 'yq_prog_sg', 'yq_libs', 'yq_name', 'yq_speed', 'yq_snd'];
 const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function bkMake() {
@@ -653,11 +661,11 @@ function vFinal() {
   const s = G.s, r = s.result, n = E.news(s), w = r.winner;
   const cpu = s.mode === 'cpu', won = cpu && w === 0, nextLv = s.level + 1, three = s.mode === 'three';
   const podium = three ? `<div class="podium">${r.rank.map((t, i) => `<div class="pd ${tcls(s, t)}"><span class="mute">第 ${i + 1} 名${s.human[t] ? '・玩家' : '・電腦'}</span><b>${esc(s.names[t])}</b><span class="num">${r.score[t]} 分</span></div>`).join('')}</div>` : '';
-  return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings} 局提前結束</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${cpu ? (won ? `${LV[s.level].name}過關！` : `${LV[s.level].name}落敗`) : three ? `三國霸主：${esc(s.names[w])}` : `${esc(s.names[w])}獲勝`}</h1>
+  return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings} 局提前結束</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${cpu ? (won ? `${lvName(s.level, isSG(s))}過關！` : `${lvName(s.level, isSG(s))}落敗`) : three ? `三國霸主：${esc(s.names[w])}` : `${esc(s.names[w])}獲勝`}</h1>
   ${podium}${lineScore(s)}
-  <div class="row" style="margin:14px 0">${cpu && won && nextLv < 5 ? `<button class="go" data-act="setup-cpu" data-v="${nextLv}">挑戰下一關：${LV[nextLv].name}</button>` : ''}
+  <div class="row" style="margin:14px 0">${cpu && won && nextLv < 5 ? `<button class="go" data-act="setup-cpu" data-v="${nextLv}">挑戰下一關：${lvName(nextLv, isSG(s))}</button>` : ''}
   ${cpu && won && nextLv >= 5 ? `<span class="money">五關全破，宇宙冠軍！</span>` : ''}
-  ${cpu ? `<button class="${won ? '' : 'go'}" data-act="setup-cpu" data-v="${s.level}">再打一次${LV[s.level].name}</button>` : three ? `<button class="go" data-act="setup-three">再來一場三國</button>` : `<button class="go" data-act="setup-pvp">再來一場</button>`}
+  ${cpu ? `<button class="${won ? '' : 'go'}" data-act="setup-cpu" data-v="${s.level}">再打一次${lvName(s.level, isSG(s))}</button>` : three ? `<button class="go" data-act="setup-three">再來一場三國</button>` : `<button class="go" data-act="setup-pvp">再來一場</button>`}
   <button data-act="home">回首頁</button></div>
   <article class="news"><div class="by">野球司令新聞網・${new Date().toLocaleDateString('zh-TW')}</div><h2>${esc(n.head)}</h2>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}</article>
   <h2 style="margin-top:20px">比賽紀錄</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
@@ -1109,7 +1117,7 @@ async function record() {
   const s = G.s;
   track(`finish-${s.season ? 'season' : s.mode}`);
   if (s.mode === 'cpu' && s.result.winner === 0) {
-    const g = prog(); g.unlocked = Math.max(g.unlocked, Math.min(4, s.level + 1)); g.won = g.won || []; g.won[s.level] = true; sv('yq_prog', g);
+    const g = prog(isSG(s)); g.unlocked = Math.max(g.unlocked, Math.min(4, s.level + 1)); g.won = g.won || []; g.won[s.level] = true; sv(progKey(isSG(s)), g);
   }
   sv('yq_save', null); G.saved = null;
   if (!G.db || !G.uid || !G.canWrite) return;
@@ -1220,6 +1228,7 @@ app.addEventListener('click', ev => {
     case 'adminload': adminLoad(); break;
     case 'setup-cpu': G.setup = { mode: 'cpu', level: +v }; G.view = 'setup'; render(); break;
     case 'pool-sg': { const L = libSel(); L.sg = v === '1' || v === 1; sv('yq_libs', L); render(); break; }
+    case 'pool-lv': { const L = libSel(); L.sg = v === '1'; sv('yq_libs', L); render(); break; }
     case 'pool-add': { const L = libSel(); L.add = L.add.includes(v) ? L.add.filter(k => k !== v) : L.add.concat(v); sv('yq_libs', L); render(); break; }
     case 'setup-pvp': G.setup = { mode: 'pvp', level: 0 }; G.view = 'setup'; render(); break;
     case 'setup-three': G.setup = { mode: 'three', level: 0, humans: G.setup && G.setup.humans || 1 }; G.view = 'setup'; render(); break;
@@ -1308,11 +1317,11 @@ app.addEventListener('submit', ev => {
     sv('yq_name', n0);
     if (G.setup.mode === 'three') {
       const two = G.setup.humans === 2, n1 = two ? ((document.getElementById('n1').value || '挑戰者').trim().slice(0, 10) || '挑戰者') : null;
-      const names = two ? [n0, n1, '魏國隊'] : [n0, '魏國隊', '吳國隊'];
+      const sg = libSel().sg, names = two ? [n0, n1, sg ? '黃巾軍' : '魏國隊'] : sg ? [n0, '曹魏軍', '東吳軍'] : [n0, '魏國隊', '吳國隊'];
       if (names.slice(1).includes(n0)) names[0] = n0 + '隊';
       startGame('three', 0, names, two ? [true, true, false] : [true, false, false]);
     }
-    else if (G.setup.mode === 'cpu') startGame('cpu', G.setup.level, [n0, `${LV[G.setup.level].name}代表隊`]);
+    else if (G.setup.mode === 'cpu') startGame('cpu', G.setup.level, [n0, libSel().sg ? SG_LV[G.setup.level].foe : `${LV[G.setup.level].name}代表隊`]);
     else startGame('pvp', 0, [n0, (document.getElementById('n1').value || '挑戰者').trim().slice(0, 10) || '挑戰者']);
   } else if (ev.target.id === 'bugForm') {
     const ta = document.getElementById('bugText'); postBug(ta.value); ta.value = '';
