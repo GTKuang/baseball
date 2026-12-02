@@ -121,7 +121,7 @@ function moneyFor(s, t, base) {
 }
 function startDraft(s, kind) {
   const open = kind === 'open';
-  const maxStar = open ? 2 : (s.inning === 3 ? 4 : 5);
+  const maxStar = open ? 2 : (s.inning === 3 ? 4 : 6);
   const base = open ? 15 : 10;
   s.draft = {
     kind, maxStar, label: open ? 'Opening draft' : `Draft before inning ${s.inning}`,
@@ -332,7 +332,7 @@ function cpuIBB(s) {
 }
 function prePA(s) {
   if (s.result) return;
-  if (s.injOut && s.injOut.length) injurySubs(s);
+  if (s.injOut && s.injOut.length && injurySubs(s)) return;   // 玩家要自己選替補，先停在這裡
   const d = defT(s), o = offT(s), D = s.teams[d];
   if (!s.human[d]) cpuPitching(s, d);
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
@@ -342,6 +342,7 @@ function prePA(s) {
 }
 function offenseOptions(s) {
   const b = s.bases, ops = [{ a: 'bat', label: 'Swing' }, { a: 'power', label: 'Power swing', sub: 'Contact −15, Power +10' }], c = arm(s, 'C');
+  if (s.season && !isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: 'Grind it out', sub: 'Contact −10, Power −10 · pitcher uses 2 extra stamina' });   // 季賽：干擾投手體力
   if (!s.stole) {
     if (b[0] && !b[1]) ops.push({ a: 'steal2', label: 'Steal 2nd', p: pWin(PL[b[0]].sp, c) });
     if (b[0] && !b[1] && b[2]) ops.push({ a: 'dsteal', label: 'Double steal', p: null });
@@ -460,7 +461,8 @@ function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
   }
   { const d = defT(s), pos = POS.slice().sort((a, b) => POS_ZH[b].length - POS_ZH[a].length).find(q => String(dfnName).startsWith(POS_ZH[q]));
     const fid = pos && s.teams[d].field[pos]; if (fid) { const F = boxF(s, d, fid, pos); F[3]++; if (!win) F[2]++; } }
-  emit(s, { k: 'duel', what, runner: PL[runId].n, att, ra, dfnName, dfn, rd, win, extra: extra || '', labs });
+  const ovr = !!(s.force && s._dl && s.force.k === s._dl.length - 1);   // 挑戰推翻後的重播：不再擲骰動畫
+  emit(s, { k: 'duel', what, runner: PL[runId].n, att, ra, dfnName, dfn, rd, win, extra: extra || '', labs, ovr });
   if (s._dl && s._dl.length) s._dl[s._dl.length - 1].evn = s.evn;   // 挑戰判決：記下這次對決的事件編號，畫面先停在這裡
   return win;
 }
@@ -517,6 +519,7 @@ function actCore(s, choice) {
     case 'extra': return extraResolve(s, choice);
     case 'batter3': return batter3Resolve(s, choice);
     case 'dive': return diveResolve(s, choice);
+    case 'injsub': return injSubResolve(s, choice);
   }
 }
 function offense(s, a) {
@@ -543,7 +546,7 @@ function offense(s, a) {
   if (a0 === 'bunt') return bunt(s, false, dir);
   if (a0 === 'squeeze') return bunt(s, true, dir);
   if (a0 === 'bunthit') return buntHit(s, dir);
-  return bat(s, a === 'power');
+  return bat(s, a === 'power' || a === 'grind' ? a : null);
 }
 function relayPos(s) { return PL[curBatter(s)].b === 'R' ? '2B' : 'SS'; }
 function dstealOptions(s) {
@@ -621,15 +624,16 @@ function buntHit(s, dir) {
 }
 
 /* ---------- 打擊 ---------- */
-function bat(s, power) {
+function bat(s, mode) {
+  const power = mode === 'power', grind = mode === 'grind';
   s.stole = false;
   const d = defT(s), o = offT(s), D = s.teams[d], O = s.teams[o];
   const bt = curBatter(s); O.li++; s.lastPA = { t: o, li: O.li, bt };
   const B = PL[bt], P = PL[D.pitcher], [ctl, vel, over] = fatigue(s, d), tb = P.tb;
-  D.bf++; boxP(s, d, D.pitcher).bf++; s.pa++;
-  const SK = B.sk - (power ? 15 : 0), PW = B.pw + (power ? 10 : 0);
+  D.bf += grind ? 3 : 1; const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
+  const SK = B.sk - (power ? 15 : grind ? 10 : 0), PW = B.pw + (power ? 10 : grind ? -10 : 0);
   const r1 = d100(s), d1 = r1 - ctl + SK;
-  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power };
+  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind };
   let res, pos = null, d2 = null, extra = 0;
   if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
@@ -684,17 +688,35 @@ function diveResolve(s, go) {
   return finishPA(s);
 }
 /* 受傷退場：下一個打席前自動由板凳最適合的野手接替 */
+function injCands(s, x) {
+  const T = s.teams[x.t], pos = Object.keys(T.field).find(k => T.field[k] === x.id);
+  return { pos, cand: T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => fitVal(PL[b], pos) - fitVal(PL[a], pos)) };
+}
+function injSubIn(s, x, pos, nid) {
+  const T = s.teams[x.t], slot = T.order.indexOf(x.id);
+  T.order[slot] = nid; T.field[pos] = nid; T.bench.splice(T.bench.indexOf(nid), 1); T.removed.push(x.id); boxB(s, x.t, nid);
+  say(s, `${s.names[x.t]}: ${PL[x.id].n} leaves with an injury, ${PL[nid].n} takes over at ${POS_ZH[pos]}`, 'bad');
+}
+/* 受傷退場：電腦隊伍自動換最適合的人；玩家的球隊跳出選單自己選。回傳 true 代表在等玩家選人 */
 function injurySubs(s) {
-  const list = s.injOut; s.injOut = [];
-  for (const x of list) {
-    const T = s.teams[x.t], slot = T.order.indexOf(x.id); if (slot < 0) continue;
-    const pos = Object.keys(T.field).find(k => T.field[k] === x.id); if (!pos || pos === 'DH') continue;
-    const cand = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => fitVal(PL[b], pos) - fitVal(PL[a], pos));
-    if (!cand.length) { say(s, `No position players on the bench, ${PL[x.id].n} has to play through it`); continue; }
-    const nid = cand[0];
-    T.order[slot] = nid; T.field[pos] = nid; T.bench.splice(T.bench.indexOf(nid), 1); T.removed.push(x.id); boxB(s, x.t, nid);
-    say(s, `${s.names[x.t]}: ${PL[x.id].n} leaves with an injury, ${PL[nid].n} takes over at ${POS_ZH[pos]}`, 'bad');
+  while (s.injOut && s.injOut.length) {
+    const x = s.injOut[0], T = s.teams[x.t];
+    if (T.order.indexOf(x.id) < 0) { s.injOut.shift(); continue; }
+    const { pos, cand } = injCands(s, x);
+    if (!pos || pos === 'DH') { s.injOut.shift(); continue; }
+    if (!cand.length) { s.injOut.shift(); say(s, `No position players on the bench, ${PL[x.id].n} has to play through it`); continue; }
+    if (s.human[x.t]) {
+      s.pending = { type: 'injsub', team: x.t, inj: PL[x.id].n, pos: POS_ZH[pos], options: cand.map(id => { const q = PL[id], [lo, hi] = fieldRange(q, pos), rw = hi - lo; return { a: id, label: q.n, sub: `${POS_ZH[pos]} range ${rw} · CON ${q.sk} POW ${q.pw} SPD ${q.sp}` }; }) };
+      return true;
+    }
+    s.injOut.shift(); injSubIn(s, x, pos, cand[0]);
   }
+  return false;
+}
+function injSubResolve(s, nid) {
+  const x = s.injOut.shift(), { pos } = injCands(s, x);
+  injSubIn(s, x, pos, nid);
+  return prePA(s);
 }
 function fitVal(p, pos) { const [lo, hi] = fieldRange(p, pos); return (p.pos.includes(pos) ? 100 : 0) + (pos === 'C' && !p.pos.includes('C') ? -200 : 0) + (hi - lo) + batVal(p) * 0.2; }
 function finishPA(s) {
@@ -1154,8 +1176,13 @@ function cpuDecide(s) {
       if (bestDir('bunthit') && bt.sp >= 30 && weak <= 30 && rnd(s) < 0.3) return bestDir('bunthit');
       const behind = s.score[defT(s)] - s.score[offT(s)];
       if (bt.pw >= 24 && ((s.outs === 2 && !b[0] && !b[1] && !b[2]) || (s.inning >= 7 && behind >= 1 && behind <= 3 && !b[1] && !b[2])) && rnd(s) < 0.5) return 'power';
+      if (find('grind')) {   // 對方投手快累了、壘上沒有得點機會時，打者纏鬥消耗體力
+        const D0 = s.teams[defT(s)], left = PL[D0.pitcher].sta - D0.bf;
+        if (D0.usedP.length === 1 && left >= 2 && left <= 5 && !b[1] && !b[2] && bt.pw + bt.sk <= 50 && rnd(s) < 0.25) return 'grind';   // 只對先發
+      }
       return 'bat';
     }
+    case 'injsub': return P.options[0].a;
     case 'dsteal_def': { const h = find('home'); return h.p >= 0.45 ? 'home' : 'tag2'; }
     case 'bunt_def': { const l = find('lead'); return l.p >= 0.6 ? 'lead' : 'first'; }
     case 'go_run': { const t = P.options[0], late = s.inning >= 7 && s.score[defT(s)] - s.score[offT(s)] >= 0; return t.p >= (late ? 0.42 : 0.5); }

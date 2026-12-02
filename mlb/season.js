@@ -388,7 +388,7 @@ function recordGame(L, s) {
     st.usedP.forEach((pid, j) => {
       if (E.isPP(pid)) return;
       const bx = s.box.pit[i][pid] || { bf: 0 }, bf = bx.bf - (bx.ibb || 0);   // 故意四壞不扣季賽體力
-      L.sta[pid] = Math.max(0, L.sta[pid] - bf * (j === 0 ? 1 : 2));
+      L.sta[pid] = Math.max(0, L.sta[pid] - bf * (j === 0 ? 1 : 2) - 2 * (bx.grind || 0));   // 干擾投手：每次多扣 2 點
       g.used.push(pid);
     });
   });

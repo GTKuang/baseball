@@ -38,7 +38,7 @@ function bar1(e, anim, T) {
   const oz = e.d1 > 100 && tb[e.zone] ? tb[e.zone] : null;   // 超過 100：游標停在隨機抽到的外野區
   const x = e.d1 <= 0 ? 0 : oz ? (oz[0] + oz[1]) / 2 - 0.5 : e.d1 > 100 ? 100 : e.d1 - 0.5;
   const zone = e.d1 <= 0 ? '≤ 0: strikeout' : e.zone === 'K' ? 'Strikeout zone' : e.zone === 'BB' ? 'Walk zone' : e.over100 ? `Over 100 → random fly to the ${esc(posName(e.zone))}, die 2 +${e.over100}` : `Hit to the ${esc(posName(e.zone))}`;
-  return `<div class="dbar"><div class="tk"><b id="tk1">${anim ? '--' : e.d1}</b><small>roll ${e.r1} −ctl ${e.ctl} +con ${e.sk}${e.power ? ' (power swing −15)' : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk1">${anim ? '--' : e.d1}</b><small>roll ${e.r1} −ctl ${e.ctl} +con ${e.sk}${e.power ? ' (power swing −15)' : e.grind ? ' (grind −10)' : ''}</small></div>
   <div class="strip">${segs}${e.d1 > 100 ? '<span class="ovr">→</span>' : ''}${cursor(x, L.t1 * T, (L.c1 - L.t1) * T, anim)}</div>
   <div class="zl${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${zone}</div></div>`;
 }
@@ -54,7 +54,7 @@ function bar2(e, anim, T) {
   segs += seg(100, 100, '#f2d06b', '');
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
-  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>roll ${e.r2} −stuff ${e.vel} +pow ${e.pw}${e.power ? ' (power swing +10)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>roll ${e.r2} −stuff ${e.vel} +pow ${e.pw}${e.power ? ' (power swing +10)' : e.grind ? ' (grind −10)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
   <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '1B' : inf ? '2B' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
   <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? 'Overpowered by the pitch' : e.d2 >= 100 ? (e.pos === 'C' ? 'Down the line' : inf ? 'Smoked through' : 'Gone, over the wall') : e.d2 < e.lo ? 'Drops in front of the fielder' : e.d2 > e.hi ? 'Beyond the fielder\'s range' : 'Within the fielder\'s range'}</div></div>`;
 }
@@ -76,7 +76,7 @@ function panel(e, anim, T) {
   let body = '', res = '', cls = '';
   if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = e.dive ? '' : HITS.includes(e.res) ? 'good' : 'bad'; }
   else if (e.k === 'bunt') { body = buntBar(e, anim, T); res = e.inside ? (e.kind === 'drag' ? 'Fielded quickly, arm +30' : 'The fielder gets to it') : (e.kind === 'drag' ? 'Right in the gap! Race to first' : e.kind === 'sq' ? 'Squeeze works' : 'Sacrifice works'); cls = e.inside ? 'bad' : 'good'; }
-  else if (e.k === 'duel') { body = `<div class="mute">${esc(e.what)}${e.extra ? ' · ' + esc(e.extra) : ''}</div>` + duelBox(e, anim, T); res = e.win ? 'Safe!' : 'Out!'; cls = e.win ? 'good' : 'bad'; }
+  else if (e.k === 'duel') { body = `<div class="mute">${esc(e.what)}${e.extra ? ' · ' + esc(e.extra) : ''}</div>` + duelBox(e, anim, T); res = (e.ovr ? 'Overturned: ' : '') + (e.win ? 'Safe!' : 'Out!'); cls = e.win ? 'good' : 'bad'; }
   else return `<div class="dice"><p>${esc(e.text || '')}</p></div>`;
   const at = (e.k === 'pa' && e.r2 != null ? L.c2 + 0.4 : L.c1 + 0.3) * T;
   return `<div class="dice">${body}<div class="result ${cls}${anim ? ' fade' : ''}" style="animation-delay:${at}s">${esc(res)}</div></div>`;
