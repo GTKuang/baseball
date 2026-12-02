@@ -1,7 +1,7 @@
 /* 野球司令 介面 */
 {
 const D = window.YQ_DATA, E = window.YQ;
-E.init(D);
+E.init(D, window.YQ_LIBS);
 const PL = E.PLmap(), ZH = E.POS_ZH, LV = E.LEVELS;
 const app = document.getElementById('app');
 const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -138,6 +138,10 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/02', '新增球員庫選擇（對電腦、雙人、三國模式）：2026 中職是基本球池，可以加選「台灣名人堂」「日職明星」「MLB 明星」，明星多為 3–6 星，第 5 局起可以選到 6 星。另外新增獨立的「三國武將」球池：武將當野手、文官當投手，數值爆走，三振區最大到 50，實驗看看好不好玩。季賽不受影響，仍只用中職球員'],
+  ['2026/12/01', '季賽撲接受傷時，你自己的球隊會跳出選單，讓你挑板凳上的野手接替（會顯示每個人在那個守位的範圍大小和打擊能力）；電腦隊伍一樣自動換最適合的人'],
+  ['2026/12/01', '挑戰成功後的改判不再重擲一次骰子動畫，直接顯示結果；比賽紀錄會標註「挑戰推翻」，避免原本點數和結果對不起來時看不懂'],
+  ['2026/12/01', '季賽新增「干擾投手」打擊選項：打者技巧 −10、力量 −10，但投手多消耗 2 點體力。比賽中這個打席算面對 3 位打者，季賽體力先發扣 3 點、後援扣 4 點。野手投球時不能用。電腦也會在對方投手快沒體力時使用'],
   ['2026/12/01', '投手卡新增體力條：顯示剩下還能面對幾位打者，剩不到一半變黃色，剩不到 30% 變紅色'],
   ['2026/12/01', '挑戰判決改成只有雙方點數相差 10 點以內的跑壘對決才能挑戰，例如 80 比 60 不能挑戰，80 比 75 可以；重擲時不加跑速和肩膀，原判勝方加上原本贏的點數（這例子是 +5）'],
   ['2026/12/01', '守備範圍顯示更直觀：球員列表、球場小圖、打序表等版面較窄的地方，只顯示守備範圍的大小（上限 − 下限），數字越大守得越好；點球員名字可以打開完整數據，看各守位的上下限'],
@@ -214,6 +218,17 @@ function vLevels() {
     return `<button class="card lv ${done ? 'done' : ''}" data-act="${open ? 'setup-cpu' : ''}" data-v="${i}" ${open ? '' : 'disabled'}><span class="mute">第 ${i + 1} 關</span><b>${l.name}</b><span>${diff}</span><span class="mute">${done ? '已過關' : open ? '可挑戰' : '尚未解鎖'}</span></button>`;
   }).join('')}</div>`;
 }
+/* 球員庫選擇：2026 中職是基本球池，可加選台灣名人堂、日職明星、MLB 明星；三國武將是獨立球池 */
+const LIBS = window.YQ_LIBS || {};
+function libSel() { const v = ld('yq_libs'); return v && typeof v === 'object' ? { sg: !!v.sg, add: (v.add || []).filter(k => LIBS[k] && k !== 'sg') } : { sg: false, add: [] }; }
+function libList() { const L = libSel(); return L.sg ? ['sg'] : ['cpbl'].concat(L.add); }
+function poolPicker() {
+  const L = libSel(), cnt = k => LIBS[k] ? `${LIBS[k].fielders.length} 野手・${LIBS[k].pitchers.length} 投手` : '';
+  return `<div class="poolpick"><b>球員庫</b>
+  <div class="acts" style="margin:8px 0"><button type="button" class="${L.sg ? '' : 'go'}" data-act="pool-sg" data-v="0">2026 中職<span>基本球池・100 野手・50 投手</span></button><button type="button" class="${L.sg ? 'go' : ''}" data-act="pool-sg" data-v="1">三國武將（獨立球池）<span>${cnt('sg')}・數值爆走實驗版</span></button></div>
+  ${L.sg ? `<p class="mute" style="margin:0">只用三國人物：武將當野手（智力＝技巧、武力＝力量、統率＝守備、速度＝跑速），文官當投手（智力＝控球、政治口才＝球威）。數值誇張，三振區最大到 50。</p>`
+    : `<div class="mute">加選（明星球員，多為 3–6 星，主要在第 3、5 局後的選秀登場）：</div><div class="acts" style="margin-top:6px">${['tw', 'jp', 'mlb'].filter(k => LIBS[k]).map(k => `<button type="button" class="${L.add.includes(k) ? 'on' : ''}" data-act="pool-add" data-v="${k}">${L.add.includes(k) ? '✓ ' : ''}${esc(LIBS[k].title)}<span>${cnt(k)}</span></button>`).join('')}</div>`}</div>`;
+}
 function vSetup() {
   if (G.setup.mode === 'three') {
     const two = G.setup.humans === 2;
@@ -222,14 +237,14 @@ function vSetup() {
     <p><label for="n0">玩家一的球隊</label><br><input id="n0" maxlength="10" value="${esc(ld('yq_name') || '我的球隊')}"></p>
     ${two ? `<p><label for="n1">玩家二的球隊</label><br><input id="n1" maxlength="10" value="挑戰者"></p>` : ''}
     <p class="mute">三隊各擲一顆骰子，點數大的先挑打擊順序（上、中、下），選秀 S 型輪流，開場由「上」先選，之後每次選秀換下一隊先選。每局分上、中、下三個半局，每隊打一次、守一次，進攻時輪流遇到另外兩隊。打完 9 局分數最高的獲勝，三隊的錢都一樣。</p>
-    <button class="go" type="submit">開始</button></form></div>`;
+    ${poolPicker()}<button class="go" type="submit">開始</button></form></div>`;
   }
   const cpu = G.setup.mode === 'cpu';
   return `${top(true)}<div class="card" style="max-width:560px"><h2>${cpu ? `第 ${G.setup.level + 1} 關：${LV[G.setup.level].name}` : '雙人同機'}</h2>
   <form id="setupForm"><p><label for="n0">${cpu ? '你的球隊名稱' : '玩家一的球隊'}</label><br><input id="n0" maxlength="10" value="${esc(ld('yq_name') || '我的球隊')}"></p>
   ${cpu ? '' : `<p><label for="n1">玩家二的球隊</label><br><input id="n1" maxlength="10" value="挑戰者"></p>`}
   <p class="mute">開場雙方各擲一顆骰子，點數大的人決定先攻或後攻。先攻的一方每次選秀都先選。</p>
-  <button class="go" type="submit">開始</button></form></div>`;
+  ${poolPicker()}<button class="go" type="submit">開始</button></form></div>`;
 }
 function vRules() {
   return `${top(true)}<div class="card"><h2>規則說明</h2>
@@ -239,11 +254,12 @@ function vRules() {
   <h3>投手疲勞</h3><p>超過體力後，第 1 位打者控球和球威各扣 10，第 2 位扣 20，依此類推，最低只會降到 −10。</p>
   <h3>跑壘對決</h3><p>跑者骰子 + 跑速，對上守備員骰子 + 肩膀，高者勝，平手算出局。盜三壘捕手 +10；點球傳非封殺壘包時跑者 +20；高飛犧牲打依飛球深度調整外野手肩膀：第二顆骰子比 50 每少 1 點 +2、每多 1 點 −2（越深越容易回來）；二壘跑者觸壘衝三壘也看飛球深度，但基準不同：左外野 60、中外野 50、右外野 40，每少 1 點肩膀 +2、每多 1 點 −2，跑者沒有加成；一壘安打時二壘跑者衝本壘 +20（兩出局 +30）；兩出局時其他安打後多搶壘的跑者 +10；高飛犧牲打三壘跑者回本壘 +20。</p>
   <h3>戰術</h3><p>盜二壘、盜三壘、一三壘雙盜壘（守方選觸殺二壘或傳本壘）、犧牲觸擊、強迫取分、偷點、高飛犧牲打、安打後最前面的跑者多搶一個壘；一壘有人的內野滾地球可抓雙殺：先傳二壘和一壘跑者對決（二遊接球肩膀 +70、一三壘手 +50，失手就是野手選擇全員安全），再轉傳一壘和打者對決（肩膀 +20，左打者離一壘較近，跑者 +5）；三壘有人時進攻方先決定三壘跑者要不要衝本壘（滿壘被迫跑），衝的話防守方可傳本壘，此時第二顆骰子離 50 每差 1 點，守備員肩膀 −1。</p>
-  <h3>季賽模式</h3><p>六隊從 2026 中職 178 位野手、131 位投手中 S 型選秀，每隊最多野手 15、投手 10 人，月薪總額上限第一季 700 萬、之後每年 +50 萬。開局資金 1000 萬，每 4 天發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的安打、長打、全壘打、首打席全壘打、得分、三振、雙殺、三上三下、盜壘與優質先發（先發投滿 6 局、失分 3 分以內）賺門票收入；另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 1 萬、雙響砲 3 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 1 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：先發每面對一位打者 −1、後援 −2，當天沒上場 +10；比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步或退步。季末調薪：不調的人下一季訓練沒效果，+5% 正常，+10% 進步機率較高。</p>
+  <h3>季賽模式</h3><p>六隊從 2026 中職 178 位野手、131 位投手中 S 型選秀，每隊最多野手 15、投手 10 人，月薪總額上限第一季 700 萬、之後每年 +50 萬。開局資金 1000 萬，每 4 天發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的安打、長打、全壘打、首打席全壘打、得分、三振、雙殺、三上三下、盜壘與優質先發（先發投滿 6 局、失分 3 分以內）賺門票收入；另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 1 萬、雙響砲 3 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 1 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：先發每面對一位打者 −1、後援 −2，當天沒上場 +10；比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手要多消耗 2 點體力（比賽中算面對 3 位打者；季賽體力先發扣 3 點、後援扣 4 點）。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步或退步。季末調薪：不調的人下一季訓練沒效果，+5% 正常，+10% 進步機率較高。</p>
   <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，如果雙方點數相差 10 點以內，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
   <h3>強振</h3><p>打擊前可以選擇「強振」：這個打席技巧 −15、力量 +10。三振會變多、四壞球變少，但打得出去時長打機會變大。適合兩出局壘上無人、或落後需要長打的時候賭一把。</p>
   <h3>觸擊</h3><p>球隨機點向一壘手、三壘手或捕手，擲一顆骰子（不受任何能力影響）。<b>犧牲觸擊／強迫取分</b>：落在該守備員範圍內，守方可選擇傳一壘，或傳二、三壘、本壘和最前面的跑者對決（非封殺跑者 +20）；落在範圍外則觸擊成功，打者出局、跑者全部推進。<b>偷點</b>（壘上無人）：打者跑速和守備員肩膀對決拼一壘，贏了是內野安打；若落在範圍內代表守備員很快接到球，肩膀 +30。</p>
-  <h3>選秀</h3><p>開場 15 元，只能選 1–2 星，需要 9 名野手和 3 名投手。第 3 局前 10 元可選到 4 星，第 5、7、9… 局前 10 元可選到 5 星。星數就是價錢，錢不累積。選秀採 S 型輪流，先攻方先選。</p>
+  <h3>球員庫</h3><p>對電腦、雙人、三國模式開始前可以選球員庫。2026 中職是基本球池，可以再加選台灣名人堂、日職明星、MLB 明星，這些明星多為 3–6 星，主要在第 3、5 局之後的選秀登場。也可以改選獨立的三國武將球池：武將當野手（智力＝技巧、武力＝力量、統率＝守備範圍、速度＝跑速），文官當投手（智力＝控球、政治口才＝球威），數值比中職誇張很多。季賽模式只用中職球員。</p>
+  <h3>選秀</h3><p>開場 15 元，只能選 1–2 星，需要 9 名野手和 3 名投手。第 3 局前 10 元可選到 4 星，第 5、7、9… 局前 10 元可選到最高星級（中職最高 5 星，額外球員庫有 6 星）。星數就是價錢，錢不累積。選秀採 S 型輪流，先攻方先選。</p>
   <h3>換守位</h3><p>外野手換到不熟的外野、內野手換到不熟的內野：下限 +10、上限 −10。內外野互換、捕手與非捕手互換：上下限各扣 20。守備範圍最少保留 40 點。</p>
   <h3>提前結束</h3><p>打完 4 局領先 10 分、打完 5 局領先 8 分、打完 7 局領先 6 分，比賽直接結束。後攻方在該局下半追到這個分差時，比賽立刻結束。</p>
   <h3>三國模式</h3><p>三隊各擲骰挑打擊順序（上、中、下）。選秀 S 型輪流，每次換一隊先選：開場上→中→下，第 3 局前中→下→上，第 5 局前下→上→中，依此輪替。每局分上、中、下三個半局。奇數局：上打中守、中打下守、下打上守；偶數局反過來，所以每隊每局打一次、守一次，進攻時輪流遇到另外兩隊。打完 9 局分數最高者獲勝；第一名同分時，只有同分的隊伍進延長賽。提前結束看第一名領先第二名的分差。三隊的錢都一樣。</p>
@@ -330,7 +346,7 @@ function vDraft() {
   <div class="grid2"><div>
     <div class="row" style="margin-bottom:8px">
       <button class="${f.kind === 'F' ? 'go' : ''}" data-act="fk" data-v="F">野手</button><button class="${f.kind === 'P' ? 'go' : ''}" data-act="fk" data-v="P">投手</button>
-      <select id="fstar" aria-label="星級">${['all', 5, 4, 3, 2, 1].filter(x => x === 'all' || x <= d.maxStar).map(o => `<option value="${o}" ${String(f.star) === String(o) ? 'selected' : ''}>${o === 'all' ? '全部星級' : o + ' 星'}</option>`).join('')}</select>
+      <select id="fstar" aria-label="星級">${['all', 6, 5, 4, 3, 2, 1].filter(x => x === 'all' || x <= d.maxStar).map(o => `<option value="${o}" ${String(f.star) === String(o) ? 'selected' : ''}>${o === 'all' ? '全部星級' : o + ' 星'}</option>`).join('')}</select>
       <select id="fsort" aria-label="排序">${(f.kind === 'F' ? [['sc', '綜合'], ['sk', '技巧'], ['pw', '力量'], ['sp', '跑速'], ['ar', '肩膀'], ['rng', '守備範圍']] : [['sc', '綜合'], ['ctl', '控球'], ['vel', '球威'], ['sta', '體力']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>依${l}排序</option>`).join('')}</select>
     </div>
     ${hum && !(d.offer || s.pool).some(id => PL[id].kind === f.kind && E.validPick(s, turn, id)) && (d.offer || s.pool).some(id => E.validPick(s, turn, id)) ? `<p class="prompt">${f.kind === 'F' ? '野手已選滿或買不起，請到「投手」分頁選人。' : '投手已選滿或買不起，請到「野手」分頁選人。'} <button class="go" data-act="fk" data-v="${f.kind === 'F' ? 'P' : 'F'}">切換</button></p>` : ''}
@@ -373,8 +389,8 @@ function bar(label, v) { return `<div class="bar"><span>${label}</span><u><i sty
 const T = () => fast() ? 0.35 : 1;
 function diceView() { return window.YQA.panel(G.cur, G.animNow, T()); }
 function logText(e) {
-  if (e.k === 'pa') return e.bunt ? `${e.batter} ${e.drag ? '偷點' : e.squeeze ? '強迫取分' : '犧牲觸擊'}` : `${e.batter}${e.power ? '（強振）' : ''} 對 ${e.pitcher}：${e.text}`;
-  if (e.k === 'duel') return `${e.what}：${e.runner} ${e.win ? '安全' : '出局'}（${e.ra + e.att} 對 ${e.rd + e.dfn}）`;
+  if (e.k === 'pa') return e.bunt ? `${e.batter} ${e.drag ? '偷點' : e.squeeze ? '強迫取分' : '犧牲觸擊'}` : `${e.batter}${e.power ? '（強振）' : e.grind ? '（干擾投手）' : ''} 對 ${e.pitcher}：${e.text}`;
+  if (e.k === 'duel') return `${e.what}：${e.runner} ${e.win ? '安全' : '出局'}（${e.ra + e.att} 對 ${e.rd + e.dfn}${e.ovr ? '，挑戰推翻' : ''}）`;
   if (e.k === 'bunt') return `球點向${ZH[e.pos]}（${e.x}，範圍 ${e.lo}–${e.hi}）`;
   return e.text || '';
 }
@@ -397,7 +413,7 @@ function actionsView() {
     return `<div class="prompt">${esc(s.names[d])} 防守：要換投手或調整守備，現在是時機。準備好再投球。</div><div class="acts"><button class="go" data-act="pitchgo">投下一位打者：${esc(PL[E.curBatter(s)].n)}</button><button data-act="ibb">故意四壞<small>直接保送 ${esc(PL[E.curBatter(s)].n)}</small></button></div>${alignCtl(s, d)}`;
   }
   if (!s.human[P.team]) return `<p class="mute">${who}（電腦）思考中…</p>`;
-  const lab = { offense: `${who} 進攻：選擇這個打席的動作`, dsteal_def: `${who} 防守：雙盜壘，要怎麼處理？`, bunt_def: `${who} 防守：觸擊球在守備範圍內，要傳哪裡？`, go_def: `${who} 防守：內野滾地球，要傳哪裡？`, go_run: `${who} 進攻：內野滾地球！三壘跑者要衝本壘嗎？`, tag: `${who}：外野接殺，要觸壘起跑嗎？`, extra: `${who}：安打！最前面的跑者要多搶一個壘嗎？`, batter3: `${who}：飛過右外野手頭頂，打者要衝三壘嗎？`, dive: `${who} 防守：強勁擊球，要撲接嗎？` }[P.type] || '';
+  const lab = { offense: `${who} 進攻：選擇這個打席的動作`, dsteal_def: `${who} 防守：雙盜壘，要怎麼處理？`, bunt_def: `${who} 防守：觸擊球在守備範圍內，要傳哪裡？`, go_def: `${who} 防守：內野滾地球，要傳哪裡？`, go_run: `${who} 進攻：內野滾地球！三壘跑者要衝本壘嗎？`, tag: `${who}：外野接殺，要觸壘起跑嗎？`, extra: `${who}：安打！最前面的跑者要多搶一個壘嗎？`, batter3: `${who}：飛過右外野手頭頂，打者要衝三壘嗎？`, dive: `${who} 防守：強勁擊球，要撲接嗎？` , injsub: `${who}：${P.inj} 受傷退場，選一位板凳野手接替${P.pos}` }[P.type] || '';
   const btn = o => `<button class="${o.a === 'bat' || o.a === true || o.a === 'first' ? 'go' : ''}" data-act="do" data-v='${esc(JSON.stringify(o.a))}'>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.p != null ? `<small>${o.bunt && o.bunt !== 'bunthit' ? '點到範圍外' : '成功率'}約 ${pct(o.p)}</small>` : ''}</button>`;
   return `<div class="prompt">${lab}</div><div class="acts">${P.options.map(btn).join('')}</div>`;
 }
@@ -1033,6 +1049,7 @@ function toast(t) { G.toast = t; render(); setTimeout(() => { G.toast = ''; rend
 /* ---------- 事件播放與電腦回合 ---------- */
 function delay(e) {
   const f = fast();
+  if (e.k === 'duel' && e.ovr) return f ? 900 : 1800;   // 挑戰推翻後的改判：直接顯示結果，不再擲一次骰子
   if (e.k === 'pa' || e.k === 'duel' || e.k === 'bunt') return window.YQA.play(e, T());
   if (e.k === 'hl' && e.what === 'dp') { window.YQA.play(e, T()); return f ? 1200 : 2300; }
   if (e.k === 'run' && G.cur && G.cur.k === 'pa' && G.cur.res === 'HR') return f ? 60 : 150;   // 全壘打只播全壘打動畫，不另播得分
@@ -1052,7 +1069,7 @@ function pump() {
   const e = s.ev.find(x => x.n > G.seen && x.n <= stop);
   if (e && s.phase !== 'coin') {
     G.busy = true; G.seen = e.n;
-    if (e.k === 'pa' || e.k === 'duel' || e.k === 'bunt') { G.cur = e; G.animNow = true; render(); G.animNow = false; }
+    if (e.k === 'pa' || e.k === 'duel' || e.k === 'bunt') { G.cur = e; G.animNow = !e.ovr; render(); G.animNow = false; }
     else render();
     setTimeout(() => { G.busy = false; pump(); }, delay(e));
     return;
@@ -1080,7 +1097,8 @@ function save() { if (G.s && G.s.season) { if (G.L) { G.L.manual = G.s; saveL();
 function track(name) { try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: 'event/' + name, title: name, event: true }); } catch (e) { } }
 function startGame(mode, level, names, humans) {
   track(`start-${mode}${mode === 'cpu' ? '-' + (level + 1) : ''}`);
-  G.s = E.newGame({ mode, level, names, humans, seed: (Math.random() * 2 ** 31) | 0 });
+  const libs = libList(); if (libs.join() !== 'cpbl') track('pool-' + libs.join('-'));
+  G.s = E.newGame({ mode, level, names, humans, libs, seed: (Math.random() * 2 ** 31) | 0 });
   G.seen = 0; G.cur = null; G.recorded = false; G.lu = null; G.modal = null; G.paused = false;
   E.coinRoll(G.s); G.view = 'coin'; render(); pump();
 }
@@ -1201,6 +1219,8 @@ app.addEventListener('click', ev => {
     case 'admin': G.view = 'admin'; adminLoad(); break;
     case 'adminload': adminLoad(); break;
     case 'setup-cpu': G.setup = { mode: 'cpu', level: +v }; G.view = 'setup'; render(); break;
+    case 'pool-sg': { const L = libSel(); L.sg = v === '1' || v === 1; sv('yq_libs', L); render(); break; }
+    case 'pool-add': { const L = libSel(); L.add = L.add.includes(v) ? L.add.filter(k => k !== v) : L.add.concat(v); sv('yq_libs', L); render(); break; }
     case 'setup-pvp': G.setup = { mode: 'pvp', level: 0 }; G.view = 'setup'; render(); break;
     case 'setup-three': G.setup = { mode: 'three', level: 0, humans: G.setup && G.setup.humans || 1 }; G.view = 'setup'; render(); break;
     case 'three-h': G.setup.humans = +v; render(); break;
