@@ -116,7 +116,7 @@ function coinChoose(s, choice) {
 }
 
 /* ---------- 選秀 ---------- */
-/* 選秀順序：兩隊照打擊順序（先攻先選）。三國模式每次選秀換下一隊先選：開場上→中→下，第 3 局前中→下→上，第 5 局前下→上→中…… */
+/* 選秀順序：兩隊照打擊順序（先攻先選）。三人對戰每次選秀換下一隊先選：開場上→中→下，第 3 局前中→下→上，第 5 局前下→上→中…… */
 function draftOrder(s) {
   const A = s.order.filter(t => s.active.includes(t));
   if (s.n !== 3) return A;
@@ -1083,6 +1083,8 @@ function swapPositions(s, t, a, b) {
 
 /* ---------- 電腦 AI ---------- */
 function closeGame(s) { const o = offT(s), best = Math.max(...s.active.filter(t => t !== o).map(t => s.score[t])); return Math.abs(s.score[o] - best) <= 1; }
+/* 季賽戰術（模擬時電腦照玩家設定）：1 積極、0 平衡、-1 保守 */
+const tac = (s, t, k) => (s.tac && s.tac[t] && s.tac[t][k]) || 0;
 function cpuPitching(s, t) {
   const T = s.teams[t];
   if (isPP(T.pitcher)) return;
@@ -1090,7 +1092,8 @@ function cpuPitching(s, t) {
     const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0];
     if (f && posPitch(s, t, f)) return;
   }
-  if (T.bf >= PL[T.pitcher].sta && T.pen.length) {
+  const hook = PL[T.pitcher].sta + (T.usedP.length === 1 ? [2, 0, -3][tac(s, t, 'pc') + 1] : 0);   // 先發：投久多 2 人次、早換少 3 人次
+  if (T.bf >= hook && T.pen.length) {
     const best = T.pen.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
     changePitcher(s, t, best);
   }
@@ -1101,6 +1104,7 @@ function cpuPinchRun(s, t) {
   for (const i of [2, 1]) {
     const r = s.bases[i]; if (!r) continue;
     const fast = T.bench.filter(x => PL[x].kind === 'F' && PL[x].sp >= PL[r].sp + 15);
+    if (T.order.indexOf(r) < 0) continue;   // 不在打序上的跑者（保險）
     if (fast.length) { fast.sort((a, b) => PL[b].sp - PL[a].sp); substitute(s, t, T.order.indexOf(r), fast[0]); }
   }
 }
@@ -1164,42 +1168,54 @@ function cpuStep(s) {           // 回傳是否做了動作
   act(s, cpuDecide(s));
   return true;
 }
+const RUNADJ = [0.08, 0, -0.05];   // 跑壘：保守門檻 +8%、積極 −5%
 function cpuDecide(s) {
   const P = s.pending, b = s.bases;
   const close = closeGame(s);
   const find = a => P.options.find(o => o.a === a);
   switch (P.type) {
     case 'offense': {
-      const bt = PL[curBatter(s)], weak = bt.sk + bt.pw;
-      const ds = find('dsteal'); if (ds) {
-        const rp = relayPos(s);
-        if (pWin(PL[b[2]].sp, arm(s, rp)) >= 0.5 && pWin(PL[b[0]].sp, arm(s, 'C')) >= 0.5) return 'dsteal';
+      const o = P.team, bt = PL[curBatter(s)], weak = bt.sk + bt.pw;
+      const st = tac(s, o, 'st'), ba = tac(s, o, 'bt'), gr = tac(s, o, 'gr');
+      const ds = find('dsteal'); if (ds && st >= 0) {
+        const rp = relayPos(s), need = st > 0 ? 0.42 : 0.5;
+        if (pWin(PL[b[2]].sp, arm(s, rp)) >= need && pWin(PL[b[0]].sp, arm(s, 'C')) >= need) return 'dsteal';
       }
-      const s2 = find('steal2'); if (s2 && s2.p >= 0.7) return 'steal2';
-      const s3 = find('steal3'); if (s3 && s3.p >= 0.72) return 'steal3';
+      const s2 = find('steal2'); if (s2 && s2.p >= [0.82, 0.7, 0.6][st + 1]) return 'steal2';
+      const s3 = find('steal3'); if (s3 && s3.p >= [0.85, 0.72, 0.62][st + 1]) return 'steal3';
       const bestDir = k => { const os = P.options.filter(o => o.bunt === k); if (!os.length) return null; return os.reduce((x, y) => (y.p > x.p ? y : x)).a; };
-      if (s.inning >= 6 && close) {
-        if (bestDir('squeeze') && weak <= 26) return bestDir('squeeze');
-        if (bestDir('bunt') && s.outs === 0 && weak <= 24) return bestDir('bunt');
-      }
-      if (bestDir('bunthit') && bt.sp >= 30 && weak <= 30 && rnd(s) < 0.3) return bestDir('bunthit');
       const behind = s.score[defT(s)] - s.score[offT(s)];
-      if (bt.pw >= 24 && ((s.outs === 2 && !b[0] && !b[1] && !b[2]) || (s.inning >= 7 && behind >= 1 && behind <= 3 && !b[1] && !b[2])) && rnd(s) < 0.5) return 'power';
-      if (find('grind')) {   // 對方投手快累了、壘上沒有得點機會時，打者纏鬥消耗體力
+      if (ba < 0) {   // 小球：比分接近就推進、觸擊
+        const near = behind <= 2 && behind >= -1;
+        if (near && bestDir('squeeze') && weak <= 34 && s.inning >= 5) return bestDir('squeeze');
+        if (near && bestDir('bunt') && s.outs === 0 && weak <= 34) return bestDir('bunt');
+        if (bestDir('bunthit') && bt.sp >= 24 && weak <= 36 && rnd(s) < 0.45) return bestDir('bunthit');
+      } else if (ba === 0) {
+        if (s.inning >= 6 && close) {
+          if (bestDir('squeeze') && weak <= 26) return bestDir('squeeze');
+          if (bestDir('bunt') && s.outs === 0 && weak <= 24) return bestDir('bunt');
+        }
+        if (bestDir('bunthit') && bt.sp >= 30 && weak <= 30 && rnd(s) < 0.3) return bestDir('bunthit');
+      }
+      if (ba > 0) {   // 強攻：力量夠就常強振，不觸擊
+        if (bt.pw >= 22 && !(b[2] && s.outs < 2) && rnd(s) < 0.55) return 'power';
+      } else if (bt.pw >= 24 && ((s.outs === 2 && !b[0] && !b[1] && !b[2]) || (s.inning >= 7 && behind >= 1 && behind <= 3 && !b[1] && !b[2])) && rnd(s) < (ba < 0 ? 0.25 : 0.5)) return 'power';
+      if (find('grind') && gr >= 0) {   // 對方投手快累了、壘上沒有得點機會時，打者纏鬥消耗體力
         const D0 = s.teams[defT(s)], left = PL[D0.pitcher].sta - D0.bf;
-        if (D0.usedP.length === 1 && left >= 2 && left <= 5 && !b[1] && !b[2] && bt.pw + bt.sk <= 50 && rnd(s) < 0.25) return 'grind';   // 只對先發
+        if (gr > 0 ? (D0.usedP.length === 1 && left >= 1 && left <= 8 && !b[2] && bt.pw + bt.sk <= 60 && rnd(s) < 0.55)
+          : (D0.usedP.length === 1 && left >= 2 && left <= 5 && !b[1] && !b[2] && bt.pw + bt.sk <= 50 && rnd(s) < 0.25)) return 'grind';   // 只對先發
       }
       return 'bat';
     }
     case 'injsub': return P.options[0].a;
     case 'dsteal_def': { const h = find('home'); return h.p >= 0.45 ? 'home' : 'tag2'; }
     case 'bunt_def': { const l = find('lead'); return l.p >= 0.6 ? 'lead' : 'first'; }
-    case 'go_run': { const t = P.options[0], late = s.inning >= 7 && s.score[defT(s)] - s.score[offT(s)] >= 0; return t.p >= (late ? 0.42 : 0.5); }
+    case 'go_run': { const t = P.options[0], late = s.inning >= 7 && s.score[defT(s)] - s.score[offT(s)] >= 0, rn = RUNADJ[tac(s, P.team, 'rn') + 1]; return t.p >= (late ? 0.42 : 0.5) + rn; }
     case 'go_def': { const h = find('home'); if (h && h.p >= 0.5) return 'home'; if (find('dp')) return 'dp'; return 'first'; }
-    case 'tag': { const t = P.options[0]; return t.p >= (s.ctx.tag.from === 2 ? 0.5 : 0.7); }
-    case 'extra': { const t = P.options[0]; return t.p >= (s.ctx.lead === 2 ? 0.55 : 0.7); }
-    case 'batter3': return P.options[0].p >= 0.65;
-    case 'dive': { const p = P.options[0].p, late = s.inning >= 7 && Math.abs(s.score[0] - s.score[1]) <= 2, x = s.ctx && s.ctx.res === '2B_OF' ? 0.05 : 0; return p >= (late ? 0.2 : 0.3) + x; }
+    case 'tag': { const t = P.options[0]; return t.p >= (s.ctx.tag.from === 2 ? 0.5 : 0.7) + RUNADJ[tac(s, P.team, 'rn') + 1]; }
+    case 'extra': { const t = P.options[0]; return t.p >= (s.ctx.lead === 2 ? 0.55 : 0.7) + RUNADJ[tac(s, P.team, 'rn') + 1]; }
+    case 'batter3': return P.options[0].p >= 0.65 + RUNADJ[tac(s, P.team, 'rn') + 1];
+    case 'dive': { const p = P.options[0].p, late = s.inning >= 7 && Math.abs(s.score[0] - s.score[1]) <= 2, x = s.ctx && s.ctx.res === '2B_OF' ? 0.05 : 0, dv = tac(s, P.team, 'dv'); return p >= (late ? 0.2 : 0.3) + x + [0.2, 0, -0.1][dv + 1]; }
   }
   return P.options ? P.options[0].a : null;
 }

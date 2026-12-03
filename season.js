@@ -319,6 +319,7 @@ function buildGame(L, g, humanSlots) {
   const s = E.newGame({ mode: 'cpu', names: teams.map(t => L.teams[t].name), seed: (rnd(L) * 2 ** 31) | 0 });
   s.season = { day: L.day, kind: g.kind, teams, year: L.year, sta: {}, cheer: teams.map(t => !!L.teams[t].cheer) };   // 啦啦隊：開賽前決定
   s.human = humanSlots || [false, false];
+  s.tac = teams.map(t => L.teams[t].tac || null);   // 模擬戰術
   const PL = E.PLmap();
   teams.forEach((t, i) => {
     const T = L.teams[t], sp = pickStarter(L, t);

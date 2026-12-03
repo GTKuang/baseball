@@ -132,7 +132,7 @@ function vHome() {
     <button class="${saved ? '' : 'go'}" data-act="levels">挑戰模式<span>對電腦五連戰，已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關</span></button>
     <button data-act="setup-pvp">雙人同機<span>兩個人在同一台裝置輪流操作</span></button>
     <button data-act="season">季賽模式<span>${G.L ? `繼續：${esc(G.L.teams[0].name)}・第 ${G.L.year} 季${G.L.phase === 'regular' ? `第 ${G.L.day + 1} 天` : ''}` : '六隊選秀經營一整季：薪水、門票、訓練、季後賽'}</span></button>
-    <button data-act="setup-three">三國模式<span>三隊混戰，一位玩家對兩家電腦，或兩位玩家對一家電腦</span></button>
+    <button data-act="setup-three">三人對戰<span>三隊混戰，一位玩家對兩家電腦，或兩位玩家對一家電腦</span></button>
     <button data-act="rules">規則說明<span>骰子、跑壘、選秀怎麼算</span></button>
     <button data-act="backup">存檔備份<span>匯出、匯入進度，換一台電腦接著玩</span></button>
     <button data-act="bug">回報問題<span>遇到 Bug 或有建議，用 Email 告訴我們</span></button>
@@ -144,6 +144,9 @@ function vHome() {
 }
 const UPDATES = [
   ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
+  ['2026/12/03', '「三國模式」改名為「三人對戰」，避免和三國武將球池搞混（玩法不變）'],
+  ['2026/12/03', '「球隊管理」新增「模擬戰術」：盜壘、跑壘、打法（小球／平衡／強攻）、纏鬥、投手調度、撲接，各有三段可選，快速模擬時電腦會照你的方針打'],
+  ['2026/12/03', '交易提議和交易頁新增「比較數值」表，雙方球員的能力、評價、月薪和本季成績並排，每欄最好的數字標金色；「戰績與排行」新增完整的打擊成績表、投手成績表，可以點表頭排序、只看自己球隊'],
   ['2026/12/03', '季賽每天最多補進一筆：簽自由球員、簽洋將、交易換來球員，三者合計一天只能一次，避免一開季就把月薪上限補滿'],
   ['2026/12/03', '季賽月薪上限調整：開季選秀時一樣是 700 萬，開季後放寬到 800 萬（之後每年 +50 萬），多出來的空間可以用來交易、簽自由球員或洋將'],
   ['2026/12/03', '季賽新增球隊交易（在「球隊管理」→「交易」）：一換一、二換一、加現金都可以（每邊最多 3 人、現金 300 萬以內），每週可以提一次；電腦依自己的弱點、戰績（爭冠／觀望／重建）、現金和薪水決定要不要，沒成交會告訴你差一點還是差很多；電腦之間也會交易，也會主動找你談。9 月起禁止交易。季賽上方改成顯示「幾月第幾週」'],
@@ -153,8 +156,8 @@ const UPDATES = [
   ['2026/12/03', '季賽新增啦啦隊：在「今天」的比賽卡片上可以開關「請啦啦隊」，請一場 50 萬，那場收入加倍。收入超過 50 萬才賺，打得熱鬧的比賽最划算。設定會一直套用到之後的比賽（包括快速模擬），直到你關掉；賽後收入明細會列出加倍金額和費用'],
   ['2026/12/02', '選秀的錢可以累積了：每次選秀沒用完的錢會加到下一次選秀（開場剩下的也算），例如第 3 局只花 6 元，第 5 局就有 10 + 4 = 14 元，可以存錢等後面買大牌'],
   ['2026/12/02', '修正：三國武將球池選投手時，依類型篩選會找不到人。三國投手現在也分成三振王、火球暴投、軟投等類型，原本的稱號（例如諸葛亮「神機妙算」）點名字就看得到；類型按鈕只顯示球池裡有的類型'],
-  ['2026/12/02', '三國武將球池有自己的「三國戰役」：黃巾之亂、虎牢關之戰、官渡之戰、赤壁之戰、五丈原之戰，對手依序是黃巾軍、董卓軍、袁紹軍、曹操大軍、司馬懿軍，進度跟一般挑戰模式分開；三國模式的電腦球隊也改成曹魏軍、東吳軍、黃巾軍'],
-  ['2026/12/02', '新增球員庫選擇（對電腦、雙人、三國模式）：2026 中職是基本球池，可以加選「台灣名人堂」「日職明星」「MLB 明星」，明星多為 3–6 星，第 5 局起可以選到 6 星。另外新增獨立的「三國武將」球池：武將當野手、文官當投手，數值爆走，三振區最大到 50，實驗看看好不好玩。季賽不受影響，仍只用中職球員'],
+  ['2026/12/02', '三國武將球池有自己的「三國戰役」：黃巾之亂、虎牢關之戰、官渡之戰、赤壁之戰、五丈原之戰，對手依序是黃巾軍、董卓軍、袁紹軍、曹操大軍、司馬懿軍，進度跟一般挑戰模式分開；三人對戰的電腦球隊也改成曹魏軍、東吳軍、黃巾軍'],
+  ['2026/12/02', '新增球員庫選擇（對電腦、雙人、三人對戰）：2026 中職是基本球池，可以加選「台灣名人堂」「日職明星」「MLB 明星」，明星多為 3–6 星，第 5 局起可以選到 6 星。另外新增獨立的「三國武將」球池：武將當野手、文官當投手，數值爆走，三振區最大到 50，實驗看看好不好玩。季賽不受影響，仍只用中職球員'],
   ['2026/12/01', '季賽撲接受傷時，你自己的球隊會跳出選單，讓你挑板凳上的野手接替（會顯示每個人在那個守位的範圍大小和打擊能力）；電腦隊伍一樣自動換最適合的人'],
   ['2026/12/01', '挑戰成功後的改判不再重擲一次骰子動畫，直接顯示結果；比賽紀錄會標註「挑戰推翻」，避免原本點數和結果對不起來時看不懂'],
   ['2026/12/01', '季賽新增「干擾投手」打擊選項：打者技巧 −10、力量 −10，但投手多消耗 2 點體力。比賽中這個打席算面對 3 位打者，季賽體力先發扣 3 點、後援扣 4 點。野手投球時不能用。電腦也會在對方投手快沒體力時使用'],
@@ -206,7 +209,7 @@ const UPDATES = [
   ['2026/11/28', '季賽收入調整：取消勝場獎金，改為主場門票較高，並新增盜壘、優質先發收入；後援投手每位打者改扣 2 點體力'],
   ['2026/11/28', '新增季賽模式：六隊選秀經營一整季，月薪與門票收入、每週訓練、投手體力、上下半季冠軍與季後賽，季末調薪與新秀選秀'],
   ['2026/11/28', '觸擊規則統一：新增「偷點」（壘上無人時，打者跑速對守備員肩膀拼內野安打，球點在守備範圍內則肩膀 +30）；強迫取分改為點在範圍外直接得分、範圍內由守方選擇傳本壘或一壘'],
-  ['2026/11/28', '新增三國模式：三隊混戰，1 位玩家對 2 家電腦或 2 位玩家對 1 家電腦；每次選秀輪流換隊先選'],
+  ['2026/11/28', '新增三人對戰：三隊混戰，1 位玩家對 2 家電腦或 2 位玩家對 1 家電腦；每次選秀輪流換隊先選'],
   ['2026/11/28', '球隊顏色：先攻紅、後攻藍，記分板、打者投手卡、操作區都跟著攻守交換變色'],
   ['2026/11/28', '提前結束規則：打完 4 局領先 10 分、5 局領先 8 分、7 局領先 6 分'],
   ['2026/11/28', '選秀守位與投手類型篩選改成按鈕，一鍵切換'],
@@ -249,7 +252,7 @@ function poolPicker() {
 function vSetup() {
   if (G.setup.mode === 'three') {
     const two = G.setup.humans === 2;
-    return `${top(true)}<div class="card" style="max-width:560px"><h2>三國模式</h2>
+    return `${top(true)}<div class="card" style="max-width:560px"><h2>三人對戰</h2>
     <form id="setupForm"><div class="acts" style="margin-bottom:12px"><button type="button" class="${two ? '' : 'go'}" data-act="three-h" data-v="1">1 位玩家對 2 家電腦</button><button type="button" class="${two ? 'go' : ''}" data-act="three-h" data-v="2">2 位玩家對 1 家電腦</button></div>
     <p><label for="n0">玩家一的球隊</label><br><input id="n0" maxlength="10" value="${esc(ld('yq_name') || '我的球隊')}"></p>
     ${two ? `<p><label for="n1">玩家二的球隊</label><br><input id="n1" maxlength="10" value="挑戰者"></p>` : ''}
@@ -275,11 +278,11 @@ function vRules() {
   <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，如果雙方點數相差 10 點以內，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
   <h3>強振</h3><p>打擊前可以選擇「強振」：這個打席技巧 −15、力量 +10。三振會變多、四壞球變少，但打得出去時長打機會變大。適合兩出局壘上無人、或落後需要長打的時候賭一把。</p>
   <h3>觸擊</h3><p>球隨機點向一壘手、三壘手或捕手，擲一顆骰子（不受任何能力影響）。<b>犧牲觸擊／強迫取分</b>：落在該守備員範圍內，守方可選擇傳一壘，或傳二、三壘、本壘和最前面的跑者對決（非封殺跑者 +20）；落在範圍外則觸擊成功，打者出局、跑者全部推進。<b>偷點</b>（壘上無人）：打者跑速和守備員肩膀對決拼一壘，贏了是內野安打；若落在範圍內代表守備員很快接到球，肩膀 +30。</p>
-  <h3>球員庫</h3><p>對電腦、雙人、三國模式開始前可以選球員庫。2026 中職是基本球池，可以再加選台灣名人堂、日職明星、MLB 明星，這些明星多為 3–6 星，主要在第 3、5 局之後的選秀登場。也可以改選獨立的三國武將球池：武將當野手（智力＝技巧、武力＝力量、統率＝守備範圍、速度＝跑速），文官當投手（智力＝控球、政治口才＝球威），數值比中職誇張很多。季賽模式只用中職球員。</p>
+  <h3>球員庫</h3><p>對電腦、雙人、三人對戰開始前可以選球員庫。2026 中職是基本球池，可以再加選台灣名人堂、日職明星、MLB 明星，這些明星多為 3–6 星，主要在第 3、5 局之後的選秀登場。也可以改選獨立的三國武將球池：武將當野手（智力＝技巧、武力＝力量、統率＝守備範圍、速度＝跑速），文官當投手（智力＝控球、政治口才＝球威），數值比中職誇張很多。季賽模式只用中職球員。</p>
   <h3>選秀</h3><p>開場 15 元，只能選 1–2 星，需要 9 名野手和 3 名投手。第 3 局前 10 元可選到 4 星，第 5、7、9… 局前 10 元可選到最高星級（中職最高 5 星，額外球員庫有 6 星）。每次選秀沒用完的錢會累積到下一次選秀（開場剩下的也算），可以存錢等後面買大牌。星數就是價錢，錢不累積。選秀採 S 型輪流，先攻方先選。</p>
   <h3>換守位</h3><p>外野手換到不熟的外野、內野手換到不熟的內野：下限 +10、上限 −10。內外野互換、捕手與非捕手互換：上下限各扣 20。守備範圍最少保留 40 點。</p>
   <h3>提前結束</h3><p>打完 4 局領先 10 分、打完 5 局領先 8 分、打完 7 局領先 6 分，比賽直接結束。後攻方在該局下半追到這個分差時，比賽立刻結束。</p>
-  <h3>三國模式</h3><p>三隊各擲骰挑打擊順序（上、中、下）。選秀 S 型輪流，每次換一隊先選：開場上→中→下，第 3 局前中→下→上，第 5 局前下→上→中，依此輪替。每局分上、中、下三個半局。奇數局：上打中守、中打下守、下打上守；偶數局反過來，所以每隊每局打一次、守一次，進攻時輪流遇到另外兩隊。打完 9 局分數最高者獲勝；第一名同分時，只有同分的隊伍進延長賽。提前結束看第一名領先第二名的分差。三隊的錢都一樣。</p>
+  <h3>三人對戰</h3><p>三隊各擲骰挑打擊順序（上、中、下）。選秀 S 型輪流，每次換一隊先選：開場上→中→下，第 3 局前中→下→上，第 5 局前下→上→中，依此輪替。每局分上、中、下三個半局。奇數局：上打中守、中打下守、下打上守；偶數局反過來，所以每隊每局打一次、守一次，進攻時輪流遇到另外兩隊。打完 9 局分數最高者獲勝；第一名同分時，只有同分的隊伍進延長賽。提前結束看第一名領先第二名的分差。三隊的錢都一樣。</p>
   <h3>延長賽</h3><p>第 10 局起每個半局由上一局最後一棒站上二壘，一直打到分出勝負。</p></div>`;
 }
 
@@ -671,11 +674,11 @@ function vFinal() {
   const s = G.s, r = s.result, n = E.news(s), w = r.winner;
   const cpu = s.mode === 'cpu', won = cpu && w === 0, nextLv = s.level + 1, three = s.mode === 'three';
   const podium = three ? `<div class="podium">${r.rank.map((t, i) => `<div class="pd ${tcls(s, t)}"><span class="mute">第 ${i + 1} 名${s.human[t] ? '・玩家' : '・電腦'}</span><b>${esc(s.names[t])}</b><span class="num">${r.score[t]} 分</span></div>`).join('')}</div>` : '';
-  return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings} 局提前結束</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${cpu ? (won ? `${lvName(s.level, isSG(s))}過關！` : `${lvName(s.level, isSG(s))}落敗`) : three ? `三國霸主：${esc(s.names[w])}` : `${esc(s.names[w])}獲勝`}</h1>
+  return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings} 局提前結束</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${cpu ? (won ? `${lvName(s.level, isSG(s))}過關！` : `${lvName(s.level, isSG(s))}落敗`) : three ? `三人對戰冠軍：${esc(s.names[w])}` : `${esc(s.names[w])}獲勝`}</h1>
   ${podium}${lineScore(s)}
   <div class="row" style="margin:14px 0">${cpu && won && nextLv < 5 ? `<button class="go" data-act="setup-cpu" data-v="${nextLv}">挑戰下一關：${lvName(nextLv, isSG(s))}</button>` : ''}
   ${cpu && won && nextLv >= 5 ? `<span class="money">五關全破，宇宙冠軍！</span>` : ''}
-  ${cpu ? `<button class="${won ? '' : 'go'}" data-act="setup-cpu" data-v="${s.level}">再打一次${lvName(s.level, isSG(s))}</button>` : three ? `<button class="go" data-act="setup-three">再來一場三國</button>` : `<button class="go" data-act="setup-pvp">再來一場</button>`}
+  ${cpu ? `<button class="${won ? '' : 'go'}" data-act="setup-cpu" data-v="${s.level}">再打一次${lvName(s.level, isSG(s))}</button>` : three ? `<button class="go" data-act="setup-three">再來一場三人對戰</button>` : `<button class="go" data-act="setup-pvp">再來一場</button>`}
   <button data-act="home">回首頁</button></div>
   <article class="news"><div class="by">野球司令新聞網・${new Date().toLocaleDateString('zh-TW')}</div><h2>${esc(n.head)}</h2>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}</article>
   <h2 style="margin-top:20px">比賽紀錄</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
@@ -721,11 +724,11 @@ function vAdmin() {
     <div class="kpi"><b>${per(x => x.inn)}</b>平均局數</div><div class="kpi"><b>${n ? Math.round(100 * g.filter(x => x.inn > 9).length / n) + '%' : '—'}</b>延長賽比例</div>
     <div class="kpi"><b>${n ? Math.round(100 * g.filter(x => x.mercy).length / n) + '%' : '—'}</b>提前結束比例</div><div class="kpi"><b>${per(x => x.mins || 0, 0)}</b>平均分鐘</div>
   </div>
-  <div class="grid2"><div class="card"><h3>各關卡戰績（玩家勝率）</h3><div class="scroll"><table class="t"><thead><tr><th class="l">關卡</th><th>場數</th><th>玩家勝率</th><th>玩家平均得分</th><th>電腦平均得分</th></tr></thead><tbody>${lvRows}<tr><td class="l">雙人同機</td><td>${g.filter(x => x.mode === 'pvp').length}</td><td>—</td><td></td><td></td></tr><tr><td class="l">三國模式</td><td>${g.filter(x => x.mode === 'three').length}</td><td>${(() => { const t3 = g.filter(x => x.mode === 'three'); return t3.length ? Math.round(100 * t3.filter(x => x.humanWin).length / t3.length) + '%' : '—'; })()}</td><td></td><td></td></tr></tbody></table></div></div>
+  <div class="grid2"><div class="card"><h3>各關卡戰績（玩家勝率）</h3><div class="scroll"><table class="t"><thead><tr><th class="l">關卡</th><th>場數</th><th>玩家勝率</th><th>玩家平均得分</th><th>電腦平均得分</th></tr></thead><tbody>${lvRows}<tr><td class="l">雙人同機</td><td>${g.filter(x => x.mode === 'pvp').length}</td><td>—</td><td></td><td></td></tr><tr><td class="l">三人對戰</td><td>${g.filter(x => x.mode === 'three').length}</td><td>${(() => { const t3 = g.filter(x => x.mode === 'three'); return t3.length ? Math.round(100 * t3.filter(x => x.humanWin).length / t3.length) + '%' : '—'; })()}</td><td></td><td></td></tr></tbody></table></div></div>
   <div class="card"><h3>最常被選的球員</h3>${topPick.length ? topPick.map(([id, c]) => `<div class="hbar"><span>${esc(PL[id].n)}</span><i style="width:${100 * c / maxP}%"></i><span class="num">${c}</span></div>`).join('') : '<p class="mute">還沒有資料</p>'}</div>
   <div class="card"><h3>打者（10 打數以上，依打擊率）</h3><div class="scroll"><table class="t"><thead><tr><th class="l">球員</th><th>星</th><th>打數</th><th>打擊率</th><th>全壘打</th><th>四壞</th><th>三振</th></tr></thead><tbody>${batRows.map(([id, b]) => `<tr><td class="l">${esc(PL[id].n)}</td><td>${PL[id].st}</td><td>${b.ab}</td><td>${(b.h / b.ab).toFixed(3)}</td><td>${b.hr}</td><td>${b.bb}</td><td>${b.k}</td></tr>`).join('')}</tbody></table></div></div>
   <div class="card"><h3>投手（面對 10 人次以上，依每 9 局失分）</h3><div class="scroll"><table class="t"><thead><tr><th class="l">投手</th><th>星</th><th>局數</th><th>每9局失分</th><th>三振</th><th>四壞</th></tr></thead><tbody>${pitRows.map(([id, p]) => `<tr><td class="l">${esc(PL[id].n)}</td><td>${PL[id].st}</td><td>${E.ip(p.outs)}</td><td>${(27 * p.r / Math.max(1, p.outs)).toFixed(2)}</td><td>${p.k}</td><td>${p.bb}</td></tr>`).join('')}</tbody></table></div></div></div>
-  <div class="card" style="margin-top:16px"><h3>最近 20 場</h3><div class="scroll"><table class="t"><thead><tr><th class="l">時間</th><th class="l">模式</th><th>比分</th><th>局數</th><th>結果</th></tr></thead><tbody>${g.slice().sort((a, b) => b.t - a.t).slice(0, 20).map(x => `<tr><td class="l">${new Date(x.t).toLocaleString('zh-TW')}</td><td class="l">${x.mode === 'cpu' ? LV[x.level].name : x.mode === 'three' ? '三國' : '雙人'}</td><td class="num">${x.score.join(':')}</td><td>${x.inn}</td><td>${x.mode === 'cpu' || x.mode === 'three' ? (x.humanWin ? '玩家勝' : '電腦勝') : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="card" style="margin-top:16px"><h3>最近 20 場</h3><div class="scroll"><table class="t"><thead><tr><th class="l">時間</th><th class="l">模式</th><th>比分</th><th>局數</th><th>結果</th></tr></thead><tbody>${g.slice().sort((a, b) => b.t - a.t).slice(0, 20).map(x => `<tr><td class="l">${new Date(x.t).toLocaleString('zh-TW')}</td><td class="l">${x.mode === 'cpu' ? LV[x.level].name : x.mode === 'three' ? '三人對戰' : '雙人'}</td><td class="num">${x.score.join(':')}</td><td>${x.inn}</td><td>${x.mode === 'cpu' || x.mode === 'three' ? (x.humanWin ? '玩家勝' : '電腦勝') : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------- 季賽模式 ---------- */
@@ -880,7 +883,7 @@ function vSHub() {
     const kind = g.kind === 'po' ? (L.playoff.ts ? '台灣大賽' : '季後挑戰賽') : g.kind === 'tb' ? '半季冠軍加賽' : `三連戰第 ${L.day % 3 + 1} 場`;
     next = `<div class="card nextg"><h3>今天：${kind}</h3><p style="font-size:18px">${home ? `主場迎戰 <b>${TN(opp)}</b>（你後攻）` : `作客挑戰 <b>${TN(opp)}</b>（你先攻）`}</p>
     <p class="mute">我方先發：${esc(L.pl[sp].n)}（體力 ${L.sta[sp]}/${L.pl[sp].mx}）・對方先發：${esc(L.pl[osp].n)}（體力 ${L.sta[osp]}/${L.pl[osp].mx}）</p>
-    <p class="mute" style="margin:0 0 8px">📣 啦啦隊：${myT().cheer ? '<b>有請</b>（這場收入 ×2，費用 ' + S.CHEER_COST + ' 萬）' : '沒請'}　<button data-act="sv" data-v="mgmt">球隊管理</button></p>
+    <p class="mute" style="margin:0 0 8px">📣 啦啦隊：${myT().cheer ? '<b>有請</b>（這場收入 ×2，費用 ' + S.CHEER_COST + ' 萬）' : '沒請'}　🧠 模擬戰術：${TACS.map(([k, n, ls]) => ls[((myT().tac || {})[k] || 0) + 1]).join('・')}　<button data-act="gotac">調整</button></p>
     <div class="row"><button class="go" data-act="splay" ${busy ? 'disabled' : ''}>親自指揮</button><button data-act="ssim" data-v="1" ${busy ? 'disabled' : ''}>快速模擬今天</button>
     ${L.phase === 'regular' ? `<button data-act="ssim" data-v="week" ${busy ? 'disabled' : ''}>模擬到本週結束</button><button data-act="ssim" data-v="month" ${busy ? 'disabled' : ''}>模擬一個月（16 天）</button><button data-act="ssim" data-v="half" ${busy ? 'disabled' : ''}>模擬到${L.day < S.HALF ? '上半季' : '球季'}結束</button>` : `<button data-act="ssim" data-v="po" ${busy ? 'disabled' : ''}>模擬整個季後賽</button>`}</div>
     ${busy ? `<p class="prompt">模擬中…</p>` : ''}</div>`;
@@ -1032,6 +1035,26 @@ function trRow(id, side, on) {
     <div class="nm"><span class="stars">${'★'.repeat(p.st || 1)}</span> <b>${esc(p.n)}</b> <span class="mute">${roleOf(p)}</span>${p.fr ? ' <span class="tag">洋將</span>' : ''}${inj ? ' <span class="tag">受傷</span>' : ''}${lock ? ' <span class="tag">剛交易來</span>' : ''}
     <div class="st"><span>評價 <b>${Math.round(S.talent(L, id))}</b></span><span>月薪 ${L.sal[id]} 萬</span><span>${statBrief(id)}</span></div></div></label>`;
 }
+/* 交易比較表：雙方球員的數值和本季成績並排 */
+function cmpTable(rows) {   // rows: [[id, '得到'|'送出'], ...]
+  const L = G.L, F = rows.filter(([id]) => L.pl[id].kind === 'F'), P = rows.filter(([id]) => L.pl[id].kind === 'P');
+  const nm = (id, side) => `<td class="l"><span class="tag ${side === '得到' ? 'gin' : 'gout'}">${side}</span> <b class="pn" data-act="pinfo" data-v="${id}">${esc(L.pl[id].n)}</b><div class="mute sm">${'★'.repeat(L.pl[id].st || 1)} ${roleOf(L.pl[id])}${L.pl[id].fr ? '・洋將' : ''}</div></td>`;
+  const best = (list, f) => { const v = list.map(([id]) => f(id)); const m = Math.max(...v); return id => list.length > 1 && f(id) === m ? ' class="num hi"' : ' class="num"'; };
+  let out = '';
+  if (F.length) {
+    const st = id => (L.stats || {})[id] || {}, cols = [['評價', id => Math.round(S.talent(L, id))], ['技巧', id => L.pl[id].sk], ['力量', id => L.pl[id].pw], ['跑速', id => L.pl[id].sp], ['肩膀', id => L.pl[id].ar], ['守備', id => rngW(L.pl[id], L.pl[id].pos[0])]];
+    const hb = cols.map(([, f]) => best(F, f));
+    out += `<div class="tscroll"><table class="ftab cmp"><thead><tr><th>野手</th>${cols.map(([h]) => `<th>${h}</th>`).join('')}<th>月薪</th><th>本季打擊</th></tr></thead><tbody>${F.map(([id, side]) => { const x = st(id);
+      return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="num">${L.sal[id]}</td><td class="sm">${x.ab ? `${(x.h / x.ab).toFixed(3).replace(/^0/, '')}・${x.hr} 轟・${x.rbi} 打點・${x.sb || 0} 盜` : '未出賽'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+  if (P.length) {
+    const st = id => (L.stats || {})[id] || {}, cols = [['評價', id => Math.round(S.talent(L, id))], ['控球', id => L.pl[id].ctl], ['球威', id => L.pl[id].vel], ['體力', id => L.pl[id].mx], ['三振區', id => L.pl[id].tb.K[1]]];
+    const hb = cols.map(([, f]) => best(P, f));
+    out += `<div class="tscroll"><table class="ftab cmp"><thead><tr><th>投手</th>${cols.map(([h]) => `<th>${h}</th>`).join('')}<th>類型</th><th>月薪</th><th>本季投球</th></tr></thead><tbody>${P.map(([id, side]) => { const x = st(id);
+      return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="sm">${esc(L.pl[id].ty || '')}</td><td class="num">${L.sal[id]}</td><td class="sm">${x.outs ? `${x.w || 0} 勝 ${x.l || 0} 敗${x.sv ? `・${x.sv} 救援` : ''}・防禦率 ${(x.r * 27 / x.outs).toFixed(2)}・${x.k || 0} 振` : '未出賽'}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+  return out + `<p class="mute sm">體力＝季賽體力上限；三振區＝骰到 1 到這個數字就三振；守備＝主守位守備範圍大小。每欄最好的數字標成金色，點名字看完整數據。</p>`;
+}
 function offerCard() {
   const L = G.L, f = L.offer; if (!f) return '';
   const pl = ids => ids.map(id => `<b>${esc(L.pl[id].n)}</b><span class="mute">（${'★'.repeat(L.pl[id].st || 1)} ${roleOf(L.pl[id])}・評價 ${Math.round(S.talent(L, id))}・月薪 ${L.sal[id]}）</span>`).join('、');
@@ -1040,7 +1063,8 @@ function offerCard() {
   return `<div class="card offer"><h3 style="margin:0 0 6px">📨 ${TN(f.t)}（${S.MODE_N[S.teamMode(L, f.t)]}）想補強${S.POS_N[f.pos] || ''}</h3>
     <p>他們給你：${pl(f.give)}${cash}</p><p>換你的：${pl(f.get)}${want}</p>
     ${e ? `<p class="neg">目前不能成交：${esc(e)}</p>` : ''}<p class="mute sm">這週結束前有效。接受或婉拒都不會用掉你這週提交易的機會。</p>
-    <div class="row"><button class="go" data-act="offer" data-v="yes" ${e ? 'disabled' : ''}>${G.offAsk ? '確定接受？' : '接受'}</button><button data-act="offer" data-v="no">婉拒</button></div></div>`;
+    ${G.offCmp ? cmpTable(f.give.map(id => [id, '得到']).concat(f.get.map(id => [id, '送出']))) : ''}
+    <div class="row"><button data-act="offcmp">${G.offCmp ? '收起數值' : '📋 比較數值'}</button><button class="go" data-act="offer" data-v="yes" ${e ? 'disabled' : ''}>${G.offAsk ? '確定接受？' : '接受'}</button><button data-act="offer" data-v="no">婉拒</button></div></div>`;
 }
 function vTrade() {
   const L = G.L, me = L.human, T = myT();
@@ -1076,6 +1100,7 @@ function vTrade() {
     const w = S.weakSpot(L, tr.b);
     body = `<div class="card"><p class="mute" style="margin-top:0">${TN(tr.b)}目前<b>${S.MODE_N[S.teamMode(L, tr.b)]}</b>${w ? `，最弱的位置是<b>${S.POS_N[w.pos]}</b>（${esc(L.pl[w.id].n)}，評價 ${Math.round(S.talent(L, w.id))}）` : ''}。現金 ${money(B.cash)}。<span class="sm">評價＝能力分數，再依本季成績最多 ±8。</span></p>
       <p>送出：<b>${tr.give.map(id => esc(L.pl[id].n)).join('、') || '（還沒選）'}</b>　換來：<b>${tr.get.map(id => esc(L.pl[id].n)).join('、') || '（還沒選）'}</b></p>
+      ${tr.give.length || tr.get.length ? cmpTable(tr.get.map(id => [id, '得到']).concat(tr.give.map(id => [id, '送出']))) : ''}
       <h3>現金：<b>${cl}</b></h3><input type="range" min="-${S.TRADE_CASH}" max="${S.TRADE_CASH}" step="10" value="${c}" data-trc="1" style="width:100%"><div class="row mute sm" style="justify-content:space-between"><span>← 對方付我 ${S.TRADE_CASH} 萬</span><span>不加錢</span><span>我付 ${S.TRADE_CASH} 萬 →</span></div>
       <p class="sm">交易後我方：${after(me, tr.give, tr.get)}<br>交易後${TN(tr.b)}：${after(tr.b, tr.get, tr.give)}</p>
       ${err && (tr.give.length || tr.get.length) ? `<p class="neg">⚠️ ${esc(err)}</p>` : ''}
@@ -1087,6 +1112,22 @@ function vTrade() {
   return `${offerCard()}${res}<div class="card"><h3 style="margin-top:0">球隊交易 <span class="mute sm">${used ? '這週已經提過，下週再來' : '這週還可以提 1 次'}</span></h3>${rule}
     <div class="row trteams">${teams}</div>${tr.b == null ? '<p class="mute">先選一支球隊。</p>' : ''}</div>${body}
     <div class="card"><h3>聯盟交易紀錄</h3>${hist}</div>`;
+}
+/* 模擬戰術 */
+const TACS = [
+  ['st', '🏃 盜壘', ['保守', '平衡', '積極'], ['成功率 80% 以上才盜壘，幾乎不會被阻殺', '成功率 70% 以上才盜壘', '成功率 60% 就跑，也會雙盜壘；腳快的球隊適合，但被阻殺也會變多']],
+  ['rn', '💨 跑壘', ['保守', '平衡', '積極'], ['多跑一個壘、回本壘、滾地球衝本壘都要比較有把握才跑', '照電腦原本的判斷', '比較常衝下一個壘，多拿分也多被觸殺']],
+  ['bt', '🏏 打法', ['小球', '平衡', '強攻'], ['比分接近就犧牲觸擊、強迫取分、偷點，一分一分拿', '後段比分接近才觸擊、強振', '力量夠的打者常常強振找長打，不觸擊']],
+  ['gr', '🧱 纏鬥', ['不用', '平衡', '常用'], ['從不纏鬥', '對方先發快累時偶爾纏鬥', '對方先發剩不到 8 位打者的體力就常常纏鬥，逼他早點下場；但這些打席打者技巧、力量 −10']],
+  ['pc', '⚾ 投手調度', ['投久', '平衡', '早換'], ['先發投到體力用完後再多面對 2 位打者（會疲勞），牛棚比較省', '先發體力用完就換', '先發體力剩 3 位打者就換人，比較不會被打爆，但牛棚用得多，季賽體力消耗快']],
+  ['dv', '🧤 撲接', ['保守', '平衡', '積極'], ['只有很有把握才撲，幾乎不會受傷', '接到機會 30% 以上才撲', '機會不大也撲，多抓一些出局數，但受傷次數大約多一倍']]];
+function vTactic() {
+  const T = myT(), tc = T.tac || {};
+  const rows = TACS.map(([k, n, ls, ds]) => { const v = tc[k] || 0;
+    return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${n}</h3><div class="row">${ls.map((l, i) => `<button class="${v === i - 1 ? 'go' : ''}" data-act="stac" data-v="${k}:${i - 1}">${l}</button>`).join('')}</div></div>
+      <p class="mute" style="margin:6px 0 0">${ds[v + 1]}</p></div>`; }).join('');
+  return `<div class="card"><h3 style="margin-top:0">🧠 模擬戰術</h3><p class="mute">快速模擬時，你的球隊交給電腦打，電腦會照這裡的方針做決定。你親自指揮的比賽還是由你自己決定，不受影響。沒有哪一種永遠最好：要看你的球員特性（腳程、力量、牛棚深度）和季賽體力狀況來選。</p>
+    <button data-act="stac" data-v="reset">全部改回平衡</button></div><div class="grid2" style="margin-top:12px">${rows}</div>`;
 }
 function vSMgmt() {
   const L = G.L, me = L.human, T = myT(), up = S.upkeep(L, me), pay = S.payroll(L, me) / 4;
@@ -1108,11 +1149,12 @@ function vSMgmt() {
     return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(c.st)}</span> <b>${esc(c.n)}</b> <span class="mute">${S.COACH_SPEC[c.spec]}・${esc(c.note)}</span><div class="st"><span>週薪 ${c.pay} 萬</span><span>特訓 ${c.slots} 人</span><span>每人每月 +${c.gain[0]}${c.gain[1] > c.gain[0] ? '～' + c.gain[1] : ''}</span></div></div>
       <div>${mine ? '<span class="tag">本隊</span>' : own >= 0 ? `<span class="mute">${TN(own)}</span>` : `<button class="go" data-act="shire" data-v="${c.id}" ${T.coach[kind] ? 'disabled' : ''}>簽約</button>`}</div></div>`;
   }).join('')}</div>`).join('');
-  const sub = G.msub || 'fin', subs = [['fin', '📊 財務報表'], ['trade', `🔁 交易${L.offer ? ' 📨' : ''}`], ['ops', '🏟️ 設備與教練'], ['scout', '🌏 海外球探']];
+  const sub = G.msub || 'fin', subs = [['fin', '📊 財務報表'], ['trade', `🔁 交易${L.offer ? ' 📨' : ''}`], ['ops', '🏟️ 設備與教練'], ['scout', '🌏 海外球探'], ['tac', '🧠 模擬戰術']];
   const nav = `<div class="row stabs msub">${subs.map(([k, l]) => `<button class="${sub === k ? 'go' : ''}" data-act="msub" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'fin') return `<h2>球隊管理</h2>${saveCard()}${nav}${finCard()}`;
   if (sub === 'trade') return `<h2>球隊管理</h2>${saveCard()}${nav}${vTrade()}`;
   if (sub === 'scout') return `<h2>球隊管理</h2>${saveCard()}${nav}${scoutCard()}`;
+  if (sub === 'tac') return `<h2>球隊管理</h2>${saveCard()}${nav}${vTactic()}`;
   return `<h2>球隊管理</h2>${saveCard()}${nav}
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">每週固定支出</h3><b class="money">${money(pay + up)}</b></div>
     <p class="mute">球員薪水 ${money(pay)}${up ? `＋設備與教練 ${money(up)}` : ''}。設備與教練的錢從現金扣，不算進月薪上限。</p></div>
@@ -1173,16 +1215,48 @@ function vSMarket() {
   <div style="display:grid;gap:12px;align-content:start">${myRosterCard()}</div></div>`;
 }
 /* 戰績與排行 */
+/* 完整個人成績表：點表頭排序 */
+function fullStats(kind) {
+  const L = G.L, me = L.human, games = Math.max(1, L.rec.year[me].w + L.rec.year[me].l);
+  const sv = G.sts && G.sts.kind === kind ? G.sts : (G.sts = { kind, k: kind === 'F' ? 'avg' : 'era', asc: kind === 'P' });
+  const ip = o => `${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}`;
+  const f3 = v => v.toFixed(3).replace(/^0/, '');
+  const C = kind === 'F' ? [
+    ['g', '出賽', x => x.g || 0], ['ab', '打數', x => x.ab], ['h', '安打', x => x.h], ['d', '二三安', x => x.d || 0], ['hr', '全壘打', x => x.hr], ['rbi', '打點', x => x.rbi], ['r', '得分', x => x.r || 0],
+    ['bb', '四壞', x => x.bb || 0], ['k', '三振', x => x.k || 0], ['sb', '盜壘', x => x.sb || 0],
+    ['avg', '打擊率', x => x.ab ? x.h / x.ab : 0, f3], ['obp', '上壘率', x => (x.ab + (x.bb || 0)) ? (x.h + (x.bb || 0)) / (x.ab + (x.bb || 0)) : 0, f3],
+    ['slg', '長打率', x => x.ab ? (x.h + (x.d || 0) + 3 * x.hr) / x.ab : 0, f3], ['ops', 'OPS', x => (x.ab + (x.bb || 0) ? (x.h + (x.bb || 0)) / (x.ab + (x.bb || 0)) : 0) + (x.ab ? (x.h + (x.d || 0) + 3 * x.hr) / x.ab : 0), f3]]
+    : [['g', '出賽', x => x.g || 0], ['w', '勝', x => x.w || 0], ['l', '敗', x => x.l || 0], ['sv', '救援', x => x.sv || 0], ['hd', '中繼', x => x.hd || 0], ['outs', '局數', x => x.outs, ip],
+    ['h', '被安打', x => x.h || 0], ['r', '失分', x => x.r], ['bb', '四壞', x => x.bb || 0], ['k', '三振', x => x.k || 0],
+    ['era', '防禦率', x => x.outs ? x.r * 27 / x.outs : 99, v => v === 99 ? '—' : v.toFixed(2)], ['whip', 'WHIP', x => x.outs ? ((x.h || 0) + (x.bb || 0)) * 3 / x.outs : 99, v => v === 99 ? '—' : v.toFixed(2)], ['k9', '每九局三振', x => x.outs ? (x.k || 0) * 27 / x.outs : 0, v => v.toFixed(1)]];
+  const qual = kind === 'F' ? x => x.ab + (x.bb || 0) >= games * 2.5 : x => x.outs >= games * 3;
+  let rows = Object.entries(L.stats).filter(([id, x]) => L.pl[id] && L.pl[id].kind === kind && (kind === 'F' ? x.ab != null && x.ab > 0 : x.outs > 0));
+  if (G.stmine) rows = rows.filter(([id]) => L.own[id] === me);
+  const rate = ['avg', 'obp', 'slg', 'ops', 'era', 'whip', 'k9'].includes(sv.k);
+  if (G.stq !== false && rate) rows = rows.filter(([, x]) => qual(x));
+  const col = C.find(c => c[0] === sv.k) || C[0];
+  rows.sort((a, b) => (sv.asc ? 1 : -1) * (col[2](a[1]) - col[2](b[1])));
+  const th = C.map(([k, h]) => `<th class="sortable ${sv.k === k ? 'on' : ''}" data-act="stsort" data-v="${k}">${h}${sv.k === k ? (sv.asc ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const tb = rows.map(([id, x], i) => `<tr class="${L.own[id] === me ? 'me' : ''}"><td class="num">${i + 1}</td><td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(L.pl[id].n)}</b> <span class="mute sm">${L.own[id] != null ? TN(L.own[id]) : '自由球員'}</span></td>${C.map(([k, , f, fmt]) => `<td class="num">${fmt ? fmt(f(x)) : f(x)}</td>`).join('')}</tr>`).join('');
+  const qn = kind === 'F' ? `規定打席 ${Math.ceil(games * 2.5)}` : `規定局數 ${Math.ceil(games)}`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${kind === 'F' ? '打擊' : '投手'}成績（${rows.length} 人）</h3>
+    <div class="row"><button class="${G.stmine ? 'go' : ''}" data-act="stmine">${G.stmine ? '只看我的球隊' : '全部球隊'}</button><button class="${G.stq !== false ? 'go' : ''}" data-act="stq">${G.stq !== false ? `率類只列達${qn}` : '率類不限'}</button></div></div>
+    <p class="mute sm">點表頭排序。打擊率、防禦率這類「率」的排序預設只列出達到${qn}的球員；計數類（全壘打、三振…）全部列出。</p>
+    <div class="tscroll"><table class="ftab stt"><thead><tr><th>#</th><th class="l">球員</th>${th}</tr></thead><tbody>${tb || '<tr><td colspan="20" class="mute">還沒有資料</td></tr>'}</tbody></table></div></div>`;
+}
 function vSStats() {
   const L = G.L;
   if (!L.rec) return '<p class="mute">球季還沒開始。</p>';
+  const stv = G.stv || 'lead';
+  const nav = `<div class="row stabs msub">${[['lead', '🏆 戰績與排行榜'], ['F', '🏏 打擊成績表'], ['P', '⚾ 投手成績表']].map(([k, l]) => `<button class="${stv === k ? 'go' : ''}" data-act="stv" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (stv !== 'lead') return nav + fullStats(stv);
   const S0 = Object.entries(L.stats), name = id => `${esc(L.pl[id].n)} <span class="mute">${L.own[id] != null ? TN(L.own[id]) : '自由球員'}</span>`;
   const games = Math.max(1, L.rec.year[0].w + L.rec.year[0].l);
   const bat = S0.filter(([id, x]) => L.pl[id].kind === 'F' && x.ab >= games * 2.5);
   const pit = S0.filter(([id, x]) => L.pl[id].kind === 'P' && x.outs >= games * 3);
   const list = (arr, f, fmt, title, asc) => `<div class="card"><h3>${title}</h3>${arr.slice().sort((a, b) => asc ? f(a[1]) - f(b[1]) : f(b[1]) - f(a[1])).slice(0, 5).map(([id, x], i) => `<div class="row" style="justify-content:space-between"><span>${i + 1}. ${name(id)}</span><b class="num">${fmt(x)}</b></div>`).join('') || '<span class="mute">資格不足</span>'}</div>`;
   const hist = L.hist.length ? `<div class="card"><h3>歷屆冠軍</h3>${L.hist.map(h => `<div>第 ${h.year} 季：🏆 ${TN(h.champ)}・亞軍 ${TN(h.runner)}・全年第一 ${TN(h.best)}</div>`).join('')}</div>` : '';
-  return `<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${standTable('year', '全年戰績')}${standTable('h1', '上半季')}${L.day >= S.HALF ? standTable('h2', '下半季') : ''}${hist}</div>
+  return `${nav}<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${standTable('year', '全年戰績')}${standTable('h1', '上半季')}${L.day >= S.HALF ? standTable('h2', '下半季') : ''}${hist}</div>
   <div class="grid2" style="align-content:start">${list(bat, x => x.h / x.ab, x => (x.h / x.ab).toFixed(3).replace(/^0/, ''), '打擊率')}${list(S0.filter(([id]) => L.pl[id].kind === 'F'), x => x.hr, x => x.hr, '全壘打')}
   ${list(S0.filter(([id]) => L.pl[id].kind === 'F'), x => x.rbi, x => x.rbi, '打點')}${list(S0.filter(([id]) => L.pl[id].kind === 'F'), x => x.sb, x => x.sb, '盜壘')}
   ${list(pit, x => x.r * 27 / x.outs, x => (x.r * 27 / x.outs).toFixed(2), '防禦率', true)}${list(S0.filter(([id]) => L.pl[id].kind === 'P'), x => x.w || 0, x => x.w || 0, '勝投')}
@@ -1273,6 +1347,13 @@ function seasonClick(a, v) {
     case 'sv': G.sv = v; render(); return true;
     case 'fscope': G.fscope = v; render(); return true;
     case 'msub': G.msub = v; render(); return true;
+    case 'stv': G.stv = v; render(); return true;
+    case 'stsort': { const sv = G.sts; if (sv.k === v) sv.asc = !sv.asc; else { sv.k = v; sv.asc = ['era', 'whip', 'l', 'r', 'h', 'bb'].includes(v) && sv.kind === 'P'; } render(); return true; }
+    case 'stmine': G.stmine = !G.stmine; render(); return true;
+    case 'stq': G.stq = G.stq === false; render(); return true;
+    case 'offcmp': G.offCmp = !G.offCmp; render(); return true;
+    case 'gotac': G.sv = 'mgmt'; G.msub = 'tac'; render(); return true;
+    case 'stac': { const T = myT(); if (v === 'reset') T.tac = {}; else { const [k, x] = v.split(':'); T.tac = Object.assign({}, T.tac, { [k]: +x }); } saveL(); render(); return true; }
     case 'trteam': G.tr = { y: G.L.year, b: +v, give: (G.tr && G.tr.give) || [], get: [], cash: (G.tr && G.tr.cash) || 0 }; render(); return true;
     case 'trclear': if (G.tr) { G.tr.give = []; G.tr.get = []; G.tr.cash = 0; } render(); return true;
     case 'trask': { const tr = G.tr; if (!tr || tr.b == null) return true; const r = S.tradeAsk(G.L, tr.b, tr.give.slice(), tr.get.slice(), tr.cash);
