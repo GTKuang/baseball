@@ -147,6 +147,7 @@ const UPDATES = [
   ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
   ['2026/12/03', '季末調薪改成依表現自動計算：打者看 OPS 排名、全壘打、盜壘，先發看防禦率、勝投、三振，後援看防禦率、救援、中繼，拿個人獎再加薪；表現差或出賽太少會減薪，單年最多 ±25%。訓練不再跟調薪有關，進退步只看年齡。薪資爆表的球隊要釋出或交易球員'],
   ['2026/12/03', '教練特訓調整（避免有錢的球隊越練越強）：3 星教練每月最多 +2（原本 +3），每項累計上限 +12（原本 +20）；31 歲以上的老將特訓不加分、改成那個月不會退步。電腦缺錢時先拆設備，最後才解約教練'],
+  ['2026/12/03', '「球隊管理」的存檔區新增「放棄這個季賽，重新開始」按鈕（按兩次確認，放棄前會自動存一個存檔點，想回來可以讀取）；開新賽季的畫面也可以按「取消」回到原本的季賽'],
   ['2026/12/03', '季賽新增三段難度（普通／困難／地獄），開新賽季時選，也可以在「球隊管理 → 難度與戰術」隨時調整。困難：電腦選秀更聰明、打線更好、特訓培養年輕人、比賽戰術最佳化、交易要求更高；地獄：再加上電腦收入 +20%、訓練進步較快'],
   ['2026/12/03', '一三壘雙盜壘時，守方多了「不傳球」選項：放一壘跑者上二壘（照職棒規則屬於無防守行為，不記盜壘），三壘跑者留在三壘，避免被跑回一分'],
   ['2026/12/03', '修正：比賽中按「換人・守位」沒有反應（今天新增球隊管理分頁時按鈕名稱撞到）'],
@@ -780,7 +781,8 @@ function saveCard() {
   const L = G.L, ck = (ld(CK_KEY) || []).filter(x => x && x.data), ms = ld(MS_KEY);
   const row = (x, v) => `<div class="prow"><div class="nm"><b>${esc(x.label)}</b> <span class="mute">現金 ${money(x.cash)}・${new Date(x.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 存</span></div><div><button data-act="sload" data-v="${v}">${G.ckAsk === v ? '確定讀取？目前進度會被蓋掉' : '讀取'}</button></div></div>`;
   return `<div class="card"><h3 style="margin:0 0 6px">💾 存檔</h3><p class="mute">遊戲平常就會自動保存目前進度；另外每個月（16 天）自動存一個存檔點，保留最近 3 個，資金用盡時可以讀回去重來。也可以自己存一格手動存檔。</p>
-  ${L.phase !== 'over' ? `<button class="go" data-act="ssave">手動存檔（覆蓋上一次）</button>` : ''}
+  <div class="row">${L.phase !== 'over' ? `<button class="go" data-act="ssave">手動存檔（覆蓋上一次）</button>` : ''}<button data-act="srestart">${G.rstAsk ? '確定放棄？再按一次' : '🔄 放棄這個季賽，重新開始'}</button></div>
+  ${G.rstAsk ? '<p class="tired">放棄前會把目前進度存成一個自動存檔點，之後想回來可以從這裡讀取。</p>' : ''}
   <div class="plist" style="margin-top:8px">${ms && ms.data ? row(ms, 'm') : '<p class="mute">還沒有手動存檔。</p>'}${ck.map((x, i) => row(x, 'a' + i)).join('') || '<p class="mute">還沒有自動存檔點，打滿一個月就會出現。</p>'}</div></div>`;
 }
 function seasonTop() {
@@ -814,10 +816,10 @@ function vSeasonSetup() {
     <li>開局資金 ${S.START_CASH} 萬，每週（4 天）發一次薪水；每場依安打、全壘打、得分、三振、雙殺、盜壘、優質先發賺門票收入，主場收入較多，輸贏不影響收入。現金變負的就出局。</li>
     <li>一季 ${S.DAYS} 場，全部三連戰；上下半季各 ${S.HALF} 場。兩個半季冠軍加上全年勝率最好的另一隊打季後賽，冠軍打七戰四勝的台灣大賽。</li>
     <li>每場可以親自指揮或快速模擬，也能一次模擬一週、一個月。投手體力：先發每位打者 −1、後援每位打者 −2，沒上場的那天 +10。</li>
-    <li>每位球員可以設定訓練項目，每週擲骰可能進步或退步。季末可以替球員調薪：不調薪的人下一季訓練沒效果，調 10% 的人進步機率最高。</li>
+    <li>每位球員可以設定訓練項目，每週擲骰可能進步或退步，年輕球員進步多、老將退步多。季末依表現自動調薪（單年最多 ±25%）。</li>
   </ul>
   ${G.L0 ? `<p class="tired">已經有一個進行中的季賽，開新的會蓋掉它。</p>` : ''}
-  <button class="go" type="submit">開始選秀</button></form></div>`;
+  <div class="row"><button class="go" type="submit">開始選秀</button>${G.L0 && G.L0.phase !== 'over' ? '<button type="button" data-act="scancel">取消，回到目前的季賽</button>' : ''}</div></form></div>`;
 }
 /* 選秀 */
 function sPoolTable(ids, act, can, extra) {
@@ -1368,6 +1370,12 @@ function seasonClick(a, v) {
   switch (a) {
     case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
     case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
+    case 'srestart': {
+      if (!G.rstAsk) { G.rstAsk = true; render(); return true; }
+      G.rstAsk = false; const L = G.L;
+      if (L && L.phase !== 'over') { const x = ckSnap(L); x.label = '放棄前・' + x.label; const a = (ld(CK_KEY) || []).filter(y => y && y.data); a.unshift(x); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { } }
+      G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true; }
+    case 'scancel': if (G.L0) { G.L = G.L0; G.sv = 'hub'; } render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'fscope': G.fscope = v; render(); return true;
     case 'mgsub': G.msub = v; render(); return true;
