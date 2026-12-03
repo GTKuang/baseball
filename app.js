@@ -147,6 +147,7 @@ const UPDATES = [
   ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
   ['2026/12/03', '季末調薪改成依表現自動計算：打者看 OPS 排名、全壘打、盜壘，先發看防禦率、勝投、三振，後援看防禦率、救援、中繼，拿個人獎再加薪；表現差或出賽太少會減薪，單年最多 ±25%。訓練不再跟調薪有關，進退步只看年齡。薪資爆表的球隊要釋出或交易球員'],
   ['2026/12/03', '教練特訓調整（避免有錢的球隊越練越強）：3 星教練每月最多 +2（原本 +3），每項累計上限 +12（原本 +20）；31 歲以上的老將特訓不加分、改成那個月不會退步。電腦缺錢時先拆設備，最後才解約教練'],
+  ['2026/12/03', '修正：比賽中按「換人・守位」沒有反應（今天新增球隊管理分頁時按鈕名稱撞到）'],
   ['2026/12/03', '三國球池：1、2 星會守游擊的球員太少（1 星只有 3 位），王平、吳懿、嚴白虎、祖茂、諸葛誕、曹仁、樂進、李典、關平、孟達、韓遂、賀齊、劉備增加游擊守位，便宜的游擊手變成 1 星 8 位、2 星 15 位'],
   ['2026/12/03', '半季戰績表新增「封王魔術數字」：領先球隊再贏幾場（或第二名再輸幾場）就能確定拿下半季冠軍；確定後顯示「封王」，新聞也會報導'],
   ['2026/12/03', '季賽新增球員年齡：以 30 歲為基準，24 歲以下不會退步，25–30 歲進步多於退步，31–35 歲退步多於進步，36 歲以上只會退步；每過一季大家長一歲，新秀都是 20 歲（中職球員用官網生日算出的真實年齡，少數已離隊、查不到的用估計值）。沒調薪的老將雖然不會進步，但照樣會退步'],
@@ -1161,7 +1162,7 @@ function vSMgmt() {
       <div>${mine ? '<span class="tag">本隊</span>' : own >= 0 ? `<span class="mute">${TN(own)}</span>` : `<button class="go" data-act="shire" data-v="${c.id}" ${T.coach[kind] ? 'disabled' : ''}>簽約</button>`}</div></div>`;
   }).join('')}</div>`).join('');
   const sub = G.msub || 'fin', subs = [['fin', '📊 財務報表'], ['trade', `🔁 交易${L.offer ? ' 📨' : ''}`], ['ops', '🏟️ 設備與教練'], ['scout', '🌏 海外球探'], ['tac', '🧠 模擬戰術']];
-  const nav = `<div class="row stabs msub">${subs.map(([k, l]) => `<button class="${sub === k ? 'go' : ''}" data-act="msub" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const nav = `<div class="row stabs msub">${subs.map(([k, l]) => `<button class="${sub === k ? 'go' : ''}" data-act="mgsub" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'fin') return `<h2>球隊管理</h2>${saveCard()}${nav}${finCard()}`;
   if (sub === 'trade') return `<h2>球隊管理</h2>${saveCard()}${nav}${vTrade()}`;
   if (sub === 'scout') return `<h2>球隊管理</h2>${saveCard()}${nav}${scoutCard()}`;
@@ -1361,7 +1362,7 @@ function seasonClick(a, v) {
     case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
     case 'fscope': G.fscope = v; render(); return true;
-    case 'msub': G.msub = v; render(); return true;
+    case 'mgsub': G.msub = v; render(); return true;
     case 'stv': G.stv = v; render(); return true;
     case 'stsort': { const sv = G.sts; if (sv.k === v) sv.asc = !sv.asc; else { sv.k = v; sv.asc = ['era', 'whip', 'l', 'r', 'h', 'bb'].includes(v) && sv.kind === 'P'; } render(); return true; }
     case 'stmine': G.stmine = !G.stmine; render(); return true;
