@@ -143,6 +143,11 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
+  ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
+  ['2026/12/03', '「球隊管理」新增財務報表：現金走勢圖（標出 800／400 萬警戒線）、每週收支圖、損益表（收入分門票、打擊、投手、守備跑壘、關鍵時刻、啦啦隊、獎金；支出分野手薪資、投手薪資、教練、設備、啦啦隊、球探）、薪資結構、聯盟財務比較；滑過或點圖表可以看每週明細'],
+  ['2026/12/03', '季賽新增資金警示與存檔：現金低於 800 萬顯示黃色提醒、低於 400 萬顯示紅色警告，快速模擬時掉到警戒線會自動暫停；每個月自動存一個存檔點（保留最近 3 個），也可以在「球隊管理」手動存檔，資金用盡時可以讀回之前的存檔重來'],
+  ['2026/12/03', '季賽新增「球隊管理」分頁：啦啦隊開關搬到這裡；可以建置 SPA 恢復中心（投手每天多回 2 點體力）和重訓室（每月 30% 機會力量／球威 +1）；可以從 32 位中職退休名將組成的教練市場聘請打擊、守備、跑壘、投手教練，每月替指定球員特訓，一定成長。每位球員每項靠特訓和重訓最多 +20。設備和教練有每週維護費，電腦球隊也會用。每隊洋將上限 5 人'],
+  ['2026/12/03', '季賽新增啦啦隊：在「今天」的比賽卡片上可以開關「請啦啦隊」，請一場 50 萬，那場收入加倍。收入超過 50 萬才賺，打得熱鬧的比賽最划算。設定會一直套用到之後的比賽（包括快速模擬），直到你關掉；賽後收入明細會列出加倍金額和費用'],
   ['2026/12/02', '選秀的錢可以累積了：每次選秀沒用完的錢會加到下一次選秀（開場剩下的也算），例如第 3 局只花 6 元，第 5 局就有 10 + 4 = 14 元，可以存錢等後面買大牌'],
   ['2026/12/02', '修正：三國武將球池選投手時，依類型篩選會找不到人。三國投手現在也分成三振王、火球暴投、軟投等類型，原本的稱號（例如諸葛亮「神機妙算」）點名字就看得到；類型按鈕只顯示球池裡有的類型'],
   ['2026/12/02', '三國武將球池有自己的「三國戰役」：黃巾之亂、虎牢關之戰、官渡之戰、赤壁之戰、五丈原之戰，對手依序是黃巾軍、董卓軍、袁紹軍、曹操大軍、司馬懿軍，進度跟一般挑戰模式分開；三國模式的電腦球隊也改成曹魏軍、東吳軍、黃巾軍'],
@@ -648,6 +653,7 @@ function revCard(s, i) {
   add('三振', r.k, P.k, r.parts.k); add('雙殺', r.dp, P.dp, r.parts.dp); add('三上三下', r.p123, P.p123, r.parts.p123); add('優質先發', null, P.qs, r.parts.qs);
   add('再見', null, 0, r.parts.walkoff); add('滿貫砲', r.gslam, 0, r.parts.gslam); add('猛打賞', r.multi3, 0, r.parts.multi3); add('雙響砲', r.multihr, 0, r.parts.multihr);
   add('完投', null, 0, r.parts.cg); add('完封', null, 0, r.parts.sho); add('救援成功', null, 0, r.parts.save); add('阻殺盜壘', r.cs, 0, r.parts.cs); add('大逆轉', null, 0, r.parts.comeback); add('延長賽勝利', null, 0, r.parts.xwin);
+  if (r.cheer) { add('📣 啦啦隊收入加倍', null, 0, r.parts.cheer); add('📣 啦啦隊費用', null, 0, r.parts.cheerCost); }
   return `<div class="card revc"><div class="row" style="justify-content:space-between"><h3 style="margin:0">本場門票收入</h3><b class="money">${r.total} 萬</b></div><div class="revi">${it.join('')}</div></div>`;
 }
 function vSFinal() {
@@ -724,7 +730,7 @@ const S = window.YQS;
 const TRAIN_OPT = k => k === 'F' ? S.TRAIN_F : S.TRAIN_P;
 const money = x => `${Math.round(x).toLocaleString('zh-TW')} 萬`;
 function saveL() { if (G.L) sv('yq_season', G.L); }
-function loadL() { const L = ld('yq_season'); if (L && L.v === 1) { S.apply(L); if (S.fixSchedule(L)) sv('yq_season', L); return L; } return null; }
+function loadL() { const L = ld('yq_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yq_season', L); return L; } return null; }
 function myT() { return G.L.teams[G.L.human]; }
 const TN = t => esc(G.L.teams[t].name);
 function dayLabel(L) {
@@ -735,22 +741,48 @@ function dayLabel(L) {
   if (L.phase === 'draft') return L.draft.kind === 'main' ? `第 ${L.year} 季・開季選秀` : `休賽季・新秀選秀`;
   return '';
 }
+/* ---------- 季賽存檔：每月自動存檔（保留最近 3 個）＋手動存檔 1 格；資金警示 ---------- */
+const CK_KEY = 'yq_ckpt', MS_KEY = 'yq_msave';
+const cashZone = c => c < 400 ? 2 : c < 800 ? 1 : 0;
+function ckLabel(L) { return `第 ${L.year} 季・${dayLabel(L)}`; }
+function ckSnap(L) { return { label: ckLabel(L), cash: Math.round(L.teams[L.human].cash), at: Date.now(), data: JSON.parse(JSON.stringify(L)) }; }
+function autoCk(L) {   // 每 16 天（一個月）自動存一次
+  if (!L || L.phase === 'over' || L.phase === 'draft') return;
+  const key = `${L.year}-${Math.floor(L.day / 16)}`;
+  if (L.ckLast === key) return;
+  if (L.day % 16 !== 0 && L.phase === 'regular') return;
+  L.ckLast = key;
+  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { }
+}
+function ckLoad(x) {
+  if (!x || !x.data) return toast('找不到這個存檔');
+  const L = x.data; S.mgmtFix(L); S.apply(L); G.L = L; G.s = null; G.sv = 'hub'; G.ckAsk = null; saveL(); render(); toast(`已讀取：${x.label}`);
+}
+function saveCard() {
+  const L = G.L, ck = (ld(CK_KEY) || []).filter(x => x && x.data), ms = ld(MS_KEY);
+  const row = (x, v) => `<div class="prow"><div class="nm"><b>${esc(x.label)}</b> <span class="mute">現金 ${money(x.cash)}・${new Date(x.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 存</span></div><div><button data-act="sload" data-v="${v}">${G.ckAsk === v ? '確定讀取？目前進度會被蓋掉' : '讀取'}</button></div></div>`;
+  return `<div class="card"><h3 style="margin:0 0 6px">💾 存檔</h3><p class="mute">遊戲平常就會自動保存目前進度；另外每個月（16 天）自動存一個存檔點，保留最近 3 個，資金用盡時可以讀回去重來。也可以自己存一格手動存檔。</p>
+  ${L.phase !== 'over' ? `<button class="go" data-act="ssave">手動存檔（覆蓋上一次）</button>` : ''}
+  <div class="plist" style="margin-top:8px">${ms && ms.data ? row(ms, 'm') : '<p class="mute">還沒有手動存檔。</p>'}${ck.map((x, i) => row(x, 'a' + i)).join('') || '<p class="mute">還沒有自動存檔點，打滿一個月就會出現。</p>'}</div></div>`;
+}
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.capOf(L.year), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
   return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>月薪 <b class="num ${pay > cap ? 'tired' : ''}">${pay}</b>／上限 ${cap} 萬</span><span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
-  ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
+  ${L.phase !== 'draft' && L.phase !== 'over' && cashZone(T.cash) ? `<div class="card warnc ${cashZone(T.cash) === 2 ? 'danger' : ''}">${cashZone(T.cash) === 2 ? `⚠️ <b>資金危險：只剩 ${money(T.cash)}</b>。現金變成負的就會經營結束！建議先關掉啦啦隊、解約教練，或釋出高薪球員；也可以先手動存檔。` : `⚠️ <b>資金偏低：${money(T.cash)}</b>，請小心理財，留意每週薪水和維護費（每週約 ${money(S.payroll(L, t) / 4 + S.upkeep(L, t))}）。`}</div>` : ''}
+  ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行'], ['mgmt', '球隊管理']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
 function vSeason() {
   const L = G.L;
   if (!L) return vSeasonSetup();
   if (L.phase === 'draft') return vSDraft();
   if (L.phase === 'over') return `${seasonTop()}<div class="card" style="max-width:640px"><h2>經營結束</h2><p>${TN(L.human)}在第 ${L.over.year} 季資金用盡（${money(L.over.cash)}），球隊被聯盟接管。</p>
-    <p class="mute">歷年成績：${L.hist.length ? L.hist.map(h => `第 ${h.year} 季 ${h.rec[L.human][0]}-${h.rec[L.human][1]}${h.champ === L.human ? '（總冠軍）' : ''}`).join('、') : '無'}</p><button class="go" data-act="snew">重新開始季賽</button></div>`;
+    <p class="mute">歷年成績：${L.hist.length ? L.hist.map(h => `第 ${h.year} 季 ${h.rec[L.human][0]}-${h.rec[L.human][1]}${h.champ === L.human ? '（總冠軍）' : ''}`).join('、') : '無'}</p><button class="go" data-act="snew">重新開始季賽</button></div>${saveCard()}`;
   const v = G.sv || 'hub';
   if (v === 'roster') return seasonTop() + vSRoster();
   if (v === 'market') return seasonTop() + vSMarket();
   if (v === 'stats') return seasonTop() + vSStats();
+  if (v === 'mgmt') return seasonTop() + vSMgmt();
   if (L.phase === 'offseason') return seasonTop() + vSOff();
   return seasonTop() + vSHub();
 }
@@ -834,7 +866,7 @@ function standTable(key, title) {
 function gameLine(it) {
   const L = G.L, me = L.human, mine = it.a === me || it.h === me, my = it.a === me ? 0 : 1;
   const kind = it.kind === 'po' ? '季後賽' : it.kind === 'tb' ? '加賽' : `第 ${S.weekOf(it.d)} 週`;
-  return `<div class="gl ${mine ? (it.w === me ? 'good' : 'bad') : ''}"><span class="mute">${kind}</span> ${TN(it.a)} <b class="num">${it.sc[0]}</b> : <b class="num">${it.sc[1]}</b> ${TN(it.h)}${it.inn !== 9 ? `<span class="mute">（${it.inn} 局）</span>` : ''}${mine ? ` <span class="mute">收入 ${it.rev[my]} 萬</span>` : ''}</div>`;
+  return `<div class="gl ${mine ? (it.w === me ? 'good' : 'bad') : ''}"><span class="mute">${kind}</span> ${TN(it.a)} <b class="num">${it.sc[0]}</b> : <b class="num">${it.sc[1]}</b> ${TN(it.h)}${it.inn !== 9 ? `<span class="mute">（${it.inn} 局）</span>` : ''}${mine ? ` <span class="mute">${it.cheer && it.cheer[my] ? '📣 ' : ''}收入 ${it.rev[my]} 萬</span>` : ''}</div>`;
 }
 function vSHub() {
   const L = G.L, me = L.human, g = S.humanGame(L), busy = G.simming;
@@ -845,6 +877,7 @@ function vSHub() {
     const kind = g.kind === 'po' ? (L.playoff.ts ? '台灣大賽' : '季後挑戰賽') : g.kind === 'tb' ? '半季冠軍加賽' : `三連戰第 ${L.day % 3 + 1} 場`;
     next = `<div class="card nextg"><h3>今天：${kind}</h3><p style="font-size:18px">${home ? `主場迎戰 <b>${TN(opp)}</b>（你後攻）` : `作客挑戰 <b>${TN(opp)}</b>（你先攻）`}</p>
     <p class="mute">我方先發：${esc(L.pl[sp].n)}（體力 ${L.sta[sp]}/${L.pl[sp].mx}）・對方先發：${esc(L.pl[osp].n)}（體力 ${L.sta[osp]}/${L.pl[osp].mx}）</p>
+    <p class="mute" style="margin:0 0 8px">📣 啦啦隊：${myT().cheer ? '<b>有請</b>（這場收入 ×2，費用 ' + S.CHEER_COST + ' 萬）' : '沒請'}　<button data-act="sv" data-v="mgmt">球隊管理</button></p>
     <div class="row"><button class="go" data-act="splay" ${busy ? 'disabled' : ''}>親自指揮</button><button data-act="ssim" data-v="1" ${busy ? 'disabled' : ''}>快速模擬今天</button>
     ${L.phase === 'regular' ? `<button data-act="ssim" data-v="week" ${busy ? 'disabled' : ''}>模擬到本週結束</button><button data-act="ssim" data-v="month" ${busy ? 'disabled' : ''}>模擬一個月（16 天）</button><button data-act="ssim" data-v="half" ${busy ? 'disabled' : ''}>模擬到${L.day < S.HALF ? '上半季' : '球季'}結束</button>` : `<button data-act="ssim" data-v="po" ${busy ? 'disabled' : ''}>模擬整個季後賽</button>`}</div>
     ${busy ? `<p class="prompt">模擬中…</p>` : ''}</div>`;
@@ -865,13 +898,163 @@ function vSHub() {
 }
 /* 陣容與訓練 */
 function injTag(id) { const L = G.L; return L.inj && L.inj[id] > 0 ? `<span class="tired">傷・休 ${L.inj[id]} 場</span>` : ''; }
+/* ---------- 季賽：球隊管理（啦啦隊、設備、教練團） ---------- */
+function scoutCard() {
+  const L = G.L, me = L.human, T = myT(), sc = T.scout, f = G.scf = G.scf || { tier: 2, kind: 'F', pos: 'SS', style: 'sk' };
+  const head = `<h2>✈️ 海外球探</h2><p class="mute">派球探到國外找洋將，一週（4 天）後回報名單。報告上的數值不一定準，簽約後才「開箱」看到真實數值：越高階的球探越準、找的人越多、越符合你的要求。薪水照報告開價。洋將上限 ${S.FOREIGN_MAX} 人（目前 ${S.foreignCnt(L, me)} 人）。</p>`;
+  const res = G.scoutRes ? (() => { const r = G.scoutRes, k = r.tru.kind === 'F' ? [['sk', '技巧'], ['pw', '力量'], ['sp', '跑速'], ['ar', '肩膀']] : [['ctl', '控球'], ['vel', '球威'], ['mx', '季賽體力']];
+    return `<div class="card ${r.sum > 0 ? 'warnc' : r.sum < 0 ? 'warnc danger' : ''}"><h3 style="margin:0 0 6px">📦 開箱結果：${esc(r.tru.n)} ${r.sum > 0 ? '比報告更強！' : r.sum < 0 ? '比報告弱一些…' : '跟報告一樣'}</h3>
+    <table class="t"><thead><tr><th class="l">項目</th><th>球探報告</th><th>真實數值</th></tr></thead><tbody>${k.map(([a, l]) => `<tr><td class="l">${l}</td><td class="num">${r.rep[a]}</td><td class="num"><b>${r.tru[a]}</b>${r.tru[a] !== r.rep[a] ? ` <span class="${r.tru[a] > r.rep[a] ? '' : 'tired'}">(${r.tru[a] > r.rep[a] ? '+' : ''}${r.tru[a] - r.rep[a]})</span>` : ''}</td></tr>`).join('')}
+    ${r.tru.kind === 'F' ? `<tr><td class="l">守備範圍大小</td><td class="num">${r.rep.hi - r.rep.lo}</td><td class="num"><b>${r.tru.hi - r.tru.lo}</b></td></tr>` : ''}</tbody></table><button data-act="sscout" data-v="okres">知道了</button></div>`; })() : '';
+  if (sc && !sc.cands) return head + res + `<div class="card"><p>🧳 ${S.SCOUT[sc.tier].n}正在國外找${sc.kind === 'F' ? `${ZH[sc.pos]}・${S.SCOUT_F[sc.style]}野手` : `${sc.pos}・${S.SCOUT_P[sc.style]}投手`}，預計第 ${sc.due} 天後回報（還要 ${Math.max(1, sc.due - L.day)} 天）。</p></div>`;
+  if (sc && sc.cands) {
+    const rows = sc.cands.map((c, i) => prow(c.rep, { wide: true, tag: ' ' + (c.ok ? '<span class="tag">符合要求</span>' : `<span class="tag tired">不太符合：${c.tru.kind === 'F' ? ZH[c.pos] + '・' + S.SCOUT_F[c.style] : c.pos + '・' + S.SCOUT_P[c.style]}</span>`), ex: c.rep.kind === 'P' ? `季賽體力 ${c.rep.mx}` : `守備範圍大小 ${c.rep.hi - c.rep.lo}`, price: `月薪 ${c.tru.sal} 萬`, btn: `<button class="go" data-act="sscout" data-v="sign:${i}">簽約</button>` })).join('');
+    return head + res + `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${S.SCOUT[sc.tier].n}的報告（${sc.cands.length} 位）</h3><button data-act="sscout" data-v="drop">${G.dropAsk ? '確定全部放棄？' : '全部放棄'}</button></div>
+      <p class="mute">只能從名單裡簽一位，簽了或放棄後才能再派球探。名額或月薪上限不夠時，先到「陣容與訓練」釋出球員。</p><div class="plist">${rows}</div></div>`;
+  }
+  const opt = (k, list, cur) => `<select data-scf="${k}">${list.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const posList = f.kind === 'F' ? E.POS.map(k => [k, ZH[k]]) : [['先發', '先發'], ['後援', '後援']];
+  const stList = Object.entries(f.kind === 'F' ? S.SCOUT_F : S.SCOUT_P);
+  return head + res + `<div class="grid3">${[1, 2, 3].map(t => { const x = S.SCOUT[t]; return `<div class="card ${f.tier === t ? 'pick' : ''}"><h3 style="margin:0">${x.n}</h3><p class="mute">費用 ${x.fee} 萬・找 ${x.cnt} 位・符合要求 ${Math.round(x.match * 100)}%<br>數值準確 ${Math.round(x.odds[0] * 100)}%・偏差 ±${x.mag[0]}～${x.mag[1]}</p><button class="${f.tier === t ? 'go' : ''}" data-act="sscout" data-v="tier:${t}">${f.tier === t ? '已選' : '選這個'}</button></div>`; }).join('')}</div>
+  <div class="card"><div class="row" style="align-items:center">要找 ${opt('kind', [['F', '野手'], ['P', '投手']], f.kind)} 守位 ${opt('pos', posList, f.pos)} 類型 ${opt('style', stList, f.style)}
+  <button class="go" data-act="sscout" data-v="send" ${T.cash < S.SCOUT[f.tier].fee || L.phase === 'offseason' ? 'disabled' : ''}>派出${S.SCOUT[f.tier].n}（${S.SCOUT[f.tier].fee} 萬）</button></div>${L.phase === 'offseason' ? '<p class="mute">休賽季不能派球探。</p>' : ''}</div>`;
+}
+
+/* ---------- 財務報表 ---------- */
+const FIN_GRP = { gate: 'i', bat: 'i', pit: 'i', play: 'i', clutch: 'i', cheer: 'i', bonus: 'i' };
+const fsum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+const fmtW = v => `${v < 0 ? '−' : v > 0 ? '+' : ''}${Math.abs(Math.round(v)).toLocaleString('zh-TW')}`;
+const wkLabel = e => typeof e.wk === 'number' ? `第 ${e.y} 季・第 ${e.wk} 週` : `第 ${e.y} 季・季後頒獎`;
+function niceStep(span, n) { const raw = span / n, m = Math.pow(10, Math.floor(Math.log10(raw))); for (const k of [1, 2, 2.5, 5, 10]) if (k * m >= raw) return k * m; return 10 * m; }
+function finTip(e) {
+  const S0 = window.YQS, inc = fsum(e.i), out = fsum(e.o);
+  const li = (o, M) => Object.keys(M).filter(k => o[k]).map(k => `<div class="tr"><span>${M[k]}</span><b>${Math.round(o[k])}</b></div>`).join('');
+  return `<b>${wkLabel(e)}</b>${e.g ? `<div class="mute">${e.g} 場 ${e.w} 勝</div>` : ''}<div class="tr in"><span>收入</span><b>${Math.round(inc)}</b></div>${li(e.i, S0.FIN_IN)}<div class="tr out"><span>支出</span><b>${Math.round(out)}</b></div>${li(e.o, S0.FIN_OUT)}<div class="tr net"><span>淨額</span><b>${fmtW(inc - out)}</b></div><div class="tr"><span>週末現金</span><b>${Math.round(e.cash)} 萬</b></div>`;
+}
+function cashChart(rows) {
+  const nar = innerWidth < 700, W = nar ? 380 : 680, H = nar ? 210 : 230, l = 44, r = nar ? 52 : 64, tp = 14, b = 26, iw = W - l - r, ih = H - tp - b;
+  const vals = rows.map(e => e.cash), lo = Math.min(0, ...vals), hi = Math.max(1000, ...vals) * 1.05;
+  const step = niceStep(hi - lo, 5), y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step;
+  const X = i => l + (rows.length === 1 ? iw / 2 : i * iw / (rows.length - 1)), Y = v => tp + ih - (v - y0) / (y1 - y0) * ih;
+  let g = '';
+  for (let v = y0; v <= y1 + 1e-6; v += step) g += `<line x1="${l}" x2="${l + iw}" y1="${Y(v)}" y2="${Y(v)}" class="${v === 0 ? 'zero' : 'grid'}"/><text x="${l - 8}" y="${Y(v) + 4}" class="ax" text-anchor="end">${Math.round(v).toLocaleString('zh-TW')}</text>`;
+  const ref = (v, c, t) => `<line x1="${l}" x2="${l + iw}" y1="${Y(v)}" y2="${Y(v)}" class="ref ${c}"/><text x="${l + iw + 6}" y="${Y(v) + 4}" class="ax ${c}">${t}</text>`;
+  g += ref(800, 'warn', '800 警戒') + ref(400, 'danger', '400 危險');
+  // 換季分隔線
+  rows.forEach((e, i) => { if (i && e.y !== rows[i - 1].y) g += `<line x1="${X(i)}" x2="${X(i)}" y1="${tp}" y2="${tp + ih}" class="sep"/><text x="${X(i) + 4}" y="${tp + 10}" class="ax">第 ${e.y} 季</text>`; });
+  const pts = rows.map((e, i) => `${X(i).toFixed(1)},${Y(e.cash).toFixed(1)}`).join(' ');
+  const area = rows.length > 1 ? `<polygon class="area" points="${X(0)},${Y(Math.max(y0, 0))} ${pts} ${X(rows.length - 1)},${Y(Math.max(y0, 0))}"/>` : '';
+  const last = rows[rows.length - 1], lx = X(rows.length - 1), ly = Y(last.cash);
+  const hw = rows.length > 1 ? iw / (rows.length - 1) : iw;
+  const hits = rows.map((e, i) => `<g class="hit" data-tip="${esc(finTip(e))}"><rect x="${X(i) - hw / 2}" y="${tp}" width="${hw}" height="${ih}"/><line x1="${X(i)}" x2="${X(i)}" y1="${tp}" y2="${tp + ih}" class="xh"/><circle cx="${X(i)}" cy="${Y(e.cash)}" r="5" class="dot"/></g>`).join('');
+  const xl = rows.length > 1 ? `<text x="${l}" y="${H - 6}" class="ax">${esc(wkLabel(rows[0]))}</text><text x="${l + iw}" y="${H - 6}" class="ax" text-anchor="end">${esc(wkLabel(last))}</text>` : '';
+  return `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每週現金走勢">${g}${area}<polyline class="cashl" points="${pts}"/><circle cx="${lx}" cy="${ly}" r="4" class="enddot"/><text x="${Math.min(lx + 6, l + iw - 4)}" y="${ly - 9}" class="lbl" text-anchor="${lx > l + iw - 60 ? 'end' : 'start'}">${Math.round(last.cash)} 萬</text>${xl}${hits}</svg>`;
+}
+function plChart(rows) {
+  const nar = innerWidth < 700, W = nar ? 380 : 680, H = nar ? 210 : 230, l = 44, r = nar ? 52 : 64, tp = 14, b = 26, iw = W - l - r, ih = H - tp - b;
+  const inc = rows.map(e => fsum(e.i)), out = rows.map(e => fsum(e.o));
+  const hi = Math.max(50, ...inc) * 1.05, lo = -Math.max(50, ...out) * 1.05;
+  const step = niceStep(hi - lo, 5), y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step;
+  const Y = v => tp + ih - (v - y0) / (y1 - y0) * ih, cw = iw / rows.length, bw = Math.max(2, Math.min(22, cw - 2));
+  let g = '';
+  for (let v = y0; v <= y1 + 1e-6; v += step) g += `<line x1="${l}" x2="${l + iw}" y1="${Y(v)}" y2="${Y(v)}" class="${Math.abs(v) < 1e-6 ? 'zero' : 'grid'}"/><text x="${l - 8}" y="${Y(v) + 4}" class="ax" text-anchor="end">${fmtW(v).replace('+', '')}</text>`;
+  const rad = Math.min(4, bw / 2);
+  const bar = (x, v, cls) => { if (!v) return ''; const h = Math.abs(Y(v) - Y(0)), up = v > 0, y = up ? Y(v) : Y(0), rr = Math.min(rad, h);
+    // 只把遠離 0 軸那一端做圓角
+    return up ? `<path class="${cls}" d="M${x},${Y(0)}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + bw - rr}Q${x + bw},${y} ${x + bw},${y + rr}V${Y(0)}Z"/>` : `<path class="${cls}" d="M${x},${Y(0)}V${y + h - rr}Q${x},${y + h} ${x + rr},${y + h}H${x + bw - rr}Q${x + bw},${y + h} ${x + bw},${y + h - rr}V${Y(0)}Z"/>`; };
+  rows.forEach((e, i) => { const x = l + i * cw + (cw - bw) / 2, net = inc[i] - out[i];
+    g += `<g class="hit" data-tip="${esc(finTip(e))}"><rect x="${l + i * cw}" y="${tp}" width="${cw}" height="${ih}"/>${bar(x, inc[i], 'binc')}${bar(x, -out[i], 'bout')}<line x1="${x - 1}" x2="${x + bw + 1}" y1="${Y(net)}" y2="${Y(net)}" class="netk"/></g>`;
+    if (i && e.y !== rows[i - 1].y) g += `<line x1="${l + i * cw}" x2="${l + i * cw}" y1="${tp}" y2="${tp + ih}" class="sep"/>`; });
+  g += `<text x="${l + iw + 6}" y="${Y(hi / 2) + 4}" class="ax">收入</text><text x="${l + iw + 6}" y="${Y(lo / 2) + 4}" class="ax">支出</text>`;
+  return `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="每週收支">${g}</svg>`;
+}
+function finCard() {
+  const L = G.L, me = L.human, T = myT(), S0 = S, all = (T.fin || []);
+  const scope = G.fscope || 'season';
+  const rows = scope === 'season' ? all.filter(e => e.y === L.year && typeof e.wk === 'number') : all;
+  const head = `<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">📊 財務報表</h2><div class="row">${[['season', `第 ${L.year} 季`], ['all', '全部季數']].map(([k, t]) => `<button class="${scope === k ? 'go' : ''}" data-act="fscope" data-v="${k}">${t}</button>`).join('')}</div></div>`;
+  if (!rows.length) return `<div class="card fin">${head}<p class="mute">每週結算一次帳，打完第一週之後這裡就會出現現金走勢和收支明細。</p></div>`;
+  const tot = side => { const o = {}; rows.forEach(e => { for (const k in e[side]) o[k] = (o[k] || 0) + e[side][k]; }); return o; };
+  const I = tot('i'), O = tot('o'), ti = fsum(I), to = fsum(O), net = ti - to, n = rows.filter(e => typeof e.wk === 'number').length || 1;
+  const rec = rows.slice(-4), r4 = side => { const o = {}; rec.forEach(e => { for (const k in e[side]) o[k] = (o[k] || 0) + e[side][k]; }); return o; };
+  const I4 = r4('i'), O4 = r4('o'), net4 = (fsum(I4) - fsum(O4)) / rec.length;
+  const sal = (O.salF || 0) + (O.salP || 0), games = rows.reduce((a, e) => a + e.g, 0), wins = rows.reduce((a, e) => a + e.w, 0);
+  const runway = net4 >= 0 ? '持續獲利' : `約 ${Math.max(0, Math.floor(T.cash / -net4))} 週`;
+  const kpi = (t, v, sub, cls) => `<div class="kpi"><div class="mute">${t}</div><b class="num ${cls || ''}">${v}</b><div class="mute sm">${sub}</div></div>`;
+  const kpis = `<div class="kpis">${kpi('現金', money(T.cash), cashZone(T.cash) === 2 ? '⚠️ 低於 400 萬' : cashZone(T.cash) ? '⚠️ 低於 800 萬' : '高於警戒線', cashZone(T.cash) === 2 ? 'neg' : '')}
+    ${kpi('總收入', money(ti), `每週平均 ${Math.round(ti / n)} 萬`)}${kpi('總支出', money(to), `每週平均 ${Math.round(to / n)} 萬`)}
+    ${kpi('淨損益', fmtW(net) + ' 萬', `淨利率 ${ti ? Math.round(net / ti * 100) : 0}%`, net < 0 ? 'neg' : 'pos')}
+    ${kpi('薪資佔收入', ti ? Math.round(sal / ti * 100) + '%' : '—', '職業球團的健康線約 50–60%', ti && sal / ti > 0.8 ? 'neg' : '')}
+    ${kpi('資金可撐', runway, `近 ${rec.length} 週平均每週 ${fmtW(net4)} 萬`, net4 < 0 ? 'neg' : 'pos')}
+    ${kpi('每勝花費', wins ? Math.round(sal / wins) + ' 萬' : '—', `${games} 場 ${wins} 勝・球員薪資 ÷ 勝場`)}
+    ${kpi('每場收入', games ? Math.round(ti / games) + ' 萬' : '—', '不含獎金：' + (games ? Math.round((ti - (I.bonus || 0)) / games) : 0) + ' 萬')}</div>`;
+  const mx = Math.max(ti, to) || 1;
+  const line = (k, nm, v, v4, cls) => `<tr><td>${nm}</td><td class="num">${Math.round(v).toLocaleString('zh-TW')}</td><td class="num">${(v / n).toFixed(1)}</td><td class="num">${(v4 / rec.length).toFixed(1)}</td><td class="num">${Math.round(v / ((cls === 'binc' ? ti : to) || 1) * 100)}%</td><td class="barc"><span class="${cls}" style="width:${(v / mx * 100).toFixed(1)}%"></span></td></tr>`;
+  const sect = (M, X, X4, cls) => Object.keys(M).filter(k => X[k] || X4[k]).sort((a, b) => (X[b] || 0) - (X[a] || 0)).map(k => line(k, M[k], X[k] || 0, X4[k] || 0, cls)).join('');
+  const sumRow = (t, v, v4, cls) => `<tr class="sum ${cls || ''}"><td>${t}</td><td class="num">${fmtW(v).replace(cls === 'plain' ? '+' : '', '')}</td><td class="num">${(v / n).toFixed(1)}</td><td class="num">${(v4 / rec.length).toFixed(1)}</td><td></td><td></td></tr>`;
+  const stmt = `<div class="tscroll"><table class="ftab"><thead><tr><th>項目（萬）</th><th>${scope === 'season' ? '本季累計' : '累計'}</th><th>每週平均</th><th>近 ${rec.length} 週平均</th><th>佔比</th><th></th></tr></thead><tbody>
+    <tr class="hd"><td colspan="6">收入</td></tr>${sect(S0.FIN_IN, I, I4, 'binc')}${sumRow('收入合計', ti, fsum(I4), 'plain')}
+    <tr class="hd"><td colspan="6">支出</td></tr>${sect(S0.FIN_OUT, O, O4, 'bout')}${sumRow('支出合計', to, fsum(O4), 'plain')}
+    ${sumRow('淨損益', net, fsum(I4) - fsum(O4), net < 0 ? 'neg' : 'pos')}</tbody></table></div>`;
+  // 薪資結構：目前陣容
+  const ros = T.roster.map(id => ({ id, p: L.pl[id], s: L.sal[id] })), tot0 = ros.reduce((a, x) => a + x.s, 0) || 1;
+  const split = (t, a, b2) => { const va = a[1], vb = b2[1], pa = va / (va + vb || 1) * 100; return `<div class="split"><div class="row" style="justify-content:space-between"><span>${t}</span><span class="mute">${a[0]} ${Math.round(va)}・${b2[0]} ${Math.round(vb)} 萬／月</span></div><div class="fsb"><span class="binc" style="width:${pa}%"></span><span class="bout" style="width:${100 - pa}%"></span></div><div class="row mute sm" style="justify-content:space-between"><span>${a[0]} ${Math.round(pa)}%</span><span>${b2[0]} ${Math.round(100 - pa)}%</span></div></div>`; };
+  const sumBy = f => ros.filter(f).reduce((a, x) => a + x.s, 0);
+  const top = ros.slice().sort((a, b) => b.s - a.s).slice(0, 5).map(x => { const st = (L.stats || {})[x.id], line2 = !st ? '' : x.p.kind === 'P' ? (st.outs ? `${st.w || 0} 勝・防禦率 ${(st.r * 27 / st.outs).toFixed(2)}` : '本季未出賽') : (st.ab ? `打擊率 ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} 轟` : '本季未出賽');
+    return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(x.p.st || 1)}</span> <b>${esc(x.p.n)}</b>${x.p.fr ? ' <span class="tag">洋將</span>' : ''} <span class="mute">${x.p.kind === 'P' ? '投手' : '野手'}${line2 ? '・' + line2 : ''}</span></div><div class="num">${x.s} 萬 <span class="mute">${Math.round(x.s / tot0 * 100)}%</span></div></div>`; }).join('');
+  const struct = `<div class="grid2"><div>${split('野手 vs 投手', ['野手', sumBy(x => x.p.kind === 'F')], ['投手', sumBy(x => x.p.kind === 'P')])}${split('本土 vs 洋將', ['本土', sumBy(x => !x.p.fr)], ['洋將', sumBy(x => x.p.fr)])}
+    <p class="mute sm">月薪總額 ${Math.round(tot0)} 萬／上限 ${S0.capOf(L.year)} 萬，每週實際發 ${money(tot0 / 4)}。</p></div><div><h3 style="margin:0 0 6px">薪水最高的 5 位</h3><div class="plist">${top}</div></div></div>`;
+  // 聯盟比較：本季
+  const R = (L.rec && L.rec.year) || [];
+  const lg = L.teams.map((X, t) => { const rs = (X.fin || []).filter(e => e.y === L.year && typeof e.wk === 'number'); const a = rs.reduce((s2, e) => s2 + fsum(e.i), 0), o = rs.reduce((s2, e) => s2 + fsum(e.o), 0), r0 = R[t] || { w: 0, l: 0 };
+    return { t, a, o, pay: S0.payroll(L, t), cash: X.cash, w: r0.w, l: r0.l }; }).sort((x, y) => y.cash - x.cash);
+  const league = `<div class="tscroll"><table class="ftab"><thead><tr><th>球隊</th><th>戰績</th><th>月薪</th><th>本季收入</th><th>本季淨損益</th><th>現金</th></tr></thead><tbody>${lg.map(x => `<tr class="${x.t === me ? 'me' : ''}"><td>${TN(x.t)}</td><td class="num">${x.w}-${x.l}</td><td class="num">${x.pay}</td><td class="num">${Math.round(x.a).toLocaleString('zh-TW')}</td><td class="num ${x.a - x.o < 0 ? 'neg' : 'pos'}">${fmtW(x.a - x.o)}</td><td class="num">${Math.round(x.cash).toLocaleString('zh-TW')}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="card fin">${head}${kpis}
+    <h3>現金走勢 <span class="mute sm">每週結算後的現金（萬）</span></h3>${cashChart(rows)}
+    <h3>每週收支 <span class="mute sm"><i class="lg binc"></i>收入 <i class="lg bout"></i>支出 <i class="lg netk"></i>淨額　滑過或點一下看明細</span></h3>${plChart(rows)}
+    <h3>損益表</h3>${stmt}
+    <h3>薪資結構 <span class="mute sm">目前陣容</span></h3>${struct}
+    <h3>聯盟財務比較 <span class="mute sm">第 ${L.year} 季</span></h3>${league}</div>`;
+}
+function vSMgmt() {
+  const L = G.L, me = L.human, T = myT(), up = S.upkeep(L, me), pay = S.payroll(L, me) / 4;
+  const fac = Object.entries(S.FAC).map(([k, f]) => `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${f.n}</h3>${T.fac[k] ? '<span class="tag">已建置</span>' : ''}</div>
+    <p class="mute">${f.desc}</p><p>建置 <b>${f.build} 萬</b>・維護每週 <b>${f.week} 萬</b></p>
+    ${T.fac[k] ? `<button data-act="sfac" data-v="${k}:raze">${G.razeAsk === k ? '確定拆除？（不退錢）' : '拆除'}</button>` : `<button class="go" data-act="sfac" data-v="${k}:build" ${T.cash < f.build ? 'disabled' : ''}>建置（${f.build} 萬）</button>`}</div>`).join('');
+  const kinds = Object.keys(S.COACH_KIND);
+  const staff = kinds.map(kind => {
+    const c = S.coachOf(T.coach[kind]);
+    if (!c) return `<div class="card"><h3 style="margin:0 0 6px">${S.COACH_KIND[kind]}</h3><p class="mute">還沒聘請。從下方教練市場簽約。</p></div>`;
+    const want = kind === 'pit' ? 'P' : 'F', cands = T.roster.filter(id => L.pl[id].kind === want).sort((a, b) => L.pl[b].sc - L.pl[a].sc), cur = T.spx[kind] || [];
+    const sel = i => `<select data-spx="${kind}" data-i="${i}"><option value="">（不特訓）</option>${cands.map(id => { const p = L.pl[id], b = (p.bst || {})[c.spec] || 0; return `<option value="${id}" ${cur[i] === id ? 'selected' : ''}>${esc(p.n)}・${S.COACH_SPEC[c.spec]} ${c.spec === 'rng' ? p.hi - p.lo : c.spec === 'ssta' ? p.mx : p[c.spec]}${b ? `（已 +${b}/${S.BOOST_CAP}）` : ''}</option>`; }).join('')}</select>`;
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${S.COACH_KIND[kind]}：${esc(c.n)} <span class="stars">${'★'.repeat(c.st)}</span></h3><button data-act="sfire" data-v="${kind}">${G.fireAsk === kind ? '確定解約？' : '解約'}</button></div>
+      <p class="mute">專長：${S.COACH_SPEC[c.spec]}・${esc(c.note)}・週薪 ${c.pay} 萬・每月特訓 ${c.slots} 人，每人 +${c.gain[0]}${c.gain[1] > c.gain[0] ? '～' + c.gain[1] : ''}</p>
+      <div class="row">${Array.from({ length: c.slots }, (_, i) => sel(i)).join('')}</div></div>`;
+  }).join('');
+  const market = kinds.map(kind => `<h3>${S.COACH_KIND[kind]}</h3><div class="plist">${S.COACHES.filter(c => c.kind === kind).sort((a, b) => b.st - a.st).map(c => {
+    const own = S.coachTaken(L, c.id), mine = own === me;
+    return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(c.st)}</span> <b>${esc(c.n)}</b> <span class="mute">${S.COACH_SPEC[c.spec]}・${esc(c.note)}</span><div class="st"><span>週薪 ${c.pay} 萬</span><span>特訓 ${c.slots} 人</span><span>每人每月 +${c.gain[0]}${c.gain[1] > c.gain[0] ? '～' + c.gain[1] : ''}</span></div></div>
+      <div>${mine ? '<span class="tag">本隊</span>' : own >= 0 ? `<span class="mute">${TN(own)}</span>` : `<button class="go" data-act="shire" data-v="${c.id}" ${T.coach[kind] ? 'disabled' : ''}>簽約</button>`}</div></div>`;
+  }).join('')}</div>`).join('');
+  return `<h2>球隊管理</h2>${saveCard()}${finCard()}
+  <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">每週固定支出</h3><b class="money">${money(pay + up)}</b></div>
+    <p class="mute">球員薪水 ${money(pay)}${up ? `＋設備與教練 ${money(up)}` : ''}。設備與教練的錢從現金扣，不算進月薪上限。</p></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">📣 啦啦隊</h3><button class="${T.cheer ? 'go' : ''}" data-act="scheer">${T.cheer ? '有請（點一下取消）' : '沒請（點一下請）'}</button></div>
+    <p class="mute">請一場 ${S.CHEER_COST} 萬，那場收入加倍，收入超過 ${S.CHEER_COST} 萬才賺。開著的話之後每一場都會請（包括快速模擬），直到你關掉。</p></div>
+  <h2>球場設備</h2><div class="grid2">${fac}</div>
+  <h2>教練團</h2><p class="mute">每種教練最多一位。每 4 週結算一次特訓：被選中的球員一定成長、不會退步，那一週也不擲一般訓練。每位球員每一項靠特訓和重訓累計最多 +${S.BOOST_CAP}。洋將上限每隊 ${S.FOREIGN_MAX} 人（目前 ${S.foreignCnt(L, me)} 人）。</p>
+  <div class="grid2">${staff}</div>
+  ${scoutCard()}
+  <h2>教練市場</h2>${market}`;
+}
 function vSRoster() {
   const L = G.L, t = L.human, T = myT(), lu = T.lu || { field: {}, order: [] };
   const F = T.roster.filter(id => L.pl[id].kind === 'F'), Ps = T.roster.filter(id => L.pl[id].kind === 'P');
   const posOf = id => Object.keys(lu.field).find(k => lu.field[k] === id);
   const st = id => L.stats[id];
   const avg = id => st(id) && st(id).ab ? (st(id).h / st(id).ab).toFixed(3).replace(/^0/, '') : '—';
-  const tr = (id, k) => `<select data-strain="${id}" aria-label="訓練項目">${Object.entries(TRAIN_OPT(k)).map(([v, l]) => `<option value="${v}" ${T.train[id] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const tr = (id, k) => `<select data-strain="${id}" aria-label="訓練項目">${Object.entries(TRAIN_OPT(k)).map(([v, l]) => `<option value="${v}" ${T.train[id] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+    + (() => { const k = Object.keys(T.spx || {}).find(k => (T.spx[k] || []).includes(id)), c = k && S.coachOf(T.coach[k]); return c ? ` <span class="tag">特訓：${S.COACH_SPEC[c.spec]}（${esc(c.n)}）</span>` : ''; })();
   const tierTxt = id => L.year === 1 ? '' : ({ 0: '<span class="tired">不調薪・訓練無效</span>', 5: '', 10: '<span class="up">調 10%</span>' })[T.tier[id] != null ? T.tier[id] : 5];
   const grow = p => p.grow ? `<span class="${p.grow > 0 ? 'up' : 'tired'}">${p.grow > 0 ? '+' : ''}${p.grow}</span>` : '';
   const orderRows = lu.order.map((id, i) => {
@@ -964,9 +1147,10 @@ function simUntil(mode) {
   const L = G.L;
   if (L.manual) return toast('請先打完進行中的比賽');
   if (!S.rosterReady(L, L.human)) { G.sv = 'roster'; render(); return toast('名單或先發打序不完整，請先調整'); }
-  const startDay = L.day, startPhase = L.phase, half0 = L.day < S.HALF;
+  const startDay = L.day, startPhase = L.phase, half0 = L.day < S.HALF, zone0 = cashZone(L.teams[L.human].cash);
   const done = () => {
     if (L.phase === 'over' || L.phase === 'offseason') return true;
+    if (cashZone(L.teams[L.human].cash) > zone0) return true;   // 資金掉到警戒線就先停下來
     if (mode === '1') return true;
     if (mode === 'po') return L.phase !== 'playoff' && L.phase !== 'tiebreak';
     if (L.phase !== startPhase) return true;
@@ -977,8 +1161,8 @@ function simUntil(mode) {
   };
   G.simming = true; render();
   const step = () => {
-    for (let i = 0; i < 4; i++) { S.playDay(L); if (done()) break; }
-    if (done()) { G.simming = false; saveL(); G.sv = 'hub'; render(); if (L.phase === 'over') toast('資金用盡，經營結束'); return; }
+    for (let i = 0; i < 4; i++) { S.playDay(L); autoCk(L); if (done()) break; }
+    if (done()) { G.simming = false; saveL(); G.sv = 'hub'; render(); if (L.phase === 'over') toast('資金用盡，經營結束'); else if (cashZone(L.teams[L.human].cash) > zone0) toast('資金掉到警戒線，模擬先暫停'); return; }
     render(); setTimeout(step, 0);
   };
   setTimeout(step, 30);
@@ -1001,7 +1185,7 @@ function seasonResume() {
 }
 function seasonBack() {
   const L = G.L, s = L.manual;
-  if (s && s.phase === 'final') { S.playDay(L, s); L.manual = null; }
+  if (s && s.phase === 'final') { S.playDay(L, s); L.manual = null; autoCk(L); }
   G.s = null; G.view = 'season'; G.sv = 'hub'; saveL(); render();
 }
 function seasonClick(a, v) {
@@ -1010,6 +1194,7 @@ function seasonClick(a, v) {
     case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
     case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'sv': G.sv = v; render(); return true;
+    case 'fscope': G.fscope = v; render(); return true;
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
     case 'sdpick': if (S.draftPick(L, t, v)) runCpuDraft(); return true;
@@ -1017,6 +1202,21 @@ function seasonClick(a, v) {
     case 'sdautoall': { let k = 0; while (L.phase === 'draft' && k++ < 3000) S.cpuDraftStep(L); runCpuDraft(); return true; }
     case 'sdpass': if (S.draftPass(L, t)) runCpuDraft(); else toast(`至少要有 ${S.MINF} 位野手（含捕手）和 ${S.MINP} 位投手才能結束`); return true;
     case 'ssim': simUntil(v); return true;
+    case 'ssave': { try { sv(MS_KEY, ckSnap(G.L)); toast('已手動存檔'); } catch (e) { toast('存檔失敗：瀏覽器空間不足'); } render(); return true; }
+    case 'sload': { if (G.ckAsk !== v) { G.ckAsk = v; render(); return true; } const x = v === 'm' ? ld(MS_KEY) : (ld(CK_KEY) || [])[+v.slice(1)]; ckLoad(x); return true; }
+    case 'sscout': {
+      const L = G.L, me = L.human, f = G.scf;
+      if (v.startsWith('tier:')) f.tier = +v.slice(5);
+      else if (v === 'send') { if (!S.sendScout(L, me, f.tier, f.kind, f.pos, f.style)) toast('現金不夠，或已經有球探在外面'); }
+      else if (v === 'drop') { if (G.dropAsk) { S.scoutDrop(L, me); G.dropAsk = false; } else G.dropAsk = true; }
+      else if (v === 'okres') G.scoutRes = null;
+      else if (v.startsWith('sign:')) { const r = S.scoutSign(L, me, +v.slice(5)); if (r && r.err) toast(r.err); else if (r) G.scoutRes = r; }
+      saveL(); render(); return true;
+    }
+    case 'scheer': myT().cheer = !myT().cheer; saveL(); render(); return true;
+    case 'sfac': { const [k, op] = v.split(':'); if (op === 'build') { if (!S.buildFac(G.L, G.L.human, k)) toast('現金不夠或已經蓋好了'); } else if (G.razeAsk === k) { S.razeFac(G.L, G.L.human, k); G.razeAsk = null; } else { G.razeAsk = k; } saveL(); render(); return true; }
+    case 'shire': if (!S.hireCoach(G.L, G.L.human, v)) toast('這個位置已經有教練，或教練已被別隊聘走'); saveL(); render(); return true;
+    case 'sfire': if (G.fireAsk === v) { S.fireCoach(G.L, G.L.human, v); G.fireAsk = null; } else G.fireAsk = v; saveL(); render(); return true;
     case 'splay': seasonPlay(); return true;
     case 'sresume': seasonResume(); return true;
     case 'sback': seasonBack(); return true;
@@ -1212,6 +1412,21 @@ window.addEventListener('pointerup', e => {
 });
 window.addEventListener('pointercancel', () => { if (!drag) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
 
+/* 圖表提示框：滑過或點一下 data-tip 元素 */
+let vtip = null;
+function tipAt(el, x, y) {
+  if (!vtip) { if (!el) return; vtip = document.createElement('div'); vtip.className = 'vtip'; document.body.appendChild(vtip); }
+  if (!el) { vtip.style.display = 'none'; document.querySelectorAll('.hit.on').forEach(h => h.classList.remove('on')); return; }
+  document.querySelectorAll('.hit.on').forEach(h => { if (h !== el) h.classList.remove('on'); }); el.classList.add('on');
+  vtip.innerHTML = el.dataset.tip; vtip.style.display = 'block';
+  const w = vtip.offsetWidth, h = vtip.offsetHeight, vw = innerWidth, vh = innerHeight;
+  vtip.style.left = Math.max(6, Math.min(vw - w - 6, x + 14 + w > vw ? x - w - 14 : x + 14)) + 'px';
+  vtip.style.top = Math.max(6, Math.min(vh - h - 6, y - h / 2)) + 'px';
+}
+if (document.addEventListener) document.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const el = e.target.closest && e.target.closest('[data-tip]'); tipAt(el, e.clientX, e.clientY); });
+if (document.addEventListener) document.addEventListener('pointerdown', e => { const el = e.target.closest && e.target.closest('[data-tip]'); tipAt(el, e.clientX, e.clientY); });
+if (document.addEventListener) document.addEventListener('scroll', () => tipAt(null), true);
+
 /* ---------- 點擊與輸入 ---------- */
 app.addEventListener('click', ev => {
   window.YQA.Snd.unlock();
@@ -1290,6 +1505,8 @@ app.addEventListener('change', ev => {
   if (el.id === 'fpos') { G.filter.pos = el.value; render(); }
   else if (el.id === 'ssort') { G.sf.sort = el.value; render(); }
   else if (el.dataset.strain) { myT().train[el.dataset.strain] = el.value; saveL(); }
+  else if (el.dataset.scf) { const f = G.scf, k = el.dataset.scf; f[k] = el.value; if (k === 'kind') { f.pos = f.kind === 'F' ? 'SS' : '先發'; f.style = f.kind === 'F' ? 'sk' : 'k'; } render(); }
+  else if (el.dataset.spx) { const T = myT(), k = el.dataset.spx, cur = (T.spx[k] || []).slice(); cur[+el.dataset.i] = el.value; S.setSpecial(G.L, G.L.human, k, cur); saveL(); render(); }
   else if (el.dataset.slpos) {
     const id = el.dataset.slpos, to = el.value, F = myT().lu.field;
     const from = Object.keys(F).find(k => F[k] === id), other = F[to];
