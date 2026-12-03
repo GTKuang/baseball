@@ -147,6 +147,7 @@ const UPDATES = [
   ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
   ['2026/12/03', '季末調薪改成依表現自動計算：打者看 OPS 排名、全壘打、盜壘，先發看防禦率、勝投、三振，後援看防禦率、救援、中繼，拿個人獎再加薪；表現差或出賽太少會減薪，單年最多 ±25%。訓練不再跟調薪有關，進退步只看年齡。薪資爆表的球隊要釋出或交易球員'],
   ['2026/12/03', '教練特訓調整（避免有錢的球隊越練越強）：3 星教練每月最多 +2（原本 +3），每項累計上限 +12（原本 +20）；31 歲以上的老將特訓不加分、改成那個月不會退步。電腦缺錢時先拆設備，最後才解約教練'],
+  ['2026/12/03', '季賽新增三段難度（普通／困難／地獄），開新賽季時選，也可以在「球隊管理 → 難度與戰術」隨時調整。困難：電腦選秀更聰明、打線更好、特訓培養年輕人、比賽戰術最佳化、交易要求更高；地獄：再加上電腦收入 +20%、訓練進步較快'],
   ['2026/12/03', '一三壘雙盜壘時，守方多了「不傳球」選項：放一壘跑者上二壘（照職棒規則屬於無防守行為，不記盜壘），三壘跑者留在三壘，避免被跑回一分'],
   ['2026/12/03', '修正：比賽中按「換人・守位」沒有反應（今天新增球隊管理分頁時按鈕名稱撞到）'],
   ['2026/12/03', '三國球池：1、2 星會守游擊的球員太少（1 星只有 3 位），王平、吳懿、嚴白虎、祖茂、諸葛誕、曹仁、樂進、李典、關平、孟達、韓遂、賀齊、劉備增加游擊守位，便宜的游擊手變成 1 星 8 位、2 星 15 位'],
@@ -806,6 +807,8 @@ function vSeason() {
 function vSeasonSetup() {
   return `${top(true)}<div class="card" style="max-width:640px"><h2>季賽模式</h2>
   <form id="seasonForm"><p><label for="sn0">你的球隊名稱</label><br><input id="sn0" maxlength="10" value="${esc(ld('yq_name') || '我的球隊')}"></p>
+  <p><label>難度</label><br>${S.DIFF_N.map((n, i) => `<label class="dchip"><input type="radio" name="sdiff" value="${i}" ${i === (+ld('yq_diff') || 0) ? 'checked' : ''}> ${n}</label>`).join(' ')}</p>
+  <p class="mute sm">${DIFF_DESC.join('<br>')}</p>
   <ul class="mute" style="line-height:1.8">
     <li>六隊用 2026 中職 178 位野手、131 位投手 S 型選秀，每隊最多野手 ${S.MAXF}、投手 ${S.MAXP} 人，選秀時月薪總額上限 700 萬，開季後放寬到 800 萬，可以靠自由球員、球探或交易補強（每年再 +50 萬）。</li>
     <li>開局資金 ${S.START_CASH} 萬，每週（4 天）發一次薪水；每場依安打、全壘打、得分、三振、雙殺、盜壘、優質先發賺門票收入，主場收入較多，輸贏不影響收入。現金變負的就出局。</li>
@@ -1126,6 +1129,7 @@ function vTrade() {
     <div class="row trteams">${teams}</div>${tr.b == null ? '<p class="mute">先選一支球隊。</p>' : ''}</div>${body}
     <div class="card"><h3>聯盟交易紀錄</h3>${hist}</div>`;
 }
+const DIFF_DESC = ['普通：電腦照一般方式選秀、經營、比賽。', '困難：電腦選秀更聰明（知道這個遊戲力量最吃香、會補守位）、打線排法更好、特訓優先培養年輕人、比賽戰術最佳化；你提交易時電腦要多賺 5% 才答應。', '地獄：困難的全部，再加上電腦每場收入多 20%、電腦球員訓練進步機會較高；你提交易時電腦要多賺 10% 才答應。'];
 /* 模擬戰術 */
 const TACS = [
   ['st', '🏃 盜壘', ['保守', '平衡', '積極'], ['成功率 80% 以上才盜壘，幾乎不會被阻殺', '成功率 70% 以上才盜壘', '成功率 60% 就跑，也會雙盜壘；腳快的球隊適合，但被阻殺也會變多']],
@@ -1139,7 +1143,10 @@ function vTactic() {
   const rows = TACS.map(([k, n, ls, ds]) => { const v = tc[k] || 0;
     return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">${n}</h3><div class="row">${ls.map((l, i) => `<button class="${v === i - 1 ? 'go' : ''}" data-act="stac" data-v="${k}:${i - 1}">${l}</button>`).join('')}</div></div>
       <p class="mute" style="margin:6px 0 0">${ds[v + 1]}</p></div>`; }).join('');
-  return `<div class="card"><h3 style="margin-top:0">🧠 模擬戰術</h3><p class="mute">快速模擬時，你的球隊交給電腦打，電腦會照這裡的方針做決定。你親自指揮的比賽還是由你自己決定，不受影響。沒有哪一種永遠最好：要看你的球員特性（腳程、力量、牛棚深度）和季賽體力狀況來選。</p>
+  const L = G.L, df = L.diff || 0;
+  const diffCard = `<div class="card"><h3 style="margin-top:0">⚔️ 聯盟難度：${S.DIFF_N[df]}</h3><p class="mute">${DIFF_DESC[df]}</p>
+    <div class="row">${S.DIFF_N.map((n, i) => `<button class="${df === i ? 'go' : ''}" data-act="sdiff" data-v="${i}">${n}</button>`).join('')}</div><p class="mute sm">可以隨時調整，從下一個動作開始生效。</p></div>`;
+  return `${diffCard}<div class="card"><h3 style="margin-top:0">🧠 模擬戰術</h3><p class="mute">快速模擬時，你的球隊交給電腦打，電腦會照這裡的方針做決定。你親自指揮的比賽還是由你自己決定，不受影響。沒有哪一種永遠最好：要看你的球員特性（腳程、力量、牛棚深度）和季賽體力狀況來選。</p>
     <button data-act="stac" data-v="reset">全部改回平衡</button></div><div class="grid2" style="margin-top:12px">${rows}</div>`;
 }
 function vSMgmt() {
@@ -1162,7 +1169,7 @@ function vSMgmt() {
     return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(c.st)}</span> <b>${esc(c.n)}</b> <span class="mute">${S.COACH_SPEC[c.spec]}・${esc(c.note)}</span><div class="st"><span>週薪 ${c.pay} 萬</span><span>特訓 ${c.slots} 人</span><span>每人每月 +${c.gain[0]}${c.gain[1] > c.gain[0] ? '～' + c.gain[1] : ''}</span></div></div>
       <div>${mine ? '<span class="tag">本隊</span>' : own >= 0 ? `<span class="mute">${TN(own)}</span>` : `<button class="go" data-act="shire" data-v="${c.id}" ${T.coach[kind] ? 'disabled' : ''}>簽約</button>`}</div></div>`;
   }).join('')}</div>`).join('');
-  const sub = G.msub || 'fin', subs = [['fin', '📊 財務報表'], ['trade', `🔁 交易${L.offer ? ' 📨' : ''}`], ['ops', '🏟️ 設備與教練'], ['scout', '🌏 海外球探'], ['tac', '🧠 模擬戰術']];
+  const sub = G.msub || 'fin', subs = [['fin', '📊 財務報表'], ['trade', `🔁 交易${L.offer ? ' 📨' : ''}`], ['ops', '🏟️ 設備與教練'], ['scout', '🌏 海外球探'], ['tac', '⚔️ 難度與戰術']];
   const nav = `<div class="row stabs msub">${subs.map(([k, l]) => `<button class="${sub === k ? 'go' : ''}" data-act="mgsub" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'fin') return `<h2>球隊管理</h2>${saveCard()}${nav}${finCard()}`;
   if (sub === 'trade') return `<h2>球隊管理</h2>${saveCard()}${nav}${vTrade()}`;
@@ -1370,6 +1377,7 @@ function seasonClick(a, v) {
     case 'stq': G.stq = G.stq === false; render(); return true;
     case 'offcmp': G.offCmp = !G.offCmp; render(); return true;
     case 'gotac': G.sv = 'mgmt'; G.msub = 'tac'; render(); return true;
+    case 'sdiff': { const L = G.L; if ((L.diff || 0) !== +v) { L.diff = +v; L.news.unshift({ y: L.year, d: L.day, text: `聯盟難度改為「${S.DIFF_N[+v]}」`, cls: '' }); for (let t = 0; t < 6; t++) if (t !== L.human) { S.autoLineup(L, t); } saveL(); } render(); return true; }
     case 'stac': { const T = myT(); if (v === 'reset') T.tac = {}; else { const [k, x] = v.split(':'); T.tac = Object.assign({}, T.tac, { [k]: +x }); } saveL(); render(); return true; }
     case 'trteam': G.tr = { y: G.L.year, b: +v, give: (G.tr && G.tr.give) || [], get: [], cash: (G.tr && G.tr.cash) || 0 }; render(); return true;
     case 'trclear': if (G.tr) { G.tr.give = []; G.tr.get = []; G.tr.cash = 0; } render(); return true;
@@ -1712,7 +1720,8 @@ app.addEventListener('submit', ev => {
     sv('yq_name', n0);
     const names = [n0].concat(S.TEAM_NAMES.slice(1)); if (names.slice(1).includes(n0)) names[0] = n0 + '隊';
     track('season-new');
-    G.L = S.newLeague({ seed: (Math.random() * 2 ** 31) | 0, names }); G.sf = { kind: 'F', pos: 'all', sort: 'sc' }; G.sv = 'hub'; G.view = 'season';
+    const df = +(((document.querySelector && document.querySelector('input[name=sdiff]:checked')) || {}).value || 0); sv('yq_diff', String(df));
+    G.L = S.newLeague({ seed: (Math.random() * 2 ** 31) | 0, names, diff: df }); G.sf = { kind: 'F', pos: 'all', sort: 'sc' }; G.sv = 'hub'; G.view = 'season';
     runCpuDraft(); return;
   }
   if (ev.target.id === 'setupForm') {
