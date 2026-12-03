@@ -10,7 +10,9 @@ const TEAM_NAMES = ['雷鳴象', '烈焰獅', '疾風猿', '鋼鐵鷹', '赤焰�
 const DAYS = 120, HALF = 60, WEEK = 4;
 const MAXF = 15, MAXP = 10, MINF = 10, MINP = 7;
 const START_CASH = 1000;
-const capOf = year => 700 + 50 * (year - 1);
+const capOf = year => 800 + 50 * (year - 1);   // 季中的月薪上限
+const DRAFT_ROOM = 100;   // 開季選秀時上限少 100 萬，開季後放寬
+const curCap = L => capOf(L.year) - (L.phase === 'draft' && L.draft && L.draft.kind === 'main' ? DRAFT_ROOM : 0);
 /* 門票收入（萬）：每場依自己球隊的表現計算 */
 const CHEER_COST = 50;   // 請啦啦隊一場的費用（萬）
 const PAY = { xwin: 3, home: 17, away: 12, single: 0.7, xbh: 1.2, hr: 2.5, run: 0.8, k: 0.8, dp: 1.5, sb: 1.5, qs: 4, leadhr: 3, p123: 1, walkoff: 5, gslam: 4, multi3: 1, multihr: 3, cg: 4, sho: 8, save: 2, cs: 1, comeback: 5 };
@@ -104,7 +106,7 @@ function canSign(L, t, id) {
   const p = L.pl[id]; if (!p || !L.free.includes(id)) return false;
   if (p.kind === 'F' ? cntK(L, t, 'F') >= MAXF : cntK(L, t, 'P') >= MAXP) return false;
   if (p.fr && foreignCnt(L, t) >= FOREIGN_MAX) return false;   // 洋將上限
-  const left = capOf(L.year) - payroll(L, t) - L.sal[id];
+  const left = curCap(L) - payroll(L, t) - L.sal[id];
   if (left < 0) return false;
   if (L.phase === 'draft' && L.draft.kind === 'main') return left >= minCost(L, t, p.kind === 'F' ? 1 : 0, p.kind === 'P' ? 1 : 0, id);
   return true;
@@ -146,7 +148,7 @@ function cpuDraftChoice(L, t) {
   const ids = d.pool.filter(id => validDraft(L, t, id));
   if (!ids.length) return null;
   const nf = cntK(L, t, 'F'), np = cntK(L, t, 'P');
-  const slots = (MAXF - nf) + (MAXP - np), budget = capOf(L.year) - payroll(L, t);
+  const slots = (MAXF - nf) + (MAXP - np), budget = curCap(L) - payroll(L, t);
   const per = budget / Math.max(1, slots);
   const posCnt = p => T.roster.filter(id => L.pl[id].kind === 'F' && L.pl[id].pos.includes(p)).length;
   let best = null, bv = -1e9;
@@ -172,7 +174,7 @@ function cpuDraftChoice(L, t) {
 function cpuDraftStep(L) {
   const d = L.draft, t = d.turn;
   const id = cpuDraftChoice(L, t);
-  if (!id || (d.kind === 'main' && cntK(L, t, 'F') >= MINF + 3 && cntK(L, t, 'P') >= MINP + 2 && capOf(L.year) - payroll(L, t) < 20 && rnd(L) < 0.5)) {
+  if (!id || (d.kind === 'main' && cntK(L, t, 'F') >= MINF + 3 && cntK(L, t, 'P') >= MINP + 2 && curCap(L) - payroll(L, t) < 20 && rnd(L) < 0.5)) {
     if (!draftPass(L, t)) { if (id) draftPick(L, t, id); else { d.done[t] = true; advanceDraft(L); } }
   } else draftPick(L, t, id);
 }
@@ -225,10 +227,17 @@ function release(L, t, id) {
   (L.relWeek = L.relWeek || {})[id] = weekOf(L.day);
   fixRoster(L, t); return true;
 }
+/* 每天最多補進一筆（簽自由球員、簽洋將、交易換來球員擇一） */
+const acqKey = L => `${L.year}-${L.phase}-${L.day}`;
+const ACQ_PH = ['regular', 'playoff', 'tiebreak'];
+function acqOK(L, t) { return !ACQ_PH.includes(L.phase) || L.teams[t].acq !== acqKey(L); }
+function acqMark(L, t) { if (ACQ_PH.includes(L.phase)) L.teams[t].acq = acqKey(L); }
+const ACQ_MSG = '今天已經補進過球員了（每天限一筆），明天再來';
 function signFree(L, t, id) {
+  if (!acqOK(L, t)) return false;
   if (L.phase === 'draft' || !canSign(L, t, id)) return false;
   if (L.relWeek && L.relWeek[id] === weekOf(L.day) && L.phase === 'regular') return false;
-  sign(L, t, id); fixRoster(L, t); return true;
+  sign(L, t, id); fixRoster(L, t); acqMark(L, t); return true;
 }
 function rosterReady(L, t) { return cntK(L, t, 'F') >= MINF && cntK(L, t, 'P') >= MINP && hasC(L, t) && lineupOK(L, t); }
 
@@ -277,8 +286,8 @@ function startSeason(L) {
   L.stats = {}; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
   for (const id in L.pl) if (L.pl[id].kind === 'P') L.sta[id] = L.pl[id].mx;
   for (const T of L.teams) { T.rotI = 0; T.earn = 0; T.spent = 0; }
-  if (!L.started) { L.started = true; addNews(L, `第 ${L.year} 季開打！薪資上限 ${capOf(L.year)} 萬`); }
-  else addNews(L, `第 ${L.year} 季開打！薪資上限 ${capOf(L.year)} 萬`);
+  if (!L.started) { L.started = true; addNews(L, `第 ${L.year} 季開打！月薪上限從選秀時的 ${curCap(L) - DRAFT_ROOM} 萬放寬到 ${curCap(L)} 萬`); }
+  else addNews(L, `第 ${L.year} 季開打！薪資上限 ${curCap(L)} 萬`);
 }
 function addNews(L, text, cls) { L.news.unshift({ y: L.year, d: L.day, text, cls: cls || '' }); if (L.news.length > 60) L.news.length = 60; }
 
@@ -500,6 +509,7 @@ function weekEnd(L) {
     if (month) gymMonth(L, t);
     if (t !== L.human) { cpuManage(L, t); cpuMgmt(L, t); cpuScoutSend(L, t); }
   }
+  cpuTradeWeek(L);
   addNews(L, `第 ${weekOf(L.day - 1)} 週結束：發薪 ${Math.round(payroll(L, L.human) / 4)} 萬${upkeep(L, L.human) ? `、設備與教練 ${upkeep(L, L.human)} 萬` : ''}，現金 ${Math.round(L.teams[L.human].cash)} 萬`);
 }
 function train(L, t, skip) {
@@ -529,7 +539,7 @@ function cpuManage(L, t) {
     if (rich && L.sal[rich] > 30) { release(L, t, rich); autoFix(L, t); }
   }
   // 名單有空位且預算夠：補一個划算的人
-  const room = capOf(L.year) - payroll(L, t);
+  const room = curCap(L) - payroll(L, t);
   if (room > 15 && rnd(L) < 0.3) {
     const k = cntK(L, t, 'P') < MAXP && (cntK(L, t, 'F') >= MAXF || rnd(L) < 0.5) ? 'P' : 'F';
     if (cntK(L, t, k) < (k === 'F' ? MAXF : MAXP)) {
@@ -563,9 +573,209 @@ const COACHES = [
   ['潘威倫', 'pit', 'ssta', 3, '耐投的熊貓'], ['陽建福', 'pit', 'ssta', 2, '大局數'], ['黃欽智', 'pit', 'ssta', 1, '長中繼']
 ].map(([n, kind, spec, st, note], i) => ({ id: 'C' + (i + 1), n, kind, spec, st, note, ...COACH_TIER[st] }));
 const coachOf = id => COACHES.find(c => c.id === id);
+/* ---------- 交易 ---------- */
+const TRADE_CASH = 300, TRADE_MAX = 3;
+const DEADLINE_M = 9;   // 9 月起禁止交易
+function monthWeek(day) { const m = monthOf(day), s = Math.ceil((m - 3) * DAYS / 7); return { m, w: weekOf(day) - weekOf(s) + 1 }; }
+function tradeOpen(L) { return (L.phase === 'regular' && monthOf(L.day) < DEADLINE_M) || (L.phase === 'offseason' && L.off && L.off.step === 'raise'); }
+function tradeKey(L) { return L.phase === 'offseason' ? `${L.year}-off` : `${L.year}-${weekOf(L.day)}`; }
+let TAL = null, LGC = null;
+function freshTal() { TAL = new Map(); LGC = null; }
+function lgPerf(L) {
+  if (LGC) return LGC;
+  let w = 0, pa = 0, r = 0, outs = 0;
+  for (const id in L.stats || {}) { const x = L.stats[id], p = L.pl[id]; if (!p) continue;
+    if (p.kind === 'F' && x.ab) { const n = x.ab + (x.bb || 0), d = x.d || 0; w += 0.7 * (x.bb || 0) + 0.9 * (x.h - d - x.hr) + 1.25 * d + 2 * x.hr; pa += n; }
+    if (p.kind === 'P' && x.outs) { r += x.r; outs += x.outs; } }
+  return (LGC = { w: pa ? w / pa : 0.33, era: outs ? r * 27 / outs : 4.5 });
+}
+/* 電腦眼中的球員實力：能力分數為主，本季成績好壞最多 ±8 */
+function talent(L, id) {
+  if (!TAL) freshTal();
+  if (TAL.has(id)) return TAL.get(id);
+  const p = L.pl[id], x = (L.stats || {})[id], lg = lgPerf(L); let adj = 0;
+  if (x && p.kind === 'F' && x.ab) { const n = x.ab + (x.bb || 0), d = x.d || 0, w = (0.7 * (x.bb || 0) + 0.9 * (x.h - d - x.hr) + 1.25 * d + 2 * x.hr) / n; adj = Math.max(-8, Math.min(8, (w / lg.w - 1) * 40)) * Math.min(1, n / 150); }
+  if (x && p.kind === 'P' && x.outs) { const era = x.r * 27 / x.outs; adj = Math.max(-8, Math.min(8, (lg.era / Math.max(era, 0.5) - 1) * 16)) * Math.min(1, x.outs / 150); }
+  const v = scoreOf(p) + adj; TAL.set(id, v); return v;
+}
+/* 價值隨實力加速成長：兩個普通球員換不到一個球星 */
+const worthOf = (L, id) => 100 * Math.pow(Math.max(talent(L, id), 5) / (L.pl[id].kind === 'F' ? 64 : 75), 2.2) * (injured(L, id) ? 0.75 : 1);
+/* 整隊的價值：先發最重要，板凳遞減 */
+function teamVal(L, ids) {
+  const F = ids.filter(id => L.pl[id].kind === 'F').sort((a, b) => talent(L, b) - talent(L, a));
+  const P = ids.filter(id => L.pl[id].kind === 'P').sort((a, b) => talent(L, b) - talent(L, a));
+  let v = 0;
+  const ci = F.findIndex(id => L.pl[id].pos.includes('C'));
+  if (ci >= 0) v += worthOf(L, F[ci]); else v -= 400;
+  F.filter((_, i) => i !== ci).forEach((id, i) => { v += worthOf(L, id) * (i < 8 ? 1 : i < 11 ? 0.35 : 0.1); });
+  const sp = P.filter(id => L.pl[id].mx >= 21).slice(0, 5);
+  sp.forEach(id => { v += worthOf(L, id); });
+  if (sp.length < 4) v -= 150 * (4 - sp.length);
+  P.filter(id => !sp.includes(id)).forEach((id, i) => { v += worthOf(L, id) * (i < 3 ? 0.55 : 0.15); });
+  return v;
+}
+function teamMode(L, t) {
+  if (L.phase !== 'regular' || L.day < 12) return 'mid';
+  const r = standingsOrder(L, 'year').indexOf(t);
+  return r <= 1 ? 'win' : r >= 4 ? 'build' : 'mid';
+}
+const MODE_N = { win: '爭冠', mid: '觀望', build: '重建' };
+function cashRate(L, t) {   // 1 萬元值多少「價值」
+  const T = L.teams[t], m = teamMode(L, t); let k = 0.35;
+  if (T.cash < 800) k *= 1.6; else if (T.cash > 2000) k *= 0.75;
+  if (m === 'build') k *= 1.25; if (m === 'win') k *= 0.85;
+  return k;
+}
+const weeksLeft = L => L.phase === 'regular' ? Math.max(1, (DAYS - L.day) / WEEK) : DAYS / WEEK;
+/* t 隊送出 out、拿到 inn、收到 cash 萬（負的就是付錢）後，自己覺得賺多少 */
+function tradeGain(L, t, out, inn, cash) {
+  const T = L.teams[t], m = teamMode(L, t), pf = m === 'win' ? 1.1 : m === 'build' ? 0.9 : 1;
+  const after = T.roster.filter(id => !out.includes(id)).concat(inn);
+  const dv = (teamVal(L, after) - teamVal(L, T.roster)) * pf;
+  const dsal = inn.reduce((a, id) => a + L.sal[id], 0) - out.reduce((a, id) => a + L.sal[id], 0);
+  return dv + (cash - dsal / 4 * weeksLeft(L)) * cashRate(L, t);
+}
+function hash(a, b, c) { let h = 2166136261; for (const x of [a, b, c]) { h ^= x; h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; }
+/* 電腦要賺多少才答應：送出去的越值錢，要求越高；每週心情不同 */
+function tradeThr(L, t, out) {
+  const mood = 0.8 + 0.5 * hash(L.year, L.phase === 'offseason' ? 99 : weekOf(L.day), t + 7);
+  return (6 + 0.06 * out.reduce((a, id) => a + worthOf(L, id), 0)) * mood;
+}
+/* a 送 outA 給 b、b 送 outB 給 a，a 另外付 b cash 萬（負數代表 b 付 a） */
+function tradeCheck(L, a, b, outA, outB, cash) {
+  if (!tradeOpen(L)) return L.phase === 'regular' ? '9 月起禁止交易' : '現在不能交易';
+  if (a === b) return '不能跟自己交易';
+  if (outA.length > TRADE_MAX || outB.length > TRADE_MAX) return `每邊最多 ${TRADE_MAX} 位球員`;
+  if (!outA.length && !outB.length) return '至少要放一位球員';
+  if (Math.abs(cash) > TRADE_CASH) return `現金最多 ${TRADE_CASH} 萬`;
+  const A = L.teams[a], B = L.teams[b];
+  for (const [T, ids] of [[A, outA], [B, outB]]) for (const id of ids) {
+    if (!T.roster.includes(id)) return '球員已不在隊上';
+    if (L.pl[id].trd === L.year) return `${L.pl[id].n} 這季剛交易過來，不能再交易`;
+  }
+  if (cash > 0 && A.cash < cash) return `${A.name}現金不夠`;
+  if (cash < 0 && B.cash < -cash) return `${B.name}現金不夠`;
+  for (const [t, T, out, inn] of [[a, A, outA, outB], [b, B, outB, outA]]) {
+    const r = T.roster.filter(id => !out.includes(id)).concat(inn), k = x => r.filter(id => L.pl[id].kind === x).length;
+    if (k('F') > MAXF) return `${T.name}野手會超過 ${MAXF} 人`;
+    if (k('P') > MAXP) return `${T.name}投手會超過 ${MAXP} 人`;
+    if (k('F') < MINF) return `${T.name}野手會少於 ${MINF} 人`;
+    if (k('P') < MINP) return `${T.name}投手會少於 ${MINP} 人`;
+    if (!r.some(id => L.pl[id].kind === 'F' && L.pl[id].pos.includes('C'))) return `${T.name}會沒有捕手`;
+    if (r.filter(id => L.pl[id].fr).length > FOREIGN_MAX) return `${T.name}洋將會超過 ${FOREIGN_MAX} 人`;
+    if (r.reduce((s, id) => s + L.sal[id], 0) > curCap(L)) return `${T.name}月薪會超過上限 ${curCap(L)} 萬`;
+  }
+  return '';
+}
+function doTrade(L, a, b, outA, outB, cash) {
+  const mv = (from, to, id) => {
+    const F = L.teams[from], T = L.teams[to];
+    F.roster.splice(F.roster.indexOf(id), 1); T.roster.push(id); L.own[id] = to; L.pl[id].trd = L.year;
+    if (F.tier && F.tier[id] != null) { T.tier = T.tier || {}; T.tier[id] = F.tier[id]; delete F.tier[id]; }
+    if (F.raise && F.raise[id] != null) { T.raise = T.raise || {}; T.raise[id] = F.raise[id]; delete F.raise[id]; }
+    for (const k in F.spx || {}) F.spx[k] = F.spx[k].filter(x => x !== id);
+  };
+  outA.forEach(id => mv(a, b, id)); outB.forEach(id => mv(b, a, id));
+  if (cash) {
+    const pay = cash > 0 ? a : b, get = cash > 0 ? b : a, c = Math.abs(cash);
+    L.teams[pay].cash = r1(L.teams[pay].cash - c); L.teams[get].cash = r1(L.teams[get].cash + c);
+    finAdd(L, pay, 'o', 'trade', c); finAdd(L, get, 'i', 'trade', c);
+  }
+  for (const t of [a, b]) { if (t !== L.human) { autoLineup(L, t); autoRotation(L, t); } fixRoster(L, t); }
+  const nm = ids => ids.map(id => L.pl[id].n).join('、');
+  const side = (ids, c) => [ids.length ? nm(ids) : '', c > 0 ? `現金 ${c} 萬` : ''].filter(Boolean).join('＋') || '（無）';
+  const text = `交易：${L.teams[a].name}以 ${side(outA, cash)} 換${L.teams[b].name}的 ${side(outB, -cash)}`;
+  addNews(L, text, a === L.human || b === L.human ? 'good' : '');
+  (L.trades = L.trades || []).unshift({ y: L.year, d: L.day, a, b, outA: outA.slice(), outB: outB.slice(), cash, text });
+  if (L.trades.length > 40) L.trades.length = 40;
+  freshTal();
+}
+/* 玩家提出交易：每週一次，不管成不成 */
+function tradeAsk(L, b, give, get, cash) {
+  freshTal();
+  const a = L.human, T = L.teams[a];
+  if (T.trKey === tradeKey(L)) return { err: '這週已經提過交易了，下週再來' };
+  const e = tradeCheck(L, a, b, give, get, cash); if (e) return { err: e };
+  if (get.length && !acqOK(L, a)) return { err: ACQ_MSG };
+  const g = tradeGain(L, b, get, give, cash), thr = tradeThr(L, b, get);
+  T.trKey = tradeKey(L);
+  let res;
+  if (g >= thr) { doTrade(L, a, b, give, get, cash); if (get.length) acqMark(L, a); res = { ok: true }; }
+  else {
+    const need = Math.ceil((thr - g) / cashRate(L, b) / 10) * 10;
+    if (need <= 150) res = { ok: false, lv: 'close', need, room: cash + need <= TRADE_CASH && T.cash >= cash + need };
+    else if (need <= 450) res = { ok: false, lv: 'far' };
+    else res = { ok: false, lv: 'no' };
+  }
+  T.trLast = Object.assign({ key: T.trKey, b, give: give.slice(), get: get.slice(), cash }, res);
+  return res;
+}
+/* 找球隊最弱的位置：打線先發最弱的守位，或輪值最弱的先發 */
+function weakSpot(L, t) {
+  const T = L.teams[t]; if (!T.lu) return null;
+  let best = null;
+  for (const k of E.SLOTS) { const id = T.lu.field[k]; if (!id) continue; const v = talent(L, id) - 64; if (!best || v < best.v) best = { kind: 'F', pos: k, id, v }; }
+  for (const id of T.rot || []) { const v = talent(L, id) - 75; if (!best || v < best.v) best = { kind: 'P', pos: 'SP', id, v }; }
+  return best;
+}
+const fits = (L, id, w) => { const p = L.pl[id]; return w.kind === 'P' ? p.kind === 'P' && p.mx >= 21 : p.kind === 'F' && (w.pos === 'DH' || p.pos.includes(w.pos)); };
+/* t 想要 o 的 x：找出 t 最划算、o 也願意的條件 */
+function buildOffer(L, t, o, x, human) {
+  const T = L.teams[t], mine = T.roster.filter(id => L.pl[id].trd !== L.year && id !== x);
+  // 對方最想要的 6 位＋薪水最高的 4 位（用來對齊薪資上限）
+  const want0 = mine.map(id => [id, tradeGain(L, o, [x], [id], 0)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(e => e[0]);
+  const rich = mine.filter(id => !want0.includes(id)).sort((a, b) => L.sal[b] - L.sal[a]).slice(0, 4);
+  const cand = want0.concat(rich), pk = cand.map(id => [id]);
+  for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) pk.push([cand[i], cand[j]]);
+  let best = null;
+  const rO = cashRate(L, o), rT = cashRate(L, t);
+  for (const p of pk) {
+    const gO0 = tradeGain(L, o, [x], p, 0), want = human ? 0.04 * worthOf(L, x) + 3 : tradeThr(L, o, [x]);
+    let c = Math.ceil((want - gO0) / rO / 10) * 10; const cap = human ? 150 : TRADE_CASH; c = Math.max(-cap, Math.min(cap, c));
+    if (gO0 + c * rO < want) continue;
+    if (tradeCheck(L, t, o, p, [x], c)) continue;
+    const gT = tradeGain(L, t, p, [x], -c);
+    if (gT > 4 && (!best || gT > best.g)) best = { give: p, get: [x], cash: c, g: gT };
+  }
+  return best;
+}
+function shopFor(L, t, pool) {   // 依弱點挑一個目標
+  const w = weakSpot(L, t); if (!w) return null;
+  const cur = talent(L, w.id);
+  const tg = pool.filter(id => fits(L, id, w) && talent(L, id) > cur + 8 && L.pl[id].trd !== L.year).sort((a, b) => talent(L, b) - talent(L, a)).slice(0, 4);
+  for (const x of tg) { const o = L.own[x], off = buildOffer(L, t, o, x, o === L.human); if (off) return Object.assign(off, { t, o, w }); }
+  return null;
+}
+const POS_N = { C: '捕手', '1B': '一壘', '2B': '二壘', '3B': '三壘', SS: '游擊', LF: '左外野', CF: '中外野', RF: '右外野', DH: '指定打擊', SP: '先發投手' };
+/* 每週：電腦之間交易、電腦找玩家談 */
+function cpuTradeWeek(L) {
+  freshTal();
+  if (L.offer) { L.offer = null; }
+  if (!tradeOpen(L) || L.phase !== 'regular' || L.day < 8) return;
+  L.trN = L.trN || {}; const n = L.trN[L.year] || 0;
+  if (n < 8 && rnd(L) < 0.3) {
+    const t = 1 + ri(L, 5), pool = []; for (let o = 1; o < 6; o++) if (o !== t) pool.push(...L.teams[o].roster);
+    const off = shopFor(L, t, pool);
+    if (off) { doTrade(L, t, off.o, off.give, off.get, off.cash); L.trN[L.year] = n + 1; }
+  }
+  if (rnd(L) < 0.45) {
+    const t = 1 + ri(L, 5), off = shopFor(L, t, L.teams[L.human].roster.slice());
+    if (off) { L.offer = { t, give: off.give, get: off.get, cash: off.cash, pos: off.w.pos, key: tradeKey(L) }; addNews(L, `${L.teams[t].name}想補強${POS_N[off.w.pos]}，向你提出交易，到「球隊管理」看看`, 'good'); }
+  }
+}
+/* 玩家回覆電腦的提議（cash：電腦付給玩家的錢） */
+function offerReply(L, yes) {
+  const f = L.offer; if (!f) return { err: '提議已經過期' };
+  L.offer = null;
+  if (!yes) { addNews(L, `你婉拒了${L.teams[f.t].name}的交易提議`); return { ok: false }; }
+  freshTal();
+  const e = tradeCheck(L, f.t, L.human, f.give, f.get, f.cash); if (e) { L.offer = f; return { err: e }; }
+  if (f.give.length && !acqOK(L, L.human)) { L.offer = f; return { err: ACQ_MSG }; }
+  doTrade(L, f.t, L.human, f.give, f.get, f.cash); if (f.give.length) acqMark(L, L.human); return { ok: true };
+}
 /* ---------- 財務帳本：每週結一次帳 ---------- */
-const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金' };
-const FIN_OUT = { salF: '野手薪資', salP: '投手薪資', coach: '教練薪資', fac: '設備維護', build: '設備建置', cheer: '啦啦隊費用', scout: '球探費用' };
+const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金', trade: '交易收到現金' };
+const FIN_OUT = { salF: '野手薪資', salP: '投手薪資', coach: '教練薪資', fac: '設備維護', build: '設備建置', cheer: '啦啦隊費用', scout: '球探費用', trade: '交易付出現金' };
 const PART_CAT = { base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
 const r1 = v => Math.round(v * 10) / 10;
 function finAdd(L, t, side, cat, amt) {
@@ -742,10 +952,11 @@ function scoutTick(L) {   // 每天檢查：球探回來了沒
 function scoutSign(L, t, idx) {
   const T = L.teams[t], sc = T.scout; if (!sc || !sc.cands || !sc.cands[idx]) return null;
   const c = sc.cands[idx], p = c.tru;
+  if (!acqOK(L, t)) return { err: ACQ_MSG };
   if (p.kind === 'F' ? cntK(L, t, 'F') >= MAXF : cntK(L, t, 'P') >= MAXP) return { err: p.kind === 'F' ? '野手名額已滿（15 人），請先釋出一位' : '投手名額已滿（10 人），請先釋出一位' };
   if (foreignCnt(L, t) >= FOREIGN_MAX) return { err: `洋將已達上限 ${FOREIGN_MAX} 人` };
-  if (capOf(L.year) - payroll(L, t) < p.sal) return { err: '月薪上限不夠' };
-  L.pl[p.id] = p; L.sal[p.id] = p.sal; L.free.push(p.id); sign(L, t, p.id); fixRoster(L, t); apply(L);
+  if (curCap(L) - payroll(L, t) < p.sal) return { err: '月薪上限不夠' };
+  L.pl[p.id] = p; L.sal[p.id] = p.sal; L.free.push(p.id); sign(L, t, p.id); fixRoster(L, t); apply(L); acqMark(L, t);
   T.scout = null;
   const diff = p.kind === 'F' ? ['sk', 'pw', 'sp', 'ar'].map(k => p[k] - c.rep[k]) : ['ctl', 'vel'].map(k => p[k] - c.rep[k]);
   const sum = diff.reduce((a, b) => a + b, 0), verdict = sum > 0 ? '比報告更強！' : sum < 0 ? '比報告弱一些…' : '跟報告一樣。';
@@ -755,13 +966,13 @@ function scoutSign(L, t, idx) {
 function scoutDrop(L, t) { L.teams[t].scout = null; }
 function cpuScoutPick(L, t) {   // 電腦：挑報告分數最高、簽得起的；簽不了就放棄
   const T = L.teams[t], sc = T.scout;
-  const best = sc.cands.map((c, i) => [c, i]).filter(([c]) => capOf(L.year) - payroll(L, t) >= c.tru.sal).sort((a, b) => b[0].rep.sc - a[0].rep.sc)[0];
+  const best = sc.cands.map((c, i) => [c, i]).filter(([c]) => curCap(L) - payroll(L, t) >= c.tru.sal).sort((a, b) => b[0].rep.sc - a[0].rep.sc)[0];
   if (best && (best[0].rep.st >= 3) && foreignCnt(L, t) < FOREIGN_MAX && (best[0].tru.kind === 'F' ? cntK(L, t, 'F') < MAXF : cntK(L, t, 'P') < MAXP)) scoutSign(L, t, best[1]);
   T.scout = null;
 }
 function cpuScoutSend(L, t) {
   const T = L.teams[t];
-  if (T.scout || T.cash < 900 || foreignCnt(L, t) >= FOREIGN_MAX || capOf(L.year) - payroll(L, t) < 35 || rnd(L) > 0.15) return;
+  if (T.scout || T.cash < 900 || foreignCnt(L, t) >= FOREIGN_MAX || curCap(L) - payroll(L, t) < 35 || rnd(L) > 0.15) return;
   const kind = cntK(L, t, 'P') < MAXP && rnd(L) < 0.6 ? 'P' : 'F';
   if (kind === 'F' && cntK(L, t, 'F') >= MAXF) return;
   const tier = T.cash > 1500 ? 3 : 2;
@@ -957,8 +1168,8 @@ function confirmRaises(L) {
   }
   for (let t = 0; t < 6; t++) { const c = L.teams[t].fcur; if (c && (Object.keys(c.i).length || Object.keys(c.o).length)) finClose(L, t, '季後'); }
   L.year++;
-  addNews(L, `第 ${L.year} 季薪資上限調整為 ${capOf(L.year)} 萬`);
-  for (let t = 0; t < 6; t++) if (t !== L.human) { while (payroll(L, t) > capOf(L.year)) { const x = L.teams[t].roster.slice().sort((a, b) => L.sal[b] - L.sal[a])[0]; release(L, t, x); } }
+  addNews(L, `第 ${L.year} 季薪資上限調整為 ${curCap(L)} 萬`);
+  for (let t = 0; t < 6; t++) if (t !== L.human) { while (payroll(L, t) > curCap(L)) { const x = L.teams[t].roster.slice().sort((a, b) => L.sal[b] - L.sal[a])[0]; release(L, t, x); } }
   L.off.step = 'rookie';
   startDraft(L, 'rookie');
 }
@@ -972,7 +1183,7 @@ function cpuRaises(L, t) {
 }
 function canStartNext(L) {
   const t = L.human;
-  if (payroll(L, t) > capOf(L.year)) return '月薪總額超過上限，請先釋出球員';
+  if (payroll(L, t) > curCap(L)) return '月薪總額超過上限，請先釋出球員';
   if (!rosterReady(L, t)) return `名單不足：至少 ${MINF} 位野手（含捕手）、${MINP} 位投手`;
   return '';
 }
@@ -985,10 +1196,10 @@ function startNext(L) {
 }
 
 const api = {
-  injured, newLeague, apply, payroll, capOf, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
+  injured, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
-  tiebreakGame, nextStarter, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
+  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
   DAYS, HALF, WEEK, MAXF, MAXP, MINF, MINP, PAY, BONUS, TRAIN_F, TRAIN_P, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;
