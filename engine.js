@@ -561,10 +561,16 @@ function dstealOptions(s) {
   const b = s.bases, rp = relayPos(s);
   return [
     { a: 'tag2', label: '觸殺二壘', p: 1 - pWin(PL[b[0]].sp, arm(s, 'C')) },
-    { a: 'home', label: `傳本壘（${POS_ZH[rp]}接球回傳）`, p: 1 - pWin(PL[b[2]].sp, arm(s, rp)) }];
+    { a: 'home', label: `傳本壘（${POS_ZH[rp]}接球回傳）`, p: 1 - pWin(PL[b[2]].sp, arm(s, rp)) },
+    { a: 'none', label: '不傳球', sub: '放一壘跑者上二壘，三壘跑者不動', p: null }];
 }
 function dstealResolve(s, ch) {
   const b = s.bases, o = offT(s);
+  if (ch === 'none') {   // 守方不處理：一壘跑者上二壘（無防守行為，不記盜壘），三壘跑者留在三壘
+    const r = b[0]; b[0] = null; b[1] = r;
+    say(s, `守方不傳球，${PL[r].n} 上到二壘（不記盜壘），三壘跑者留在三壘`);
+    return after(s);
+  }
   if (ch === 'tag2') {
     const r = b[0]; b[0] = null;
     if (duel(s, '雙盜壘：二壘', r, PL[r].sp, `捕手 ${fielder(s, 'C').n}`, arm(s, 'C'))) { b[1] = r; boxB(s, o, r).sb++; say(s, '二壘安全上壘', 'good'); }
@@ -1208,7 +1214,7 @@ function cpuDecide(s) {
       return 'bat';
     }
     case 'injsub': return P.options[0].a;
-    case 'dsteal_def': { const h = find('home'); return h.p >= 0.45 ? 'home' : 'tag2'; }
+    case 'dsteal_def': { const h = find('home'), t2 = find('tag2'); if (h.p >= 0.45) return 'home'; if (t2.p < 0.3 && h.p < 0.3) return 'none'; return 'tag2'; }
     case 'bunt_def': { const l = find('lead'); return l.p >= 0.6 ? 'lead' : 'first'; }
     case 'go_run': { const t = P.options[0], late = s.inning >= 7 && s.score[defT(s)] - s.score[offT(s)] >= 0, rn = RUNADJ[tac(s, P.team, 'rn') + 1]; return t.p >= (late ? 0.42 : 0.5) + rn; }
     case 'go_def': { const h = find('home'); if (h && h.p >= 0.5) return 'home'; if (find('dp')) return 'dp'; return 'first'; }
