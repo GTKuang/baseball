@@ -20,13 +20,21 @@ const PP_TB = {"K":[1,6],"C":[7,11],"1B":[12,23],"2B":[24,34],"3B":[35,44],"SS":
 const PP_CV = -8, PP_GAP = 6;
 function mkPP(f, id) { return { id, kind: 'P', pp: f.id, n: f.n, tm: f.tm, st: 1, role: '野手', ty: '野手投球', sta: 9999, ctl: PP_CV, vel: PP_CV, tb: PP_TB, th: 'R', sc: 0 }; }
 const isPP = id => typeof id === 'string' && id.startsWith('PP');
+/* 頂級打者壓縮：技巧＋力量超過門檻的部分只保留一部分（只影響最上面的明星，一般球員不變） */
+const CAP_PW = 28, CAP_SK = 34, CAP_T = CAP_PW;   // 力量超過 28、技巧超過 34 的部分打折
+function starCap(f) {
+  if (f.cap) return f; f.cap = 1;   // 只壓一次
+  if (f.pw > CAP_PW) f.pw = Math.round(CAP_PW + (f.pw - CAP_PW) * 0.3);
+  if (f.sk > CAP_SK) f.sk = Math.round(CAP_SK + (f.sk - CAP_SK) * 0.5);
+  return f;
+}
 function init(data, libs) {
   PL = new Proxy({}, { get(t, k) { if (isPP(k) && !t[k] && t[k.slice(2)]) t[k] = mkPP(t[k.slice(2)], k); return t[k]; } });
-  for (const f of data.fielders) PL[f.id] = Object.assign({ kind: 'F' }, f);
+  for (const f of data.fielders) PL[f.id] = starCap(Object.assign({ kind: 'F' }, f));
   for (const p of data.pitchers) PL[p.id] = Object.assign({ kind: 'P' }, p);
   // 額外球員庫：全部先載入（存檔裡的球員才找得到），每場比賽再依玩家勾選決定球池
-  for (const L of Object.values(libs || {})) {
-    for (const f of L.fielders) PL[f.id] = Object.assign({ kind: 'F' }, f);
+  for (const [k, L] of Object.entries(libs || {})) {
+    for (const f of L.fielders) PL[f.id] = k === 'sg' ? Object.assign({ kind: 'F' }, f) : starCap(Object.assign({ kind: 'F' }, f));   // 三國球池本來就要打擊戰，不壓
     for (const p of L.pitchers) PL[p.id] = Object.assign({ kind: 'P' }, p);
   }
 }
@@ -341,6 +349,13 @@ function cpuIBB(s) {
 function prePA(s) {
   if (s.result) return;
   if (s.injOut && s.injOut.length && injurySubs(s)) return;   // 玩家要自己選替補，先停在這裡
+  if (s.pInj && s.pInj.length) {   // 受傷的投手立刻換下（雙方都自動換牛棚最好的人）
+    const wait = [];
+    for (const x of s.pInj.splice(0)) { const T = s.teams[x.t]; if (T.pitcher !== x.id) continue; if (x.t !== defT(s)) { wait.push(x); continue; }
+      if (T.pen.length) changePitcher(s, x.t, T.pen.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]);
+      else { const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0]; if (!(f && posPitchOK(s, x.t) && posPitch(s, x.t, f))) say(s, `牛棚沒人了，${PL[x.id].n} 只好忍痛繼續投`); } }
+    s.pInj = wait;
+  }
   const d = defT(s), o = offT(s), D = s.teams[d];
   if (!s.human[d]) cpuPitching(s, d);
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
@@ -389,10 +404,13 @@ function setAlign(s, t, kind, val) {
 function fielder(s, pos) { return PL[s.teams[defT(s)].field[pos]]; }
 function curBatter(s) { const T = s.teams[offT(s)]; return T.order[T.li % 9]; }
 
+/* 不會守捕手的人蹲捕：投手控球 −5 */
+const BAD_C = 5;
+function badCatcher(s, t) { const c = PL[s.teams[t].field.C]; return !!c && !(c.pos || []).includes('C'); }
 function fatigue(s, t) {
-  const T = s.teams[t], p = PL[T.pitcher], over = T.bf + 1 - p.sta;
-  if (over <= 0) return [p.ctl, p.vel, 0];
-  return [Math.max(-10, p.ctl - 10 * over), Math.max(-10, p.vel - 10 * over), over];
+  const T = s.teams[t], p = PL[T.pitcher], over = T.bf + 1 - p.sta, bc = badCatcher(s, t) ? BAD_C : 0;
+  if (over <= 0) return [p.ctl - bc, p.vel, 0];
+  return [Math.max(-10, p.ctl - bc - 10 * over), Math.max(-10, p.vel - 10 * over), over];
 }
 
 /* ---------- 出局與得分 ---------- */
@@ -461,6 +479,15 @@ function advanceAll(s, n, rbiId) {
 }
 function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
   const ra = d100(s), rd = d100(s);
+  if (runId && what !== '撲接') {   // 盜壘、本壘攻防：跑者和接球的守備員都可能受傷
+    const st = /盜/.test(what), hm = /本壘/.test(what);
+    if (st || hm) {
+      const p = st ? INJ_STEAL : INJ_HOME, why = st ? '盜壘時' : '本壘攻防時', D = s.teams[defT(s)];
+      const dpos = hm ? 'C' : /三壘/.test(what) ? '3B' : 'SS';
+      injRoll(s, offT(s), runId, p, why);
+      injRoll(s, defT(s), D.field[dpos], p, why + '（觸殺）');
+    }
+  }
   let win = ra + att > rd + dfn;
   if (s._dl) {   // 挑戰判決：記下這次對決；重播時依挑戰結果改判
     const k = s._dl.length;
@@ -684,6 +711,22 @@ function diveChance(res, pos, d2, lo, hi) {
   if (res === '2B_OF' && d2 - hi <= 5) return { diff: d2 - hi };
   return null;
 }
+/* 受傷：table＝[[機率, 休息場數], ...]；休息 0 場＝當場退場而已 */
+function hurt(s, t, id, games, why) {
+  say(s, `${PL[id].n} ${why}受傷${games > 0 ? `，之後要休息 ${games} 場` : '，必須退場'}`, 'bad');
+  if (PL[id].kind === 'P' && s.teams[t].pitcher === id) (s.pInj || (s.pInj = [])).push({ t, id });
+  else (s.injOut || (s.injOut = [])).push({ t, id });
+  (s.inj || (s.inj = [])).push({ t, id, games, why });
+}
+/* 先擲「會不會受傷」，受傷了再擲要休息幾天：1～6 天，越多天機率越低 */
+const REST_W = [35, 25, 17, 11, 7, 5];   // 休息 1、2、3、4、5、6 天的機率（%）
+function restDays(s) { let r = rnd(s) * 100; for (let i = 0; i < REST_W.length; i++) { r -= REST_W[i]; if (r < 0) return i + 1; } return 6; }
+function injRoll(s, t, id, p, why) {
+  if (!id || (s.inj || []).some(x => x.id === id)) return false;
+  if (rnd(s) >= p) return false;
+  hurt(s, t, id, restDays(s), why); return true;
+}
+const INJ_STEAL = 0.03, INJ_HOME = 0.015, INJ_HBP = 0.1;   // 盜壘 3%、本壘攻防 1.5%（跑者和守備員各自擲）、觸身球 10%
 function diveResolve(s, go) {
   const c = s.ctx, dv = c.dive, d = defT(s), f = fielder(s, c.pos), inf = !!INF[c.pos];
   if (!go) { const F = boxF(s, d, f.id, c.pos); F[0]++; return finishPA(s); }
@@ -704,11 +747,12 @@ function diveResolve(s, go) {
 /* 受傷退場：下一個打席前自動由板凳最適合的野手接替 */
 function injCands(s, x) {
   const T = s.teams[x.t], pos = Object.keys(T.field).find(k => T.field[k] === x.id);
-  return { pos, cand: T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => fitVal(PL[b], pos) - fitVal(PL[a], pos)) };
+  return { pos, cand: T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => pos === 'DH' ? batVal(PL[b]) - batVal(PL[a]) : fitVal(PL[b], pos) - fitVal(PL[a], pos)) };
 }
 function injSubIn(s, x, pos, nid) {
   const T = s.teams[x.t], slot = T.order.indexOf(x.id);
   T.order[slot] = nid; T.field[pos] = nid; T.bench.splice(T.bench.indexOf(nid), 1); T.removed.push(x.id); boxB(s, x.t, nid);
+  s.bases = s.bases.map(r => r === x.id ? nid : r);   // 受傷的人在壘上：換上的人接著跑
   say(s, `${s.names[x.t]}：${PL[x.id].n} 因傷退場，由 ${PL[nid].n} 接替${POS_ZH[pos]}`, 'bad');
 }
 /* 受傷退場：電腦隊伍自動換最適合的人；玩家的球隊跳出選單自己選。回傳 true 代表在等玩家選人 */
@@ -717,10 +761,10 @@ function injurySubs(s) {
     const x = s.injOut[0], T = s.teams[x.t];
     if (T.order.indexOf(x.id) < 0) { s.injOut.shift(); continue; }
     const { pos, cand } = injCands(s, x);
-    if (!pos || pos === 'DH') { s.injOut.shift(); continue; }
+    if (!pos) { s.injOut.shift(); continue; }
     if (!cand.length) { s.injOut.shift(); say(s, `板凳沒有野手，${PL[x.id].n} 只好忍痛繼續上場`); continue; }
     if (s.human[x.t]) {
-      s.pending = { type: 'injsub', team: x.t, inj: PL[x.id].n, pos: POS_ZH[pos], options: cand.map(id => { const q = PL[id], [lo, hi] = fieldRange(q, pos), rw = hi - lo; return { a: id, label: q.n, sub: `${POS_ZH[pos]}範圍 ${rw} ・技 ${q.sk} 力 ${q.pw} 速 ${q.sp}` }; }) };
+      s.pending = { type: 'injsub', team: x.t, inj: PL[x.id].n, pos: POS_ZH[pos], options: cand.map(id => { const q = PL[id], [lo, hi] = pos === 'DH' ? [0, 0] : fieldRange(q, pos), rw = hi - lo; return { a: id, label: q.n, sub: `${POS_ZH[pos]}範圍 ${rw} ・技 ${q.sk} 力 ${q.pw} 速 ${q.sp}` }; }) };
       return true;
     }
     s.injOut.shift(); injSubIn(s, x, pos, cand[0]);
@@ -737,9 +781,16 @@ function finishPA(s) {
   const c = s.ctx, res = c.res, pos = c.pos, bt = c.bt, d = defT(s), o = offT(s), D = s.teams[d], O = s.teams[o], B = PL[bt];
   const bx = boxB(s, o, bt), px = boxP(s, d, D.pitcher), b = s.bases;
   if (res !== 'BB') bx.ab++;
+  // 投手疲勞受傷：剩下的體力低於 20% 每位打者 0.2%，透支（低於 0）每位打者 1%；受傷的投手立刻換下
+  if (!isPP(D.pitcher)) { const P0 = PL[D.pitcher], mx = P0.mx || P0.sta, rem = P0.sta - D.bf;
+    if (rem < 0) injRoll(s, d, D.pitcher, 0.01, '體力透支');
+    else if (rem < mx * 0.2) injRoll(s, d, D.pitcher, 0.002, '疲勞投球'); }
   switch (res) {
     case 'K': bx.k++; px.k++; addOut(s); return after(s);
-    case 'BB': bx.bb++; px.bb++; forceAdvance(s, bt, bt); return after(s);
+    case 'BB': {
+      bx.bb++; px.bb++;
+      if (rnd(s) < 0.1) { bx.hbp = (bx.hbp || 0) + 1; px.hbp = (px.hbp || 0) + 1; say(s, `觸身球！${PL[bt].n} 保送上一壘`, 'bad'); forceAdvance(s, bt, bt); injRoll(s, o, bt, INJ_HBP, '被觸身球打中'); return after(s); }
+      forceAdvance(s, bt, bt); return after(s); }
     case 'POP': addOut(s); return after(s);
     case 'FLY': addOut(s); return flyAfter(s);
     case 'GO': return groundOut(s);
@@ -1301,7 +1352,7 @@ function summary(s) {      // 給後台的精簡紀錄
 }
 
 const api = { init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
-  act, review, noReview, diveChance, decisions, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
+  act, review, noReview, diveChance, decisions, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);

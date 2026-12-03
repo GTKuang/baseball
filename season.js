@@ -66,7 +66,7 @@ function newLeague(opt) {
     pl: {}, own: {}, sal: {}, sta: {}, free: [], teams: [], sched: [], log: [], news: [], hist: [],
     stats: {}, rec: null, playoff: null, draft: null, champ: {}, over: null, rookieNo: 0
   };
-  for (const f of SD.fielders) L.pl[f.id] = Object.assign({ kind: 'F' }, JSON.parse(JSON.stringify(f)));
+  for (const f of SD.fielders) L.pl[f.id] = E.starCap(Object.assign({ kind: 'F' }, JSON.parse(JSON.stringify(f))));
   for (const p of SD.pitchers) {
     const q = Object.assign({ kind: 'P' }, JSON.parse(JSON.stringify(p)));
     q.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta }; q.mx = p.ssta; L.pl[q.id] = q;
@@ -334,9 +334,10 @@ function pickStarter(L, t) {
   const T = L.teams[t]; const n = T.rot.length;
   for (let i = 0; i < n; i++) {
     const id = T.rot[(T.rotI + i) % n];
-    if (L.sta[id] >= Math.min(20, L.pl[id].mx - 3)) { T.rotI = (T.rotI + i) % n; return id; }
+    if (!injured(L, id) && L.sta[id] >= Math.min(20, L.pl[id].mx - 3)) { T.rotI = (T.rotI + i) % n; return id; }
   }
-  const all = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a]);
+  let all = T.roster.filter(id => L.pl[id].kind === 'P' && !injured(L, id)).sort((a, b) => L.sta[b] - L.sta[a]);
+  if (!all.length) all = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a]);
   return all[0];
 }
 /* 建立一場比賽（引擎狀態）。slot0＝客隊（先攻），slot1＝主隊 */
@@ -348,14 +349,15 @@ function buildGame(L, g, humanSlots) {
   const teams = [g.a, g.h];
   for (const t of teams) fixRoster(L, t);
   const s = E.newGame({ mode: 'cpu', names: teams.map(t => L.teams[t].name), seed: (rnd(L) * 2 ** 31) | 0 });
-  s.season = { day: L.day, kind: g.kind, teams, year: L.year, sta: {}, cheer: teams.map(t => !!L.teams[t].cheer) };   // 啦啦隊：開賽前決定
+  s.season = { day: L.day, kind: g.kind, teams, year: L.year, sta: {}, cheer: teams.map(t => !!L.teams[t].cheer), seat: teams.map(t => !!(L.teams[t].fac && L.teams[t].fac.seat)) };   // 啦啦隊：開賽前決定
   s.human = humanSlots || [false, false];
   s.tac = teams.map(t => smartT(L, t) ? smartTac(L, t) : (L.teams[t].tac || null));   // 模擬戰術；困難以上的電腦用最佳化的戰術
   const PL = E.PLmap();
   teams.forEach((t, i) => {
     const T = L.teams[t], sp = pickStarter(L, t);
     const lu = gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
-    const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp);
+    const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id));
+    (s.season.nine || (s.season.nine = []))[i] = nine;
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 4);
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2);
     s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id) && !injured(L, id)),
@@ -370,15 +372,27 @@ function buildGame(L, g, humanSlots) {
 }
 /* 受傷：休息中的球員不能上場，先發九人裡受傷的由板凳最適合的人暫代（不改玩家排好的打序） */
 function injured(L, id) { return !!(L.inj && L.inj[id] > 0); }
+const STREAK_MAX = 10, REST_AT = 8;   // 野手連續先發超過 10 場就有機會累到受傷；自動輪休從 8 場開始
+function autoRest(L, t) { const T = L.teams[t]; return t !== L.human || !T.tac || T.tac.rest !== -1; }   // 自動輪休：電腦一定開；玩家預設開
 function gameLineup(L, t) {
   const T = L.teams[t], lu = T.lu;
-  if (!L.inj || !E.SLOTS.some(k => injured(L, lu.field[k]))) return lu;
+  // 自動輪休：連續先發 10 場以上的人，每場最多休 1 位（休最久的那位，板凳要有人能頂）
+  const rest = new Set();   // 自動輪休：連續先發 8 場以上的人提早休息，每場最多休 2 位（休最久的先休，板凳要有人能頂）
+  if (autoRest(L, t) && L.streak) {
+    const free = T.roster.filter(x => L.pl[x].kind === 'F' && !E.SLOTS.some(k => lu.field[k] === x) && !injured(L, x));
+    for (const c of E.SLOTS.map(k => lu.field[k]).filter(id => id && (L.streak[id] || 0) >= REST_AT && !injured(L, id)).sort((a, b) => L.streak[b] - L.streak[a])) {
+      if (rest.size >= 2 || rest.size >= free.length) break;
+      if (lu.field.C === c && !free.some(x => L.pl[x].pos.includes('C'))) continue;
+      rest.add(c); }
+  }
+  const out = id => injured(L, id) || rest.has(id);
+  if (!E.SLOTS.some(k => out(lu.field[k]))) return lu;
   const field = Object.assign({}, lu.field), order = lu.order.slice();
   const val = (id, pos) => { const p = L.pl[id]; if (pos === 'DH') return batVal(p); const [lo, hi] = E.fieldRange(p, pos); return batVal(p) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : 6) - (pos === 'C' && !p.pos.includes('C') ? 200 : 0); };
   for (const k of E.SLOTS) {
-    const id = field[k]; if (!injured(L, id)) continue;
+    const id = field[k]; if (!out(id)) continue;
     const used = new Set(Object.values(field));
-    const c = T.roster.filter(x => L.pl[x].kind === 'F' && !used.has(x) && !injured(L, x)).sort((a, b) => val(b, k) - val(a, k))[0];
+    const c = T.roster.filter(x => L.pl[x].kind === 'F' && !used.has(x) && !out(x)).sort((a, b) => val(b, k) - val(a, k))[0];
     if (!c) continue;
     field[k] = c; order[order.indexOf(id)] = c;
   }
@@ -405,7 +419,7 @@ function revenueOf(s, i) {
   const dec = E.decisions(s), save = win && dec && dec.sv ? 1 : 0;   // 救援成功照職棒記錄規則
   let cs = 0; for (const x of Object.values(s.box.bat[opp])) cs += x.cs || 0;
   const comeback = win && s.maxDef && s.maxDef[i] >= 4 ? 1 : 0, xwin = win && s.result.innings > 9 ? 1 : 0;
-  const parts = { base: i === 1 ? PAY.home : PAY.away, single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin };
+  const parts = { base: (i === 1 ? PAY.home : PAY.away) + (i === 1 && s.season && s.season.seat && s.season.seat[1] ? 8 : 0), single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin };
   const gross = Math.round(Object.values(parts).reduce((a, b) => a + b, 0) * 10) / 10;
   // 啦啦隊：這場收入加倍，但要付固定費用；收入超過費用才賺
   const cheer = !!(s.season && s.season.cheer && s.season.cheer[i]);
@@ -471,10 +485,22 @@ function recordGame(L, s) {
   // 受傷：這場有出賽的球隊，休息中的球員少休一場；再加上這場新受傷的人
   L.inj = L.inj || {};
   for (const t of g.teams) for (const id of L.teams[t].roster) if (L.inj[id] > 0) { L.inj[id]--; if (!L.inj[id]) delete L.inj[id]; }
-  for (const x of s.inj || []) if (x.games > 0) {
-    L.inj[x.id] = Math.max(L.inj[x.id] || 0, x.games);
-    addNews(L, `${L.teams[g.teams[x.t]].name} ${L.pl[x.id].n} 撲接受傷，要休息 ${x.games} 場`, 'bad');
+  for (const x of s.inj || []) {
+    const t = g.teams[x.t], T = L.teams[t], med = T.fac && T.fac.med, n = Math.max(0, x.games - (med ? 1 : 0));   // 醫療團隊：少休一場
+    if (n > 0) L.inj[x.id] = Math.max(L.inj[x.id] || 0, n);
+    if (x.games > 0) addNews(L, `${T.name} ${L.pl[x.id].n} ${x.why || '撲接時'}受傷，${n > 0 ? `要休息 ${n} 場` : '醫療團隊處理後不用休息'}`, n > 0 ? 'bad' : '');
   }
+  // 野手連續先發：超過 10 場開始有機會累到受傷（越久機會越高）
+  L.streak = L.streak || {};
+  g.teams.forEach((t, i) => {
+    const nine = (s.season.nine || [])[i] || [];
+    for (const id of L.teams[t].roster) if (L.pl[id].kind === 'F') L.streak[id] = nine.includes(id) ? (L.streak[id] || 0) + 1 : 0;
+    for (const id of nine) { const k = L.streak[id] || 0; if (k > STREAK_MAX && !injured(L, id) && rnd(L) < Math.min(0.08, 0.01 * (k - STREAK_MAX))) {
+      const T = L.teams[t]; let r = rnd(L) * 100, d0 = 6; for (let j = 0; j < 6; j++) { r -= [35, 25, 17, 11, 7, 5][j]; if (r < 0) { d0 = j + 1; break; } }
+      const n = Math.max(0, d0 - (T.fac && T.fac.med ? 1 : 0));
+      if (n > 0) L.inj[id] = n; L.streak[id] = 0;
+      addNews(L, `${T.name} ${L.pl[id].n} 連續先發 ${k} 場，體力透支受傷${n > 0 ? `，要休息 ${n} 場` : '（醫療團隊處理後不用休息）'}`, 'bad'); } }
+  });
   const item = { cheer: rev.map(r => r.cheer), y: L.year, d: L.day, kind: g.kind, a, h, sc: sc.slice(), w: win, inn: s.result.innings, rev: [rev[0].total, rev[1].total], head: E.news(s).head };
   L.log.unshift(item); if (L.log.length > 300) L.log.length = 300;
   return item;
@@ -518,7 +544,7 @@ function playDay(L, manualState) {
     out.push(recordGame(L, s)); used.push(...s.season.used);
   }
   // 沒上場的投手恢復 10 點
-  for (const id in L.sta) if (L.own[id] != null && !used.includes(id)) L.sta[id] = Math.min(L.pl[id].mx, L.sta[id] + 10 + (L.teams[L.own[id]].fac && L.teams[L.own[id]].fac.spa ? 2 : 0));   // SPA：多回 2 點
+  for (const id in L.sta) if (L.own[id] != null && !used.includes(id) && !injured(L, id)) { const T0 = L.teams[L.own[id]]; L.sta[id] = Math.min(L.pl[id].mx, L.sta[id] + 10 + (T0.eqA && T0.eqA.spa && T0.eqA.spa.includes(id) ? 3 : 0)); }   // 受傷休養中的投手體力不恢復   // SPA：多回 2 點
   return endDay(L, out, ph);
 }
 function autoFix(L, t) {   // 電腦（或玩家名單不足時）自動補人
@@ -555,7 +581,8 @@ function weekEnd(L) {
     const T = L.teams[t], up = upkeep(L, t), pay = Math.round((payroll(L, t) / 4 + up) * 10) / 10;   // 薪水＋設備、教練維護費
     T.cash = Math.round((T.cash - pay) * 10) / 10; T.spent = (T.spent || 0) + pay;
     for (const id of T.roster) finAdd(L, t, 'o', L.pl[id].kind === 'P' ? 'salP' : 'salF', L.sal[id] / 4);
-    for (const k in FAC) if (T.fac[k]) finAdd(L, t, 'o', 'fac', FAC[k].week);
+    for (const k in FAC) if (T.fac[k] && FAC[k].week) finAdd(L, t, 'o', 'fac', FAC[k].week);
+    for (const k in EQ) if (T.eqA && T.eqA[k] && T.eqA[k].length) finAdd(L, t, 'o', 'fac', T.eqA[k].length * EQ[k].week);
     for (const k in T.coach) { const c = coachOf(T.coach[k]); if (c) finAdd(L, t, 'o', 'coach', c.pay); }
     finClose(L, t);
     if (t === L.human && T.cash < 0) { L.over = { year: L.year, day: L.day, cash: T.cash }; L.phase = 'over'; addNews(L, '球隊資金用盡，經營宣告結束', 'bad'); return; }
@@ -580,6 +607,7 @@ function train(L, t, skip) {
     const pot = p.pot && p.pot >= L.year;   // 新秀潛力：進步機會高、退步少，偶爾一次 +2
     const [up, down] = ageRates(p.age || 28, tier[0] ? Math.max(0.05, tier[0] - 0.03 * Math.floor(Math.max(0, cur) / 10)) + (pot ? 0.15 : 0) + hellUp : 0, tier[1] * (pot ? 0.5 : 1));
     const r = rnd(L); let d = r < up ? (pot && rnd(L) < 0.15 ? 2 : 1) : r < up + down ? -1 : 0;
+    if (d > 0 && (a === 'sk' || a === 'pw') && p.kind === 'F' && (p.sk + p.pw >= GROW_TOP || p[a] >= (a === 'pw' ? GROW_PW : GROW_SK))) d = 0;   // 頂級打者：技巧＋力量到頂就不再長
     if (!d) continue;
     if (a === 'rng') {
       if (rnd(L) < 0.5) p.lo = Math.max(4, Math.min(p.hi - 40, p.lo - d)); else p.hi = Math.min(95, Math.max(p.lo + 40, p.hi + d));
@@ -595,8 +623,8 @@ function cpuManage(L, t) {
   const wk = payroll(L, t) / 4 + upkeep(L, t);
   if (T.cash < wk * 2) {
     T.cheer = false;
-    const fk = Object.keys(FAC).filter(k => T.fac[k]).sort((a, b) => FAC[b].week - FAC[a].week)[0];   // 先拆設備省維護費，教練最後才砍
-    if (fk) razeFac(L, t, fk);
+    for (const k in EQ) if (T.eqA) T.eqA[k] = [];   // 先把器材閒置，省營運費
+    if (T.fac.med && T.cash < wk) razeFac(L, t, 'med');
     const sold = T.cash < wk * 1.2 && sellStar(L, t);
     if (!sold && T.cash < wk * 0.8) {
       const cs = Object.keys(T.coach).filter(k => coachOf(T.coach[k])).sort((a, b) => coachOf(T.coach[b]).pay - coachOf(T.coach[a]).pay);
@@ -622,9 +650,14 @@ function cpuManage(L, t) {
 }
 
 /* ---------- 球隊管理：啦啦隊、球場設備、教練團、洋將上限 ---------- */
-const FAC = {
-  spa: { n: 'SPA 恢復中心', build: 300, week: 10, desc: '沒上場的投手每天多回復 2 點季賽體力（10 → 12）' },
-  gym: { n: '重訓室', build: 400, week: 15, desc: '每月一次，每位野手 30% 機會力量 +1、每位投手 30% 機會球威 +1' }
+const FAC = {   // 全隊設施
+  med: { n: '運動傷害醫療團隊', build: 300, week: 30, desc: '球員受傷要休息的場數 −1（最少 0 場，輕傷當場就好）' },
+  seat: { n: '觀眾席擴建', build: 800, week: 10, desc: '主場每場基本收入 +8 萬（扣掉營運費一季淨賺約 180 萬，大約 4～5 季回本）' }
+};
+const EQ = {   // 一套給一位球員；可以買很多套；有指派球員才扣營運費
+  spa: { n: 'SPA 恢復艙', price: 150, week: 10, who: 'P', desc: '指定的投手休息日體力恢復 +13（一般 +10）' },
+  gym: { n: '重訓器材', price: 200, week: 10, who: 'A', desc: '指定的球員每月 35% 機會 +1：野手力量、投手球威' },
+  bat: { n: '打擊練習機', price: 150, week: 10, who: 'F', desc: '指定的野手每月 35% 機會技巧 +1' }
 };
 const BOOST_CAP = 12;   // 每位球員每一項，靠重訓和特訓累計最多 +12
 const FOREIGN_MAX = 5;  // 每隊洋將上限
@@ -884,9 +917,13 @@ function ageRates(age, up, down) {
 }
 function mgmtFix(L) {   // 舊存檔補欄位
   ageFix(L);
+  for (const id in L.pl) if (L.pl[id].kind === 'F' && !L.pl[id].cap) { E.starCap(L.pl[id]); L.capNews = 1; }   // 頂級打者壓縮（舊存檔、新秀、洋將都只壓一次）
   for (const id in L.pl) if (FOREIGN.includes(L.pl[id].n)) L.pl[id].fr = 1;
   L.teams.forEach((T, t) => {
     T.fac = T.fac || {}; T.coach = T.coach || {}; T.spx = T.spx || {}; T.revH = T.revH || [];
+    T.eq = T.eq || { spa: 0, gym: 0, bat: 0 }; T.eqA = T.eqA || { spa: [], gym: [], bat: [] };
+    for (const k of ['spa', 'gym']) if (T.fac[k] === true || T.fac[k] === false) { if (T.fac[k]) T.eq[k] += 2; delete T.fac[k]; }   // 舊的整隊設備換成 2 套
+    for (const k in EQ) T.eqA[k] = (T.eqA[k] || []).filter(id => T.roster.includes(id)).slice(0, T.eq[k] || 0);
     if (T.cheer == null) T.cheer = !!(t === L.human && L.cheer);
   });
 }
@@ -894,6 +931,7 @@ const foreignCnt = (L, t) => L.teams[t].roster.filter(id => L.pl[id].fr).length;
 function upkeep(L, t) {
   const T = L.teams[t]; let w = 0;
   for (const k in FAC) if (T.fac[k]) w += FAC[k].week;
+  for (const k in EQ) w += ((T.eqA && T.eqA[k]) || []).length * EQ[k].week;
   for (const k in T.coach) { const c = coachOf(T.coach[k]); if (c) w += c.pay; }
   return w;
 }
@@ -903,6 +941,19 @@ function buildFac(L, t, k) {
   addNews(L, `${T.name}斥資 ${f.build} 萬建置${f.n}`); return true;
 }
 function razeFac(L, t, k) { const T = L.teams[t]; if (!T.fac[k]) return false; T.fac[k] = false; return true; }
+function buyEq(L, t, k) {
+  const T = L.teams[t], e = EQ[k]; if (!e || T.cash < e.price) return false;
+  T.cash = r1(T.cash - e.price); finAdd(L, t, 'o', 'build', e.price); T.eq[k] = (T.eq[k] || 0) + 1; T.spent = (T.spent || 0) + e.price;
+  if (t === L.human) addNews(L, `買了一套${e.n}（共 ${T.eq[k]} 套）`); return true;
+}
+function dropEq(L, t, k) {   // 拆掉一套（不退錢）
+  const T = L.teams[t]; if (!T.eq[k]) return false; T.eq[k]--; T.eqA[k] = T.eqA[k].slice(0, T.eq[k]); return true;
+}
+function setEq(L, t, k, ids) {
+  const T = L.teams[t], e = EQ[k]; if (!e) return false;
+  T.eqA[k] = ids.filter((id, i) => id && T.roster.includes(id) && (e.who === 'A' || L.pl[id].kind === e.who) && ids.indexOf(id) === i).slice(0, T.eq[k] || 0);
+  return true;
+}
 function coachTaken(L, cid) { return L.teams.findIndex(T => T.coach && Object.values(T.coach).includes(cid)); }
 function hireCoach(L, t, cid) {
   const c = coachOf(cid), T = L.teams[t]; if (!c || T.coach[c.kind] || coachTaken(L, cid) >= 0) return false;
@@ -918,9 +969,11 @@ function setSpecial(L, t, kind, ids) {
   return true;
 }
 /* 把成長加到球員身上（重訓、特訓共用），回傳實際加了幾點 */
+const GROW_TOP = 60, GROW_PW = 36, GROW_SK = 40;   // 野手靠訓練：技巧＋力量最多 60、力量最多 36、技巧最多 40（避免明星練到太誇張）
 function boost(L, id, attr, d) {
   const p = L.pl[id]; p.bst = p.bst || {};
   const room = BOOST_CAP - (p.bst[attr] || 0); d = Math.min(d, room); if (d <= 0) return 0;
+  if ((attr === 'sk' || attr === 'pw') && p.kind === 'F') { d = Math.min(d, GROW_TOP - p.sk - p.pw, (attr === 'pw' ? GROW_PW : GROW_SK) - p[attr]); if (d <= 0) return 0; }   // 技巧＋力量最多練到 GROW_TOP
   if (attr === 'rng') { for (let i = 0; i < d; i++) { if (i % 2 === 0 && p.lo > 4) p.lo--; else if (p.hi < 95) p.hi++; else if (p.lo > 4) p.lo--; } }
   else if (attr === 'ssta') { p.mx += d; L.sta[id] = Math.min(p.mx, (L.sta[id] || 0) + d); }
   else p[attr] = (p[attr] || 0) + d;
@@ -941,12 +994,13 @@ function specialTrain(L, t) {   // 每月：被選中特訓的球員一定成長
   if (t === L.human && out.length) addNews(L, `特訓成果：${out.join('、')}`, 'good');
   return done;
 }
-function gymMonth(L, t) {
-  const T = L.teams[t]; if (!T.fac.gym) return;
-  let n = 0;
-  for (const id of T.roster) if (rnd(L) < 0.3) n += boost(L, id, L.pl[id].kind === 'F' ? 'pw' : 'vel', 1);
-  if (t === L.human) addNews(L, `重訓室本月成果：${n} 人次力量／球威 +1`, 'good');
-  apply(L);
+function gymMonth(L, t) {   // 重訓器材、打擊練習機：每月一次
+  const T = L.teams[t]; if (!T.eqA) return;
+  const out = [];
+  for (const id of T.eqA.gym || []) if (T.roster.includes(id) && rnd(L) < 0.35) { const a = L.pl[id].kind === 'F' ? 'pw' : 'vel'; if (boost(L, id, a, 1)) out.push(`${L.pl[id].n} ${a === 'pw' ? '力量' : '球威'} +1`); }
+  for (const id of T.eqA.bat || []) if (T.roster.includes(id) && rnd(L) < 0.35) { if (boost(L, id, 'sk', 1)) out.push(`${L.pl[id].n} 技巧 +1`); }
+  if (t === L.human && ((T.eqA.gym || []).length || (T.eqA.bat || []).length)) addNews(L, `器材訓練本月成果：${out.join('、') || '這個月沒有人進步'}`, out.length ? 'good' : '');
+  if (out.length) apply(L);
 }
 /* 窮隊把高薪球員賣給有錢的電腦球隊：換回比較便宜的球員＋現金 */
 function sellStar(L, t) {
@@ -969,8 +1023,15 @@ function cpuMgmt(L, t) {   // 電腦球隊：有錢就蓋設備、請教練，�
   if (T.cash < wk * 2) {
     // 缺錢的處理在 cpuManage：先關啦啦隊、拆設備，最後才砍教練
   } else if (T.cash > 900) {
-    const k = ['spa', 'gym'].find(k => !T.fac[k]);
-    if (k && rnd(L) < 0.25) buildFac(L, t, k);
+    const ek = ['spa', 'gym', 'bat'][ri(L, 3)];   // 有錢才買，最多各 2 套，保守一點
+    if (T.cash > 1500 && (T.eq[ek] || 0) < 2 && rnd(L) < 0.2) buyEq(L, t, ek);
+    if (T.cash > 2500 && !T.fac.med && rnd(L) < 0.1) buildFac(L, t, 'med');
+    if (T.cash > 4000 && !T.fac.seat && rnd(L) < 0.05) buildFac(L, t, 'seat');
+    // 器材指派：恢復艙給先發投手，重訓／打擊機給年輕主力
+    const young = id => L.pl[id].sc + Math.max(0, 30 - (L.pl[id].age || 28)) * 3;
+    T.eqA.spa = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => (L.pl[b].mx >= 21) - (L.pl[a].mx >= 21) || L.pl[b].sc - L.pl[a].sc).slice(0, T.eq.spa || 0);
+    T.eqA.gym = T.roster.filter(id => (L.pl[id].age || 28) <= 30).sort((a, b) => young(b) - young(a)).slice(0, T.eq.gym || 0);
+    T.eqA.bat = T.roster.filter(id => L.pl[id].kind === 'F' && (L.pl[id].age || 28) <= 30 && !T.eqA.gym.includes(id)).sort((a, b) => young(b) - young(a)).slice(0, T.eq.bat || 0);
     const kind = ['pit', 'bat', 'fld', 'run'][ri(L, 4)];
     if (!T.coach[kind] && rnd(L) < 0.3) {
       const c = COACHES.filter(c => c.kind === kind && coachTaken(L, c.id) < 0 && c.pay * 20 < T.cash).sort((a, b) => b.st - a.st)[0];
@@ -1389,7 +1450,7 @@ function startNext(L) {
 }
 
 const api = {
-  injured, DIFF_N, magicNum, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
+  injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
