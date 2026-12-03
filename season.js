@@ -530,6 +530,7 @@ function endDay(L, out, ph) {
     L.day++;
     if (L.day % WEEK === 0 || L.day === DAYS) weekEnd(L);
     if (L.over) return out;
+    clinchCheck(L);
     if (L.day === HALF) halfEnd(L, 'h1');
     if (monthOf(L.day) !== monthOf(L.day - 1) && L.phase !== 'over') leagueAid(L);
     maybeMidDraft(L);
@@ -1082,6 +1083,20 @@ function cpuScoutSend(L, t) {
 
 /* ---------- 戰績與排名 ---------- */
 const pct = r => r.w + r.l ? r.w / (r.w + r.l) : 0;
+/* 封王魔術數字（半季冠軍）：領先隊再贏幾場（或對手再輸幾場）就確定拿下；同勝率要加賽，所以要「超過」才算封王 */
+function magicNum(L, key) {
+  if (!L.rec || (key !== 'h1' && key !== 'h2')) return null;
+  const R = L.rec[key], ord = standingsOrder(L, key), lead = ord[0], r1 = R[lead];
+  const best2 = Math.max(...ord.slice(1).map(t => HALF - R[t].l));   // 其他隊最多還能拿幾勝
+  const m = best2 + 1 - r1.w;
+  return { t: lead, m, clinched: m <= 0 };
+}
+function clinchCheck(L) {
+  const key = L.day <= HALF ? 'h1' : 'h2', M = magicNum(L, key); if (!M) return;
+  L.clinch = L.clinch || {};
+  const k = L.year + key;
+  if (M.clinched && L.clinch[k] == null) { L.clinch[k] = M.t; addNews(L, `🎉 ${L.teams[M.t].name}提前封王！確定拿下${key === 'h1' ? '上' : '下'}半季冠軍`, 'good'); }
+}
 function standingsOrder(L, key) {
   const R = L.rec[key];
   return [0, 1, 2, 3, 4, 5].sort((a, b) => pct(R[b]) - pct(R[a]) || (R[b].h2h[a] - R[a].h2h[b]) || ((R[b].rs - R[b].ra) - (R[a].rs - R[a].ra)) || (a - b));
@@ -1362,7 +1377,7 @@ function startNext(L) {
 }
 
 const api = {
-  injured, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
+  injured, magicNum, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,

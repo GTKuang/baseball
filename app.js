@@ -147,6 +147,7 @@ const UPDATES = [
   ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
   ['2026/12/03', '季末調薪改成依表現自動計算：打者看 OPS 排名、全壘打、盜壘，先發看防禦率、勝投、三振，後援看防禦率、救援、中繼，拿個人獎再加薪；表現差或出賽太少會減薪，單年最多 ±25%。訓練不再跟調薪有關，進退步只看年齡。薪資爆表的球隊要釋出或交易球員'],
   ['2026/12/03', '教練特訓調整（避免有錢的球隊越練越強）：3 星教練每月最多 +2（原本 +3），每項累計上限 +12（原本 +20）；31 歲以上的老將特訓不加分、改成那個月不會退步。電腦缺錢時先拆設備，最後才解約教練'],
+  ['2026/12/03', '半季戰績表新增「封王魔術數字」：領先球隊再贏幾場（或第二名再輸幾場）就能確定拿下半季冠軍；確定後顯示「封王」，新聞也會報導'],
   ['2026/12/03', '季賽新增球員年齡：以 30 歲為基準，24 歲以下不會退步，25–30 歲進步多於退步，31–35 歲退步多於進步，36 歲以上只會退步；每過一季大家長一歲，新秀都是 20 歲（中職球員用官網生日算出的真實年齡，少數已離隊、查不到的用估計值）。沒調薪的老將雖然不會進步，但照樣會退步'],
   ['2026/12/03', '季賽平衡：新增收入分享（每場門票收入的 20% 進聯盟基金，每月平均分給六隊）；電腦球隊缺錢時改成先關啦啦隊、解約教練，再把高薪球員賣給有錢的球隊換現金，不再直接釋出主力'],
   ['2026/12/03', '修正：每位球員同時只能跟一位教練特訓，不能同時練守備又練打擊；選到已經在別的教練名單上的球員，會自動從原本的名單移過來'],
@@ -871,9 +872,11 @@ function runCpuDraft() {
 /* 總覽 */
 function standTable(key, title) {
   const L = G.L, R = L.rec[key], ord = S.standingsOrder(L, key), top1 = R[ord[0]];
-  return `<div class="card"><h3>${title}</h3><table class="t"><thead><tr><th class="l">球隊</th><th>勝</th><th>敗</th><th>勝率</th><th>勝差</th><th>得分</th><th>失分</th></tr></thead><tbody>${ord.map(t => {
+  const done = L.champ[key] != null, M = done ? null : S.magicNum(L, key);
+  const mg = M ? (M.clinched ? ` <span class="tag clinch">🎉 ${TN(M.t)}已封王</span>` : M.m <= 20 ? ` <span class="tag">${TN(M.t)}封王魔術數字 <b>${M.m}</b></span>` : '') : '';
+  return `<div class="card"><h3>${title}${mg}</h3><table class="t"><thead><tr><th class="l">球隊</th><th>勝</th><th>敗</th><th>勝率</th><th>勝差</th><th>得分</th><th>失分</th></tr></thead><tbody>${ord.map(t => {
     const r = R[t], gb = ((top1.w - r.w) + (r.l - top1.l)) / 2;
-    return `<tr class="${t === L.human ? 'me' : ''}"><td class="l">${TN(t)}${L.champ[key === 'h1' ? 'h1' : key === 'h2' ? 'h2' : 'year'] === t ? ' 🏆' : ''}</td><td>${r.w}</td><td>${r.l}</td><td>${S.pct(r).toFixed(3).replace(/^0/, '')}</td><td>${gb ? gb : '—'}</td><td>${r.rs}</td><td>${r.ra}</td></tr>`;
+    return `<tr class="${t === L.human ? 'me' : ''}"><td class="l">${TN(t)}${L.champ[key === 'h1' ? 'h1' : key === 'h2' ? 'h2' : 'year'] === t ? ' 🏆' : ''}${M && M.clinched && M.t === t ? ' <span class="tag clinch">封王</span>' : ''}</td><td>${r.w}</td><td>${r.l}</td><td>${S.pct(r).toFixed(3).replace(/^0/, '')}</td><td>${gb ? gb : '—'}</td><td>${r.rs}</td><td>${r.ra}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function gameLine(it) {
