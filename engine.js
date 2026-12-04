@@ -946,7 +946,7 @@ function groundOut(s) {
   if (c0.go3 === false && !b[0]) return groundResolve(s, 'first');
   const c = s.ctx, left = c.pos === '3B' || c.pos === 'SS', pivot = left ? '2B' : 'SS';
   c.pivot = pivot;
-  const ops = [{ a: 'first', label: '穩穩傳一壘' }];
+  const ops = [{ a: 'first', label: '穩穩傳一壘', sub: b[0] && c.hnr ? '對方打帶跑，一壘跑者已經起跑，來不及抓雙殺' : undefined }];
   if (b[0] && !c.hnr) ops.push({ a: 'dp', label: `抓雙殺（${POS_ZH[pivot]}轉傳一壘）`, sub: `傳二壘肩膀 +${dpB2(c.pos)}、轉傳一壘 +20${dpLefty(s, c.bt) ? `、左打跑者 +${LEFT_DP}` : ''}`, p: (1 - pWin(PL[b[0]].sp, arm(s, c.pos) + dpB2(c.pos))) * (1 - pWin(dpRunAtt(s, c.bt), arm(s, pivot) + 20)) });
   if (b[2] && c.go3 !== false) ops.push({ a: 'home', label: `傳本壘抓三壘跑者${align(s).inf ? '（內野趨前 +30）' : ''}`, sub: `球離 50 差 ${Math.abs((c.d2 || 50) - 50)}：肩膀 −${Math.abs((c.d2 || 50) - 50)}`, p: 1 - pWin(PL[b[2]].sp, homeArm(s, c)) });
   s.pending = { type: 'go_def', team: defT(s), options: ops };

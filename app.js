@@ -107,11 +107,12 @@ function pinfoModal(m) {
     <p class="mute">大小＝上限 − 下限，越大守得越好。灰色是不熟的守位，範圍已經扣減。</p>`;
   }
   return `<div class="modal" role="dialog" aria-modal="true"><div class="card pinfo"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(p.n)}</h2><button class="go" data-act="pclose">關閉</button></div>
-  <p class="mute">${p.age != null && G.view === 'season' ? `${p.age} 歲・${p.age <= 24 ? '年輕：不會退步' : p.age <= 30 ? '巔峰期：進步多於退步' : p.age <= 35 ? '老將：退步多於進步' : '高齡：只會退步'}・` : ''}${esc(p.tm || '')}${p.kind === 'P' ? '・' + esc(p.ty || '') + (p.nick ? '・稱號「' + esc(p.nick) + '」' : '') : '・' + p.pos.join('/')}</p>${body}</div></div>`;
+  <p class="mute">${p.age != null && G.view === 'season' ? `${p.age} 歲・${p.age <= 24 ? '年輕：不會退步' : p.age <= 30 ? '巔峰期：進步多於退步' : p.age <= 35 ? '老將：退步多於進步' : '高齡：只會退步'}・` : ''}${esc(tmTag(p))}${p.kind === 'P' ? (tmTag(p) ? '・' : '') + esc(p.ty || '') + (p.nick ? '・稱號「' + esc(p.nick) + '」' : '') : (tmTag(p) ? '・' : '') + p.pos.join('/')}</p>${body}</div></div>`;
 }
 function prow(p, o) {
   const ag = p.age != null && (G.view === 'season' || p.rookie != null) ? `${p.age} 歲・` : '';
-  const meta = ag + (p.kind === 'P' ? `${esc(p.tm)}・${p.th === 'L' ? '左投' : '右投'}・${esc(p.role)}・${esc(p.ty)}` : `${esc(p.tm)}・${p.b === 'L' ? '左打' : '右打'}・${p.pos.join('/')}`);
+  const tg = tmTag(p) ? esc(tmTag(p)) + '・' : '';
+  const meta = ag + (p.kind === 'P' ? `${tg}${p.th === 'L' ? '左投' : '右投'}・${esc(p.role)}・${esc(p.ty)}` : `${tg}${p.b === 'L' ? '左打' : '右打'}・${p.pos.join('/')}`);
   return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b class="pn" data-act="pinfo" data-v="${p.id}">${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
   <div class="st">${statChips(p, o.sta)}</div>${o.ex ? `<div class="ex">${o.ex}</div>` : ''}
   <div class="sd">${o.price ? `<span class="pr">${o.price}</span>` : ''}${o.btn ? `<span class="bt">${o.btn}</span>` : ''}</div></div>`;
@@ -143,7 +144,10 @@ function vHome() {
   <div class="sit">7 局下・<span class="outs">出局<i class="on"></i><i></i></span></div></div></div>
   ${updatesCard()}`;
 }
+/* 球員原本的中職球隊名稱不顯示；洋將、新秀還是標出來 */
+const tmTag = p => (p.tm === '洋將' || p.tm === '新秀') ? p.tm : '';
 const UPDATES = [
+  ['2026/12/04', '球員卡拿掉原本的中職球隊名稱（只保留「洋將」「新秀」標示）'],
   ['2026/12/04', '季賽投手體力改版：所有投手共用一條體力（上限最高 35，原本的牛棚投手提高到 20～26）。先發出賽每位打者扣 1 點、後援扣 3 點；先發投手去後援或牛棚投手去先發，每位打者多扣 1 點。恢復：先發投手休第 1 天 +8、第 2 天 +10、第 3 天 +12…；牛棚投手每天 +12。季中改角色（進出輪值）要隔一週才能再改。輪值投手也可以拿來後援'],
   ['2026/12/04', '季賽新增「專注投球」：防守時按下，這位打者控球、球威 +2，但體力多扣 3 點（先發每人 4 點、後援 6 點）。電腦會在關鍵時刻對強打使用'],
   ['2026/12/04', '新增「體能教練」（潘威倫、陽建福、黃欽智）：專門特訓投手體力，可以和投手教練同時聘請'],
