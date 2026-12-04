@@ -236,6 +236,23 @@ textarea{width:100%;min-height:110px}
 .bench h3{margin-top:0}
 .bench{max-height:70vh;overflow:auto}
 @media(max-width:700px){.subgrid{grid-template-columns:minmax(0,1fr)}.bench{max-height:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}.bench h3{grid-column:1/-1;margin:0}.chip.b{margin:0}.chip.f{min-width:70px;padding:3px 5px;font-size:11px}.chip.f b{font-size:12px}.modal{padding:8px}.modal .card{max-height:94vh;max-height:calc(100dvh - 16px);padding:12px}}
+/* 季賽先發打線：拖曳 */
+.lugrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:start;margin-top:8px}
+.lued .subfield{max-width:520px}
+.lued .chip.f{min-width:78px}
+.lued .chip.f.empty{border-style:dashed;opacity:.8}
+.lued .chip.f.empty.tgt{border-color:var(--gold)}
+.lohead,.chip.o{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:6px;align-items:center}
+.lohead{font-size:11px;color:var(--mute);padding:0 8px 4px}
+.chip.o{margin-bottom:5px;padding:6px 8px}
+.chip.o .n{font-weight:700;color:var(--gold);text-align:center}
+.chip.o b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.o.empty{border-style:dashed;opacity:.7}
+.lohead .st,.chip.o .st{display:grid;grid-template-columns:42px 42px 24px 30px 24px 66px;text-align:right;gap:2px;font-style:normal}
+.lohead .st em,.chip.o .st em{font-style:normal}
+.lbench{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.lbench .chip.b{margin:0;display:block}.lbench .chip.b span{white-space:normal}
+@media(max-width:760px){.lugrid{grid-template-columns:minmax(0,1fr)}.lohead .st,.chip.o .st{grid-template-columns:38px 38px 20px 26px 20px 56px;font-size:11px}}
 /* 三振主審 */
 .umpwrap{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:18;opacity:0;visibility:hidden}
 .umpwrap.on{visibility:visible;animation:umpin var(--ut,2.2s) ease forwards}

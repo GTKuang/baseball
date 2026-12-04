@@ -147,6 +147,7 @@ function vHome() {
 /* 球員原本的中職球隊名稱不顯示；洋將、新秀還是標出來 */
 const tmTag = p => (p.tm === '洋將' || p.tm === '新秀') ? p.tm : '';
 const UPDATES = [
+  ['2026/12/04', '季賽「訓練與陣容」的先發打線改成拖曳式：球場上互拖交換守位、板凳拖上去換人、打序上下拖調整棒次；同時看得到每個人的打擊率、上壘率、全壘打、打點、盜壘'],
   ['2026/12/04', '盜壘受傷機率從 3% 降到 1%（跑者和接球補位的守備員還是各自擲）'],
   ['2026/12/04', '季賽新增牛棚熱身：在「換投手／熱身」裡下令，扣 1 點體力，2 個打席後熱好；熱好可以待命 5 個打席，之後每 5 個打席自動再扣 1 點，直到上場或叫他坐下（只算自己防守的打席）。沒熱好就上場，前 2 位打者（熱身中差幾個打席就幾位）控球、球威 −5。局首換投、投手受傷被迫換人不罰。同時最多 2 人熱身，電腦也會提前熱身'],
   ['2026/12/04', '投手體力條改成看剩下的體力點數：剩 6 點以下變黃色、3 點以下變紅色（先發＝剩 6／3 人次，後援每人 3 點＝剩 2／1 人次）；紅色時每位打者有 0.2% 機率疲勞受傷，透支時 1%。帶傷上場的跑者跑速也 −5'],
@@ -1238,6 +1239,71 @@ function vSMgmt() {
   <div class="grid2">${staff}</div>
   <h2>教練市場</h2>${market}`;
 }
+/* ---------- 季賽：先發打線（拖曳排陣容） ----------
+   球場上的人互拖＝交換守位；板凳拖到球場或打序上＝換人；打序裡上下拖＝調整棒次。也可以先點一下、再點目標。 */
+const LU_SPOT = { C: [50, 90], '1B': [74, 61], '2B': [62, 44], '3B': [26, 61], SS: [38, 44], LF: [19, 25], CF: [50, 12], RF: [81, 25], DH: [12, 90] };
+function luLine(L, id) {
+  const x = L.stats[id], p = L.pl[id];
+  const a = x && x.ab ? (x.h / x.ab).toFixed(3).replace(/^0/, '') : '—', ob = x && (x.ab + x.bb) ? ((x.h + x.bb) / (x.ab + x.bb)).toFixed(3).replace(/^0/, '') : '—';
+  return { avg: a, obp: ob, hr: x ? x.hr : 0, rbi: x ? x.rbi : 0, sb: x ? x.sb : 0, g: x ? x.g : 0, abil: `${p.sk}/${p.pw}/${p.sp}` };
+}
+function luEditor(L, t, ok) {
+  const T = L.teams[t], lu = T.lu || (T.lu = { field: {}, order: [] }), sel = G.lsel || '';
+  const F = T.roster.filter(id => L.pl[id].kind === 'F'), posOf = id => Object.keys(lu.field).find(k => lu.field[k] === id);
+  const on = id => sel === 's:' + id || sel === 'b:' + id ? ' sel' : '';
+  const field = E.SLOTS.map(k => {
+    const id = lu.field[k], [x, y] = LU_SPOT[k];
+    if (!id) return `<div class="chip f empty${G.lsel ? ' tgt' : ''}" style="left:${x}%;top:${y}%" data-act="lpick" data-v="f:${k}" data-drop="f:${k}"><b>${ZH[k].replace('手', '')}</b><span class="mute">空缺</span></div>`;
+    const p = L.pl[id], o = lu.order.indexOf(id), w = k !== 'DH' && !p.pos.includes(k), sl = luLine(L, id);
+    return `<div class="chip f${on(id)}" style="left:${x}%;top:${y}%" data-act="lpick" data-v="f:${k}" data-drag="s:${id}" data-drop="f:${k}">
+      <b>${o >= 0 ? o + 1 + '. ' : ''}${esc(p.n)}</b><span class="${w ? 'tired' : ''}">${ZH[k].replace('手', '')}${k !== 'DH' ? ' ' + rngW(p, k) : ''}</span><span class="mute">${sl.avg}・${sl.hr} 轟</span>${L.inj && L.inj[id] > 0 ? '<i class="onb">傷</i>' : ((L.streak || {})[id] || 0) > S.STREAK_MAX ? '<i class="onb">累</i>' : ''}</div>`;
+  }).join('');
+  const rows = Array.from({ length: 9 }, (_, i) => {
+    const id = lu.order[i];
+    if (!id) return `<div class="chip o empty" data-act="lpick" data-v="o:${i}" data-drop="o:${i}"><span class="n">${i + 1}</span><b class="mute">空缺</b></div>`;
+    const p = L.pl[id], k = posOf(id), sl = luLine(L, id), w = k && k !== 'DH' && !p.pos.includes(k);
+    return `<div class="chip o${on(id)}" data-act="lpick" data-v="o:${i}" data-drag="s:${id}" data-drop="o:${i}">
+      <span class="n">${i + 1}</span><b>${esc(p.n)} <small class="${w ? 'tired' : 'mute'}">${k ? ZH[k].replace('手', '') : ''}</small> ${injTag(id)}</b>
+      <span class="st"><em>${sl.avg}</em><em>${sl.obp}</em><em>${sl.hr}</em><em>${sl.rbi}</em><em>${sl.sb}</em><em class="mute">${sl.abil}</em></span></div>`;
+  }).join('');
+  const bench = F.filter(id => !lu.order.includes(id) && !Object.values(lu.field).includes(id)).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
+  const bchips = bench.map(id => { const p = L.pl[id], sl = luLine(L, id);
+    return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} 轟・${sl.abil}</span></div>`; }).join('');
+  const hint = G.lsel ? `<p class="gold sm">已選 ${esc(L.pl[G.lsel.slice(2)].n)}：再點球場上的守位、打序或板凳球員；再點一次自己取消。</p>` : '';
+  return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">先發打線</h3><div class="row"><button data-act="slauto">自動排</button></div></div>
+  ${ok ? '' : '<p class="tired">先發九人不完整：把板凳球員拖到空缺的守位，或按「自動排」。</p>'}
+  <p class="mute sm">球場上兩人互拖＝交換守位；板凳拖到球場或打序上＝換人；打序裡上下拖＝調整棒次（拖到哪一棒就插到哪一棒）。手機請按住一下再拖，也可以先點一下、再點目標。紅字是守不熟的位置；數字是 技/力/速。</p>${hint}
+  <div class="lugrid"><div class="subfield">${fieldSVG({})}${field}</div>
+  <div><div class="lohead"><span>棒</span><span>球員</span><span class="st"><em>打擊率</em><em>上壘率</em><em>轟</em><em>打點</em><em>盜</em><em>技/力/速</em></span></div><div class="lorder">${rows}</div>
+  <h3 style="margin:12px 0 6px">板凳（${bench.length}）</h3><div class="lbench">${bchips || '<p class="mute">沒有板凳野手</p>'}</div></div></div></div>`;
+}
+/* 陣容操作：src＝「s:球員」先發或「b:球員」板凳；tgt＝「f:守位」「o:棒次」「b:球員」 */
+function luOp(src, tgt) {
+  const L = G.L, T = myT(), lu = T.lu || (T.lu = { field: {}, order: [] }), F = lu.field, O = lu.order;
+  const [sk, sid] = [src[0], src.slice(2)], [tk, tv] = [tgt[0], tgt.slice(2)];
+  const posOf = id => Object.keys(F).find(k => F[k] === id);
+  const replace = (out, inn) => { const k = posOf(out); if (k) F[k] = inn; const i = O.indexOf(out); if (i >= 0) O[i] = inn; };
+  if (tk === 'f') {
+    const X = F[tv];
+    if (sk === 'b') { if (X) replace(X, sid); else { F[tv] = sid; if (O.length < 9) O.push(sid); } }
+    else { const from = posOf(sid); if (!from || from === tv) return false; F[tv] = sid; if (X) F[from] = X; else delete F[from]; }
+  } else if (tk === 'o') {
+    const j = +tv, Y = O[j];
+    if (sk === 'b') { if (!Y) { toast('先把他拖到球場上的守位'); return false; } replace(Y, sid); }
+    else { const i = O.indexOf(sid); if (i < 0 || i === j) return false; O.splice(i, 1); O.splice(Math.min(j, O.length), 0, sid); }
+  } else if (tk === 'b') {
+    if (sk !== 's') return false; replace(sid, tv);
+  } else return false;
+  saveL(); return true;
+}
+function luPick(v) {
+  const T = myT(), lu = T.lu || { field: {}, order: [] }, k = v[0], x = v.slice(2);
+  const asSrc = k === 'b' ? 'b:' + x : k === 'f' ? (lu.field[x] ? 's:' + lu.field[x] : null) : (lu.order[+x] ? 's:' + lu.order[+x] : null);
+  if (!G.lsel) { G.lsel = asSrc; render(); return; }
+  if (asSrc === G.lsel) { G.lsel = null; render(); return; }
+  if (k === 'b' && G.lsel[0] === 'b') { G.lsel = asSrc; render(); return; }   // 板凳換選另一位板凳
+  luOp(G.lsel, v); G.lsel = null; render();
+}
 function vSRoster() {
   const L = G.L, t = L.human, T = myT(), lu = T.lu || { field: {}, order: [] };
   const F = T.roster.filter(id => L.pl[id].kind === 'F'), Ps = T.roster.filter(id => L.pl[id].kind === 'P');
@@ -1248,13 +1314,6 @@ function vSRoster() {
     + (() => { const k = Object.keys(T.spx || {}).find(k => (T.spx[k] || []).includes(id)), c = k && S.coachOf(T.coach[k]); return c ? ` <span class="tag">特訓：${S.COACH_SPEC[c.spec]}（${esc(c.n)}）</span>` : ''; })();
   const tierTxt = id => L.year === 1 ? '' : ({ 0: '<span class="tired">不調薪・訓練無效</span>', 5: '', 10: '<span class="up">調 10%</span>' })[T.tier[id] != null ? T.tier[id] : 5];
   const grow = p => p.grow ? `<span class="${p.grow > 0 ? 'up' : 'tired'}">${p.grow > 0 ? '+' : ''}${p.grow}</span>` : '';
-  const orderRows = lu.order.map((id, i) => {
-    const p = L.pl[id], pos = posOf(id), warn = pos !== 'DH' && pos && !p.pos.includes(pos);
-    return `<tr><td class="num">${i + 1}</td><td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(p.n)}</b> <span class="mute">${p.pos.join('/')}</span> ${injTag(id)}</td>
-    <td class="l"><select data-slpos="${id}" aria-label="守位">${E.SLOTS.map(k => `<option value="${k}" ${k === pos ? 'selected' : ''}>${ZH[k]}</option>`).join('')}</select></td>
-    <td class="num ${warn ? 'tired' : ''}">${pos === 'DH' ? '—' : rngW(p, pos)}</td><td class="num">${avg(id)}</td>
-    <td><button class="ghost" data-act="slup" data-v="${i}" aria-label="上移">↑</button><button class="ghost" data-act="sldown" data-v="${i}" aria-label="下移">↓</button><button class="ghost" data-act="slout" data-v="${i}" aria-label="移出先發">✕</button></td></tr>`;
-  }).join('');
   const benchF = F.filter(id => !lu.order.includes(id));
   const fRows = F.sort((a, b) => L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id);
@@ -1270,10 +1329,8 @@ function vSRoster() {
       btn: `${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="輪值往前">↑</button><button class="ghost" data-act="srotout" data-v="${id}">移出輪值</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">加入輪值</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` });
   }).join('');
   const ok = S.lineupOK(L, t);
-  return `<div class="grid2"><div class="card scroll"><h3>先發打序與守位</h3>${ok ? '' : '<p class="tired">先發九人不完整，請補人或按「自動排」。</p>'}
-  <table class="t"><thead><tr><th>棒</th><th class="l">球員</th><th class="l">守位</th><th>守備範圍</th><th>打擊率</th><th></th></tr></thead><tbody>${orderRows}</tbody></table>
-  <p class="mute">板凳：${benchF.map(id => esc(L.pl[id].n)).join('、') || '無'}</p><div class="row"><button data-act="slauto">自動排</button></div></div>
-  <div class="card"><h3>訓練說明</h3><p class="mute">每週替每位球員擲一次骰子，練的那一項可能 +1、不變或 −1；那一項越高越難進步。守備範圍每次是下限 −1 或上限 +1（不低於 4、不高於 95）。投手的「體力」訓練是提高體力上限。季末不調薪的球員，下一季訓練沒有效果；調 10% 的進步機率最高。</p>
+  return `${luEditor(L, t, ok)}
+  <div class="grid2"><div class="card"><h3>訓練說明</h3><p class="mute">每週替每位球員擲一次骰子，練的那一項可能 +1、不變或 −1；那一項越高越難進步。守備範圍每次是下限 −1 或上限 +1（不低於 4、不高於 95）。投手的「體力」訓練是提高體力上限。季末不調薪的球員，下一季訓練沒有效果；調 10% 的進步機率最高。</p>
   <p class="mute"><b>投手角色與體力</b>：在輪值裡的是先發投手，其他是牛棚投手。季中改角色（加入或移出輪值）後，要等一週（4 場）才能再改。<br>
   ・先發出賽：每位打者扣 ${S.STA_SP} 點；後援出賽：每位打者扣 ${S.STA_RP} 點。先發投手去後援、或牛棚投手去先發，每位打者多扣 ${S.STA_MIS} 點。專注投球每位打者再多扣 ${S.FOCUS_STA} 點。<br>
   ・恢復：先發投手休息第 1 天 +8、第 2 天 +10、第 3 天 +12，越休越多；牛棚投手每天固定 +12。當天有上場就不恢復。體力上限最高 ${S.STA_MAX}。<br>
@@ -1484,7 +1541,8 @@ function seasonClick(a, v) {
       const i = T.lu.order.indexOf(out); T.lu.order[i] = v;
       const k = Object.keys(T.lu.field).find(x => T.lu.field[x] === out); T.lu.field[k] = v; G.slotOut = null; saveL(); render(); return true;
     }
-    case 'slauto': S.autoLineup(L, t); saveL(); render(); return true;
+    case 'slauto': S.autoLineup(L, t); G.lsel = null; saveL(); render(); return true;
+    case 'lpick': luPick(v); return true;
     case 'srotin': { const lk = S.rotLock(G.L, G.L.human, v); if (lk) toast(`這位投手剛改過角色，還要 ${lk} 場才能再改`); else if (T.rot.length >= 7) toast('輪值最多 7 人'); else { S.rotSet(G.L, G.L.human, v, true); saveL(); render(); } return true; }
     case 'srotout': { const lk = S.rotLock(G.L, G.L.human, v); if (lk) toast(`這位投手剛改過角色，還要 ${lk} 場才能再改`); else if (T.rot.length <= 3) toast('輪值至少 3 人'); else { S.rotSet(G.L, G.L.human, v, false); saveL(); render(); } return true; }
     case 'srotup': { const i = T.rot.indexOf(v); if (i > 0) { [T.rot[i - 1], T.rot[i]] = [T.rot[i], T.rot[i - 1]]; saveL(); render(); } return true; }
@@ -1633,6 +1691,7 @@ async function adminLoad() {
 let drag = null, skipClick = false;
 function dropAt(src, x, y) {
   const el = document.elementFromPoint(x, y), tgt = el && el.closest('[data-drop]');
+  if (tgt && !G.modal && tgt.closest('.lued')) { G.lsel = null; luOp(src, tgt.dataset.drop); render(); return; }   // 季賽陣容
   if (!tgt || !G.modal) return;
   const s = G.s, t = G.modal.t, slot = +tgt.dataset.drop;
   if (src[0] === 'b') E.substitute(s, t, slot, src.slice(1));
@@ -1640,7 +1699,8 @@ function dropAt(src, x, y) {
   G.sel = null; G.seen = s.evn; render(); save();
 }
 app.addEventListener('pointerdown', e => {
-  const c = e.target.closest('[data-drag]'); if (!c || !G.modal || G.modal.kind !== 'sub') return;
+  const c = e.target.closest('[data-drag]'); if (!c) return;
+  if (!(G.modal && G.modal.kind === 'sub') && !(!G.modal && c.closest('.lued'))) return;
   drag = { src: c.dataset.drag, x: e.clientX, y: e.clientY, el: c, ghost: null, touch: e.pointerType === 'touch', ready: e.pointerType !== 'touch' };
   if (drag.touch) { const d = drag; d.timer = setTimeout(() => { if (drag === d) { d.ready = true; d.el.classList.add('lift'); try { navigator.vibrate && navigator.vibrate(15); } catch (x) { } } }, 220); }
 });
