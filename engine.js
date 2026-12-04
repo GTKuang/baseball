@@ -370,6 +370,7 @@ function offenseOptions(s) {
     if (b[0] && !b[1]) ops.push({ a: 'steal2', label: '盜二壘', p: pWin(PL[b[0]].sp, c) });
     if (b[0] && !b[1] && b[2]) ops.push({ a: 'dsteal', label: '雙盜壘', p: null });
     if (b[1] && !b[2]) ops.push({ a: 'steal3', label: '盜三壘', p: pWin(PL[b[1]].sp, c + 10) });
+    if (b[0] && !b[1]) ops.push({ a: 'hitrun', label: '打帶跑', sub: `技巧 −${HNR_SK}、力量 −${HNR_PW}・不會被雙殺、安打時跑者多跑一個壘包・三振或外野接殺時跑者有風險` });
   }
   const dirs = (a, lab, pf) => BUNT_DIR.forEach(([pos, dl]) => { const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), pin = (hi - lo + 1) / 100;
     ops.push({ a: a + ':' + pos, label: `${lab}・${dl}`, sub: `${POS_ZH[pos]} ${f.n}（範圍 ${lo}–${hi}）`, p: pf(pin, f), bunt: a }); });
@@ -581,8 +582,10 @@ function offense(s, a) {
   if (a0 === 'bunt') return bunt(s, false, dir);
   if (a0 === 'squeeze') return bunt(s, true, dir);
   if (a0 === 'bunthit') return buntHit(s, dir);
-  return bat(s, a === 'power' || a === 'grind' ? a : null);
+  return bat(s, a === 'power' || a === 'grind' || a === 'hitrun' ? a : null);
 }
+/* 打帶跑：一壘跑者投球就起跑，打者一定要出棒 */
+const HNR_SK = 2, HNR_PW = 4, HNR_BACK = 20;
 function relayPos(s) { return PL[curBatter(s)].b === 'R' ? '2B' : 'SS'; }
 function dstealOptions(s) {
   const b = s.bases, rp = relayPos(s);
@@ -664,17 +667,22 @@ function buntHit(s, dir) {
   return after(s);
 }
 
+/* 情蒐小組（季賽）：投手情蒐讓自家打者技巧 +INTEL，打者情蒐讓對方打者技巧 −INTEL */
+const INTEL = 1;
+function intelSk(s, o, d) { const v = s.intel; if (!v) return 0; return (v[o] && v[o].p ? INTEL : 0) - (v[d] && v[d].b ? INTEL : 0); }
+
 /* ---------- 打擊 ---------- */
 function bat(s, mode) {
-  const power = mode === 'power', grind = mode === 'grind';
+  const power = mode === 'power', grind = mode === 'grind', hnr = mode === 'hitrun' && s.bases[0] && !s.bases[1];
   s.stole = false;
   const d = defT(s), o = offT(s), D = s.teams[d], O = s.teams[o];
   const bt = curBatter(s); O.li++; s.lastPA = { t: o, li: O.li, bt };
   const B = PL[bt], P = PL[D.pitcher], [ctl, vel, over] = fatigue(s, d), tb = P.tb;
   D.bf += grind ? 3 : 1; const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
-  const SK = B.sk - (power ? 15 : grind ? 10 : 0), PW = B.pw + (power ? 10 : grind ? -10 : 0);
+  const SK = B.sk + intelSk(s, o, d) - (power ? 15 : grind ? 10 : hnr ? HNR_SK : 0), PW = B.pw + (power ? 10 : grind ? -10 : hnr ? -HNR_PW : 0);
+  if (hnr) say(s, `打帶跑！${PL[s.bases[0]].n} 投手一出手就起跑`);
   const r1 = d100(s), d1 = r1 - ctl + SK;
-  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind };
+  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr };
   let res, pos = null, d2 = null, extra = 0;
   if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
@@ -696,7 +704,7 @@ function bat(s, mode) {
   if (dv) { const f = fielder(s, pos); e.dive = dv.diff; e.text = `${DIR_ZH[pos] || ''}的強勁擊球，${f.n} 有機會撲接！`; }
   else if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos], pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; }
   emit(s, e);
-  s.ctx = { bt, pos, d2, res };
+  s.ctx = { bt, pos, d2, res, hnr: hnr ? s.bases[0] : null };
   if (dv) {
     s.ctx.dive = dv;
     s.pending = { type: 'dive', team: d, options: [{ a: true, label: '撲接', sub: `擊球方 +${dv.diff * 10}（超出守備範圍 ${dv.diff} 點 ×10）・不管接沒接到都要擲受傷骰`, p: 1 - pWin(dv.diff * 10, 0) }, { a: false, label: '不撲接', sub: resText(res, pos, d2) }] };
@@ -786,23 +794,25 @@ function finishPA(s) {
     if (rem < 0) injRoll(s, d, D.pitcher, 0.01, '體力透支');
     else if (rem < mx * 0.2) injRoll(s, d, D.pitcher, 0.002, '疲勞投球'); }
   switch (res) {
-    case 'K': bx.k++; px.k++; addOut(s); return after(s);
+    case 'K': bx.k++; px.k++; addOut(s); if (c.hnr) hnrK(s); return after(s);
     case 'BB': {
       bx.bb++; px.bb++;
       if (rnd(s) < 0.1) { bx.hbp = (bx.hbp || 0) + 1; px.hbp = (px.hbp || 0) + 1; say(s, `觸身球！${PL[bt].n} 保送上一壘`, 'bad'); forceAdvance(s, bt, bt); injRoll(s, o, bt, INJ_HBP, '被觸身球打中'); return after(s); }
       forceAdvance(s, bt, bt); return after(s); }
     case 'POP': addOut(s); return after(s);
-    case 'FLY': addOut(s); return flyAfter(s);
+    case 'FLY': addOut(s); if (c.hnr && OFp[pos]) hnrBack(s); return flyAfter(s);
     case 'GO': return groundOut(s);
     case '1B_IF': bx.h++; px.h++; forceAdvance(s, bt, bt); return after(s);
     case '1B_OF': case '1B_OVER': {
       bx.h++; px.h++; advanceAll(s, 1, bt);
       s.ctx.of = OFp[pos] ? pos : (HIT_DIR[pos] || pick(s, ['LF', 'CF', 'RF'])); s.ctx.hit = 1;
+      if (c.hnr && s.bases[1] === c.hnr && !s.bases[2]) { s.bases[2] = c.hnr; s.bases[1] = null; say(s, `打帶跑成功，${PL[c.hnr].n} 一口氣跑上三壘！`, 'good'); return placeBatter(s); }
       return extraOffer(s);
     }
     case '2B_IF': case '2B_OF': {
       bx.h++; bx.d++; px.h++; advanceAll(s, 2, bt);
       s.ctx.of = OFp[pos] ? pos : (HIT_DIR[pos] || pick(s, ['LF', 'CF', 'RF'])); s.ctx.hit = 2;
+      if (c.hnr && s.bases[2] === c.hnr) { s.bases[2] = null; scoreRun(s, c.hnr, bt); say(s, `打帶跑成功，${PL[c.hnr].n} 從一壘一路跑回本壘！`, 'good'); return placeBatter(s); }
       return extraOffer(s);
     }
     case '3B_OF': {
@@ -837,6 +847,21 @@ function resText(res, pos, d2) {
     case '2B_OF': return `飛過${POS_ZH[pos]}頭頂的二壘安打`;
     case 'HR': return `${dz}全壘打！`;
   }
+}
+
+/* 打帶跑失敗：三振時跑者已經在半路，捕手直接傳二壘；外野飛球接殺時跑者要趕回一壘 */
+function hnrK(s) {
+  const c = s.ctx, b = s.bases, o = offT(s), r = c.hnr;
+  if (s.outs >= 3 || b[0] !== r) return;
+  b[0] = null;
+  if (duel(s, '打帶跑：三振後盜二壘', r, PL[r].sp, `捕手 ${fielder(s, 'C').n}`, arm(s, 'C'))) { b[1] = r; boxB(s, o, r).sb++; say(s, `打者三振，但 ${PL[r].n} 盜壘成功`, 'good'); }
+  else { addOut(s); boxB(s, o, r).cs++; say(s, `三振加阻殺，${PL[r].n} 在二壘出局，雙殺！`, 'bad'); s.notes.push({ k: 'dp', t: defT(s), inn: s.inning }); }
+}
+function hnrBack(s) {
+  const c = s.ctx, b = s.bases, r = c.hnr, f = fielder(s, c.pos);
+  if (s.outs >= 3 || b[0] !== r) return;
+  if (duel(s, '打帶跑：趕回一壘', r, PL[r].sp - HNR_BACK, `${POS_ZH[c.pos]} ${f.n}`, arm(s, c.pos), `跑者已經衝出去 −${HNR_BACK}`)) say(s, `${PL[r].n} 及時趕回一壘`);
+  else { b[0] = null; addOut(s); say(s, `${PL[r].n} 來不及回壘，雙殺！`, 'bad'); s.notes.push({ k: 'dp', t: defT(s), inn: s.inning }); }
 }
 
 /* 外野接殺後觸壘起跑 */
@@ -908,7 +933,7 @@ function groundOut(s) {
   const c = s.ctx, left = c.pos === '3B' || c.pos === 'SS', pivot = left ? '2B' : 'SS';
   c.pivot = pivot;
   const ops = [{ a: 'first', label: '穩穩傳一壘' }];
-  if (b[0]) ops.push({ a: 'dp', label: `抓雙殺（${POS_ZH[pivot]}轉傳一壘）`, sub: `傳二壘肩膀 +${dpB2(c.pos)}、轉傳一壘 +20${dpLefty(s, c.bt) ? `、左打跑者 +${LEFT_DP}` : ''}`, p: (1 - pWin(PL[b[0]].sp, arm(s, c.pos) + dpB2(c.pos))) * (1 - pWin(dpRunAtt(s, c.bt), arm(s, pivot) + 20)) });
+  if (b[0] && !c.hnr) ops.push({ a: 'dp', label: `抓雙殺（${POS_ZH[pivot]}轉傳一壘）`, sub: `傳二壘肩膀 +${dpB2(c.pos)}、轉傳一壘 +20${dpLefty(s, c.bt) ? `、左打跑者 +${LEFT_DP}` : ''}`, p: (1 - pWin(PL[b[0]].sp, arm(s, c.pos) + dpB2(c.pos))) * (1 - pWin(dpRunAtt(s, c.bt), arm(s, pivot) + 20)) });
   if (b[2] && c.go3 !== false) ops.push({ a: 'home', label: `傳本壘抓三壘跑者${align(s).inf ? '（內野趨前 +30）' : ''}`, sub: `球離 50 差 ${Math.abs((c.d2 || 50) - 50)}：肩膀 −${Math.abs((c.d2 || 50) - 50)}`, p: 1 - pWin(PL[b[2]].sp, homeArm(s, c)) });
   s.pending = { type: 'go_def', team: defT(s), options: ops };
 }
@@ -1141,6 +1166,7 @@ function swapPositions(s, t, a, b) {
 /* ---------- 電腦 AI ---------- */
 function closeGame(s) { const o = offT(s), best = Math.max(...s.active.filter(t => t !== o).map(t => s.score[t])); return Math.abs(s.score[o] - best) <= 1; }
 /* 季賽戰術（模擬時電腦照玩家設定）：1 積極、0 平衡、-1 保守 */
+const TEST = {};
 const tac = (s, t, k) => (s.tac && s.tac[t] && s.tac[t][k]) || 0;
 function cpuPitching(s, t) {
   const T = s.teams[t];
@@ -1234,12 +1260,17 @@ function cpuDecide(s) {
     case 'offense': {
       const o = P.team, bt = PL[curBatter(s)], weak = bt.sk + bt.pw;
       const st = tac(s, o, 'st'), ba = tac(s, o, 'bt'), gr = tac(s, o, 'gr');
+      if (TEST.off) { const v = TEST.off(s, P, bt); if (v) return v; }
       const ds = find('dsteal'); if (ds && st >= 0) {
         const rp = relayPos(s), need = st > 0 ? 0.42 : 0.5;
         if (pWin(PL[b[2]].sp, arm(s, rp)) >= need && pWin(PL[b[0]].sp, arm(s, 'C')) >= need) return 'dsteal';
       }
       const s2 = find('steal2'); if (s2 && s2.p >= [0.82, 0.7, 0.6][st + 1]) return 'steal2';
       const s3 = find('steal3'); if (s3 && s3.p >= [0.85, 0.72, 0.62][st + 1]) return 'steal3';
+      if (find('hitrun') && !TEST.off) {   // 打帶跑：跑者夠快、打者不是強打者時使用；小球打法用得最多
+        const rs = PL[b[0]].sp;
+        if (rs >= 22 && bt.pw <= 25 && rnd(s) < [0.4, 0.22, 0.08][ba + 1] + (rs >= 30 ? 0.1 : 0)) return 'hitrun';
+      }
       const bestDir = k => { const os = P.options.filter(o => o.bunt === k); if (!os.length) return null; return os.reduce((x, y) => (y.p > x.p ? y : x)).a; };
       const behind = s.score[defT(s)] - s.score[offT(s)];
       if (ba < 0) {   // 小球：比分接近就推進、觸擊
@@ -1351,7 +1382,7 @@ function summary(s) {      // 給後台的精簡紀錄
   };
 }
 
-const api = { init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
+const api = { TEST, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
   act, review, noReview, diveChance, decisions, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;

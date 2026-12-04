@@ -349,6 +349,7 @@ function buildGame(L, g, humanSlots) {
   const teams = [g.a, g.h];
   for (const t of teams) fixRoster(L, t);
   const s = E.newGame({ mode: 'cpu', names: teams.map(t => L.teams[t].name), seed: (rnd(L) * 2 ** 31) | 0 });
+  s.intel = teams.map(t => { const f = L.teams[t].fac || {}; return { p: !!f.ip, b: !!f.ib }; });   // 情蒐小組
   s.season = { day: L.day, kind: g.kind, teams, year: L.year, sta: {}, cheer: teams.map(t => !!L.teams[t].cheer), seat: teams.map(t => !!(L.teams[t].fac && L.teams[t].fac.seat)) };   // 啦啦隊：開賽前決定
   s.human = humanSlots || [false, false];
   s.tac = teams.map(t => smartT(L, t) ? smartTac(L, t) : (L.teams[t].tac || null));   // 模擬戰術；困難以上的電腦用最佳化的戰術
@@ -624,6 +625,7 @@ function cpuManage(L, t) {
   if (T.cash < wk * 2) {
     T.cheer = false;
     for (const k in EQ) if (T.eqA) T.eqA[k] = [];   // 先把器材閒置，省營運費
+    for (const k of ['ib', 'ip']) if (T.fac[k]) razeFac(L, t, k);   // 情蒐小組最先解散
     if (T.fac.med && T.cash < wk) razeFac(L, t, 'med');
     const sold = T.cash < wk * 1.2 && sellStar(L, t);
     if (!sold && T.cash < wk * 0.8) {
@@ -652,7 +654,9 @@ function cpuManage(L, t) {
 /* ---------- 球隊管理：啦啦隊、球場設備、教練團、洋將上限 ---------- */
 const FAC = {   // 全隊設施
   med: { n: '運動傷害醫療團隊', build: 300, week: 30, desc: '球員受傷要休息的場數 −1（最少 0 場，輕傷當場就好）' },
-  seat: { n: '觀眾席擴建', build: 800, week: 10, desc: '主場每場基本收入 +8 萬（扣掉營運費一季淨賺約 180 萬，大約 4～5 季回本）' }
+  seat: { n: '觀眾席擴建', build: 800, week: 10, desc: '主場每場基本收入 +8 萬（扣掉營運費一季淨賺約 180 萬，大約 4～5 季回本）' },
+  ip: { n: '投手情蒐小組', build: 0, week: 50, staff: true, desc: '研究對手投手的配球習慣：比賽時自家打者技巧 +1' },
+  ib: { n: '打者情蒐小組', build: 0, week: 50, staff: true, desc: '研究對手打者的弱點：比賽時對方打者技巧 −1' }
 };
 const EQ = {   // 一套給一位球員；可以買很多套；有指派球員才扣營運費
   spa: { n: 'SPA 恢復艙', price: 150, week: 10, who: 'P', desc: '指定的投手休息日體力恢復 +13（一般 +10）' },
@@ -679,6 +683,7 @@ const coachOf = id => COACHES.find(c => c.id === id);
 const TRADE_CASH = 300, TRADE_MAX = 3;
 const DEADLINE_M = 9;   // 9 月起禁止交易
 function monthWeek(day) { const m = monthOf(day), s = Math.ceil((m - 3) * DAYS / 7); return { m, w: weekOf(day) - weekOf(s) + 1 }; }
+function dayText(day) { const mw = monthWeek(day); return `${mw.m} 月第 ${mw.w} 週第 ${day % WEEK + 1} 場`; }   // 一週只有 4 場，用「第幾場」避免跟一週七天搞混
 function tradeOpen(L) { return (L.phase === 'regular' && monthOf(L.day) < DEADLINE_M) || (L.phase === 'offseason' && L.off && L.off.step === 'raise'); }
 function tradeKey(L) { return L.phase === 'offseason' ? `${L.year}-off` : `${L.year}-${weekOf(L.day)}`; }
 let TAL = null, LGC = null;
@@ -938,7 +943,7 @@ function upkeep(L, t) {
 function buildFac(L, t, k) {
   const T = L.teams[t], f = FAC[k]; if (!f || T.fac[k] || T.cash < f.build) return false;
   T.cash = Math.round((T.cash - f.build) * 10) / 10; finAdd(L, t, 'o', 'build', f.build); T.fac[k] = true; T.spent = (T.spent || 0) + f.build;
-  addNews(L, `${T.name}斥資 ${f.build} 萬建置${f.n}`); return true;
+  addNews(L, f.staff ? `${T.name}成立${f.n}` : `${T.name}斥資 ${f.build} 萬建置${f.n}`); return true;
 }
 function razeFac(L, t, k) { const T = L.teams[t]; if (!T.fac[k]) return false; T.fac[k] = false; return true; }
 function buyEq(L, t, k) {
@@ -1027,6 +1032,7 @@ function cpuMgmt(L, t) {   // 電腦球隊：有錢就蓋設備、請教練，�
     if (T.cash > 1500 && (T.eq[ek] || 0) < 2 && rnd(L) < 0.2) buyEq(L, t, ek);
     if (T.cash > 2500 && !T.fac.med && rnd(L) < 0.1) buildFac(L, t, 'med');
     if (T.cash > 4000 && !T.fac.seat && rnd(L) < 0.05) buildFac(L, t, 'seat');
+    if (T.cash > 3000 && rnd(L) < 0.06) { const k = rnd(L) < 0.5 ? 'ip' : 'ib'; if (!T.fac[k]) buildFac(L, t, k); }   // 很有錢才成立情蒐小組
     // 器材指派：恢復艙給先發投手，重訓／打擊機給年輕主力
     const young = id => L.pl[id].sc + Math.max(0, 30 - (L.pl[id].age || 28)) * 3;
     T.eqA.spa = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => (L.pl[b].mx >= 21) - (L.pl[a].mx >= 21) || L.pl[b].sc - L.pl[a].sc).slice(0, T.eq.spa || 0);
@@ -1453,7 +1459,7 @@ const api = {
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
-  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
+  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
   DAYS, HALF, WEEK, MAXF, MAXP, MINF, MINP, PAY, BONUS, TRAIN_F, TRAIN_P, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;

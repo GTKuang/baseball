@@ -299,11 +299,22 @@ function batFlip(e, T, total) {
 
 /* ---------- 音效（全部即時合成） ---------- */
 const Snd = {
-  on: true, ctx: null,
+  on: true, bgOn: true, ctx: null, dst: null, rev: null, nb: null, bg: null, beat: null, heatV: 0.3,
   unlock() {
     if (!this.on) return;
     try {
-      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (!this.ctx) {
+        const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(c.destination);
+        this.dst = c.createGain(); this.dst.gain.value = 0.8; this.dst.connect(comp);
+        // 球場回音：用衰減的雜訊做殘響
+        const n = Math.floor(c.sampleRate * 2.2), ir = c.createBuffer(2, n, c.sampleRate);
+        for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.8); }
+        const conv = c.createConvolver(); conv.buffer = ir; this.rev = c.createGain(); this.rev.connect(conv); conv.connect(this.dst);
+        // 粉紅雜訊（比白雜訊自然），重複使用
+        const m = c.sampleRate * 3; this.nb = c.createBuffer(1, m, c.sampleRate); const d = this.nb.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < m; i++) { const w = Math.random() * 2 - 1; b0 = .99765 * b0 + w * .099046; b1 = .963 * b1 + w * .2965164; b2 = .57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * .1848) * .2; }
+      }
       if (this.ctx.state === 'suspended') this.ctx.resume();
     } catch (e) { this.ctx = null; }
   },
@@ -313,69 +324,130 @@ const Snd = {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const s = c.createBufferSource(); s.buffer = b; return s;
   },
+  pink(t, dur) { const s = this.ctx.createBufferSource(); s.buffer = this.nb; s.loop = true; s.start(t, Math.random() * 2); s.stop(t + dur + 0.05); return s; },
+  out(node, rev, pan) {
+    const c = this.ctx; let n = node;
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; node.connect(p); n = p; }
+    n.connect(this.dst); if (rev) { const g = c.createGain(); g.gain.value = rev; n.connect(g); g.connect(this.rev); }
+  },
+  genv(t, a, peak, d) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); return g; },
+  filt(type, f, q) { const x = this.ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q == null ? 1 : q; return x; },
   env(g, t, a, peak, rel) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel); },
+
+  /* ---- 基本音色 ---- */
+  drumAt(t, amp, pan) {
+    const c = this.ctx, o = c.createOscillator(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.25);
+    const g = this.genv(t, 0.004, amp, 0.42); o.connect(g); this.out(g, 0.25, pan); o.start(t); o.stop(t + 0.5);
+    const n = this.pink(t, 0.08), f = this.filt('lowpass', 380), g2 = this.genv(t, 0.002, amp * 0.5, 0.06); n.connect(f); f.connect(g2); this.out(g2, 0.2, pan);
+  },
+  sticksAt(t, amp, people) {   // 加油棒：很多人一起敲，時間有些微誤差
+    for (let i = 0; i < people; i++) {
+      const tt = t + Math.random() * 0.025, n = this.pink(tt, 0.09), f = this.filt('bandpass', 900 + Math.random() * 900, 2.5), g = this.genv(tt, 0.002, amp * (0.6 + Math.random() * 0.5), 0.07);
+      n.connect(f); f.connect(g); this.out(g, 0.35, (Math.random() - 0.5) * 1.4);
+    }
+  },
+  voicesAt(t, dur, o) {   // 人群喊聲：一群鋸齒波經過母音共振峰
+    const c = this.ctx, VOW = { a: [800, 1200, 2500], o: [480, 820, 2400], e: [450, 1900, 2600] };
+    const n = o.n || 22, f0 = o.f0 || 230, slide = o.slide || 1, lvl = o.lvl || 0.5, att = o.att || 0.25, fm = VOW[o.v || 'a'];
+    const bus = c.createGain(); bus.gain.value = lvl / Math.sqrt(n) * 0.9;
+    fm.forEach((F, i) => { const f = this.filt('bandpass', F, F / 90), g = c.createGain(); g.gain.value = [1, 0.6, 0.15][i] * 6; bus.connect(f); f.connect(g); this.out(g, 0.45); });
+    for (let i = 0; i < n; i++) {
+      const tt = t + Math.random() * 0.18, low = Math.random() < 0.55, fr = f0 * (low ? 0.7 + Math.random() * 0.25 : 1.15 + Math.random() * 0.35);
+      const s = c.createOscillator(); s.type = 'sawtooth'; s.frequency.setValueAtTime(fr, tt); s.frequency.linearRampToValueAtTime(fr * slide, tt + dur);
+      const g = c.createGain(); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.8 + Math.random() * 0.4, tt + att); g.gain.setValueAtTime(0.8, tt + Math.max(att, dur * 0.45)); g.gain.linearRampToValueAtTime(0, tt + dur);
+      s.connect(g); g.connect(bus); s.start(tt); s.stop(tt + dur + 0.05);
+    }
+    const nz = this.pink(t, dur), nf = this.filt('bandpass', 1100, 0.6), ng = c.createGain();
+    ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(lvl * 0.5, t + att); ng.gain.linearRampToValueAtTime(0, t + dur);
+    nz.connect(nf); nf.connect(ng); this.out(ng, 0.5);
+  },
+  hornAt(t, notes) {   // 應援喇叭（自編旋律）
+    const c = this.ctx; let tt = t;
+    notes.forEach(([m, d, acc]) => {
+      const fr = 440 * Math.pow(2, (m - 69) / 12), lp = this.filt('lowpass', 700, 2);
+      lp.frequency.setValueAtTime(700, tt); lp.frequency.linearRampToValueAtTime(3200, tt + 0.04); lp.frequency.linearRampToValueAtTime(2000, tt + d);
+      const g = c.createGain(), pk = acc ? 0.3 : 0.22;
+      g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(pk, tt + 0.025); g.gain.setValueAtTime(pk * 0.85, tt + d * 0.8); g.gain.linearRampToValueAtTime(0, tt + d * 0.97);
+      lp.connect(g); this.out(g, 0.5);
+      [-6, 5].forEach(det => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.detune.value = det; o.connect(lp); o.start(tt); o.stop(tt + d); });
+      tt += d;
+    });
+    return tt;
+  },
+  bigPop(t) {   // 三振的手套「啪！」：高頻爆裂 + 低頻衝擊
+    const c = this.ctx, n = this.pink(t, 0.1), hp = this.filt('highpass', 2500), ng = this.genv(t, 0.0005, 1.2, 0.03); n.connect(hp); hp.connect(ng); this.out(ng, 0.9);
+    const n2 = this.pink(t, 0.08), lp = this.filt('lowpass', 1300), g2 = this.genv(t, 0.001, 1.2, 0.04); n2.connect(lp); lp.connect(g2); this.out(g2, 0.45);
+    const b = c.createOscillator(); b.frequency.setValueAtTime(140, t); b.frequency.exponentialRampToValueAtTime(38, t + 0.35);
+    const bg = this.genv(t, 0.002, 1.1, 0.45); b.connect(bg); this.out(bg, 0.5); b.start(t); b.stop(t + 0.6);
+  },
+
+  /* ---- 比賽音效 ---- */
   tick() {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-    o.type = 'square'; o.frequency.value = 900 + Math.random() * 500; this.env(g, t, 0.002, 0.03, 0.025); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.04);
+    o.type = 'square'; o.frequency.value = 900 + Math.random() * 500; this.env(g, t, 0.002, 0.03, 0.025); o.connect(g).connect(this.dst); o.start(t); o.stop(t + 0.04);
   },
   crack() {
-    if (!this.ok()) return; const c = this.ctx, t = c.currentTime, n = this.noise(0.12), f = c.createBiquadFilter(), g = c.createGain();
-    f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.8; this.env(g, t, 0.003, 0.9, 0.09);
-    n.connect(f).connect(g).connect(c.destination); n.start(t);
-    const o = c.createOscillator(), g2 = c.createGain(); o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(200, t + 0.05);
-    this.env(g2, t, 0.002, 0.4, 0.05); o.connect(g2).connect(c.destination); o.start(t); o.stop(t + 0.08);
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const n = this.pink(t, 0.12), f = this.filt('highpass', 1600), g = this.genv(t, 0.001, 0.75, 0.075); n.connect(f); f.connect(g); this.out(g, 0.6);
+    const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(2100, t); o.frequency.exponentialRampToValueAtTime(1300, t + 0.05);
+    const og = this.genv(t, 0.001, 0.4, 0.06); o.connect(og); this.out(og, 0.6); o.start(t); o.stop(t + 0.12);
+    const b = c.createOscillator(); b.frequency.setValueAtTime(180, t); b.frequency.exponentialRampToValueAtTime(70, t + 0.12);
+    const bg = this.genv(t, 0.001, 0.35, 0.12); b.connect(bg); this.out(bg, 0.4); b.start(t); b.stop(t + 0.2);
   },
   whistle() {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     [0, 0.16].forEach((d, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = i ? 880 : 660;
-      this.env(g, t + d, 0.01, 0.12, 0.14); o.connect(g).connect(c.destination); o.start(t + d); o.stop(t + d + 0.18); });
+      this.env(g, t + d, 0.01, 0.12, 0.14); o.connect(g).connect(this.dst); o.start(t + d); o.stop(t + d + 0.18); });
   },
   slide() {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime, n = this.noise(0.45), f = c.createBiquadFilter(), g = c.createGain();
     f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(300, t + 0.4); this.env(g, t, 0.02, 0.35, 0.4);
-    n.connect(f).connect(g).connect(c.destination); n.start(t);
+    n.connect(f).connect(g).connect(this.dst); n.start(t);
   },
   mitt() {
-    if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
-    this.env(g, t, 0.004, 0.5, 0.14); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.2);
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const n = this.pink(t, 0.08), f = this.filt('lowpass', 1300), g = this.genv(t, 0.001, 0.9, 0.035); n.connect(f); f.connect(g); this.out(g, 0.4);
+    const o = c.createOscillator(); o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.05);
+    const og = this.genv(t, 0.001, 0.6, 0.06); o.connect(og); this.out(og, 0.35); o.start(t); o.stop(t + 0.12);
   },
-  cheer(level) {
-    if (!this.ok()) return; const c = this.ctx, t = c.currentTime, dur = 1.2 + level * 0.8;
-    for (const fr of [700, 1400, 2600]) {
-      const n = this.noise(dur), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
-      f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = 0.6;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 * level / (fr / 700), t + 0.25);
-      g.gain.setValueAtTime(0.12 * level / (fr / 700), t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      lfo.frequency.value = 5 + Math.random() * 4; lg.gain.value = 0.04; lfo.connect(lg).connect(g.gain);
-      n.connect(f).connect(g).connect(c.destination); n.start(t); lfo.start(t); lfo.stop(t + dur);
+  cheer(level) {   // 1：安打、得分、雙殺；2：大場面；3：全壘打
+    if (!this.ok()) return; const t = this.ctx.currentTime + 0.02;
+    if (level >= 3) {
+      this.voicesAt(t, 1, { lvl: 0.45, v: 'o', slide: 1.25, att: 0.5 });
+      this.voicesAt(t + 0.9, 4.2, { lvl: 0.95, v: 'a', slide: 1.08, f0: 260, n: 30, att: 0.15 });
+      for (let x = 0, i = 0; x < 1; x += 0.065, i++) this.drumAt(t + 0.9 + x, 0.35 + 0.5 * x, i % 2 ? 0.3 : -0.3);
+      this.drumAt(t + 1.95, 1); this.hornAt(t + 2.1, [[72, .12], [76, .12], [79, .12], [84, .55, 1], [79, .14], [84, 1, 1]]);
+      for (let k = 0; k < 8; k++) this.sticksAt(t + 2 + k * 0.23, 0.4, 10);
+      return;
     }
-    if (level >= 2) this.fanfare();
+    const big = level >= 2;
+    this.voicesAt(t, big ? 3 : 2.2, { lvl: big ? 0.75 : 0.5, v: 'a', slide: 1.1, f0: 250, n: big ? 28 : 22 });
+    for (let k = 0; k < (big ? 6 : 3); k++) this.sticksAt(t + 0.35 + k * 0.24, 0.35, 8);
+    if (big) this.hornAt(t + 0.6, [[69, .15], [69, .15], [71, .15], [74, .3, 1], [71, .15], [74, .15], [76, .65, 1]]);
   },
+  aww() { if (!this.ok()) return; this.voicesAt(this.ctx.currentTime + 0.02, 1.8, { lvl: 0.5, v: 'o', slide: 0.7, f0: 240, att: 0.12 }); },
   strike(k, say, T) {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
-    // 手套「啪」
-    this.mitt();
-    // 主審吼聲：鋸齒波經過移動的共振峰
-    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), v = c.createOscillator(), vg = c.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(150, t + 0.15); o.frequency.linearRampToValueAtTime(210, t + 0.35); o.frequency.linearRampToValueAtTime(120, t + 0.9);
-    v.frequency.value = 6; vg.gain.value = 6; v.connect(vg).connect(o.frequency);
-    f.type = 'bandpass'; f.Q.value = 5; f.frequency.setValueAtTime(500, t + 0.15); f.frequency.linearRampToValueAtTime(1400, t + 0.4); f.frequency.linearRampToValueAtTime(800, t + 0.9);
-    g.gain.setValueAtTime(0.0001, t + 0.15); g.gain.exponentialRampToValueAtTime(0.35, t + 0.22); g.gain.setValueAtTime(0.35, t + 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
-    o.connect(f).connect(g).connect(c.destination); o.start(t + 0.15); v.start(t + 0.15); o.stop(t + 1.05); v.stop(t + 1.05);
+    // 手套「啪！」＋全場爆發＋大鼓＋喇叭
+    this.bigPop(t);
+    this.voicesAt(t + 0.12, 0.5, { lvl: 0.5, v: 'o', slide: 1.3, att: 0.05, n: 22 });
+    this.voicesAt(t + 0.35, 3, { lvl: 0.95, v: 'a', slide: 1.06, f0: 255, n: 30, att: 0.12 });
+    [0, 0.14, 0.28].forEach(x => this.drumAt(t + 0.4 + x, 1)); this.drumAt(t + 0.85, 1.1);
+    this.hornAt(t + 0.9, [[79, .1], [79, .1], [84, .7, 1]]);
+    for (let i = 0; i < 9; i++) this.sticksAt(t + 0.45 + i * 0.2, 0.42, 10);
     if (k === 'bow') {   // 弓弦「嗡」＋箭「咻」
       const s = c.createOscillator(), sg = c.createGain(); s.type = 'triangle'; s.frequency.setValueAtTime(330, t + 0.9 * T); s.frequency.exponentialRampToValueAtTime(160, t + 1.2 * T);
-      this.env(sg, t + 0.9 * T, 0.005, 0.35, 0.35); s.connect(sg).connect(c.destination); s.start(t + 0.9 * T); s.stop(t + 1.4 * T);
+      this.env(sg, t + 0.9 * T, 0.005, 0.35, 0.35); s.connect(sg).connect(this.dst); s.start(t + 0.9 * T); s.stop(t + 1.4 * T);
       const n = this.noise(0.4), nf = c.createBiquadFilter(), ng = c.createGain(); nf.type = 'bandpass'; nf.frequency.setValueAtTime(3000, t + 0.95 * T); nf.frequency.exponentialRampToValueAtTime(600, t + 1.3 * T);
-      this.env(ng, t + 0.95 * T, 0.02, 0.25, 0.3); n.connect(nf).connect(ng).connect(c.destination); n.start(t + 0.95 * T);
+      this.env(ng, t + 0.95 * T, 0.02, 0.25, 0.3); n.connect(nf).connect(ng).connect(this.dst); n.start(t + 0.95 * T);
     } else if (k === 'saw') {   // 電鋸「嗡嗡」
       const s = c.createOscillator(), sf = c.createBiquadFilter(), sg = c.createGain(); s.type = 'sawtooth'; s.frequency.setValueAtTime(60, t + 0.5 * T);
       s.frequency.linearRampToValueAtTime(110, t + 1.4 * T); sf.type = 'lowpass'; sf.frequency.value = 900;
       sg.gain.setValueAtTime(0.0001, t + 0.5 * T); sg.gain.exponentialRampToValueAtTime(0.15, t + 0.6 * T); sg.gain.exponentialRampToValueAtTime(0.0001, t + 1.6 * T);
-      s.connect(sf).connect(sg).connect(c.destination); s.start(t + 0.5 * T); s.stop(t + 1.7 * T);
+      s.connect(sf).connect(sg).connect(this.dst); s.start(t + 0.5 * T); s.stop(t + 1.7 * T);
     } else {   // 揮拳「咻」
       const n = this.noise(0.25), nf = c.createBiquadFilter(), ng = c.createGain(); nf.type = 'highpass'; nf.frequency.value = 1500;
-      this.env(ng, t + 0.55 * T, 0.03, 0.2, 0.18); n.connect(nf).connect(ng).connect(c.destination); n.start(t + 0.55 * T);
+      this.env(ng, t + 0.55 * T, 0.03, 0.2, 0.18); n.connect(nf).connect(ng).connect(this.dst); n.start(t + 0.55 * T);
     }
     try {   // 瀏覽器支援時，主審真的開口喊
       if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
@@ -389,19 +461,56 @@ const Snd = {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
     const n = this.noise(0.35), nf = c.createBiquadFilter(), ng = c.createGain();   // 甩棒破風
     nf.type = 'bandpass'; nf.frequency.setValueAtTime(800, t + 0.3 * T); nf.frequency.exponentialRampToValueAtTime(2500, t + 0.6 * T);
-    this.env(ng, t + 0.3 * T, 0.05, 0.18, 0.25); n.connect(nf).connect(ng).connect(c.destination); n.start(t + 0.3 * T);
+    this.env(ng, t + 0.3 * T, 0.05, 0.18, 0.25); n.connect(nf).connect(ng).connect(this.dst); n.start(t + 0.3 * T);
     const land = (k === 'raise' ? 1.0 : 1.35) * T;   // 球棒落地「喀、喀喀」
     [0, 0.16, 0.27, 0.34].forEach((d, i) => {
       const b = this.noise(0.05), bf = c.createBiquadFilter(), bg = c.createGain(); bf.type = 'bandpass'; bf.frequency.value = 1300 - i * 120; bf.Q.value = 4;
-      this.env(bg, t + land + d * T, 0.002, 0.5 / (i + 1), 0.05); b.connect(bf).connect(bg).connect(c.destination); b.start(t + land + d * T);
+      this.env(bg, t + land + d * T, 0.002, 0.5 / (i + 1), 0.05); b.connect(bf).connect(bg).connect(this.dst); b.start(t + land + d * T);
     });
   },
-  fanfare() {
-    const c = this.ctx, t0 = c.currentTime + 0.15;
-    [[392, 0], [523, 0.16], [659, 0.32], [784, 0.48], [659, 0.7], [784, 0.86]].forEach(([fr, dt], i) => {
-      const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = fr;
-      const t = t0 + dt; this.env(g, t, 0.01, 0.22, i === 5 ? 0.6 : 0.14); o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.8);
-    });
+  fanfare() { if (this.ok()) this.hornAt(this.ctx.currentTime + 0.15, [[72, .12], [76, .12], [79, .12], [84, .55, 1], [79, .14], [84, 1, 1]]); },
+
+  /* ---- 背景：觀眾聲＋應援節奏（熱度高時才打鼓） ---- */
+  scene(s) {
+    const want = !!(s && this.on && this.bgOn && this.ctx);
+    if (!want) { this.bgStop(); return; }
+    if (this.ctx.state !== 'running') return;
+    const b = s.bases || [], n = s.score || [], diff = Math.abs((n[0] || 0) - (n[1] || 0));
+    let h = 0.25 + (b[1] || b[2] ? 0.3 : b[0] ? 0.1 : 0) + (s.inning >= 7 && diff <= 2 ? 0.2 : 0) + (s.inning >= 9 && diff <= 1 ? 0.15 : 0) + (s.outs === 2 && (b[1] || b[2]) ? 0.05 : 0);
+    this.heatV = Math.min(1, h);
+    if (!this.bg) this.bgStart();
+  },
+  bgStart() {
+    const c = this.ctx, t = c.currentTime, bus = c.createGain(); bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(0.55, t + 2); this.out(bus, 0.4);
+    const base = this.pink(t, 36000), bf = this.filt('bandpass', 650, 0.5), bg = c.createGain(); bg.gain.value = 0.3; base.connect(bf); bf.connect(bg); bg.connect(bus);
+    const srcs = [base], babble = [0, 1, 2].map(i => { const n = this.pink(t, 36000), f = this.filt('bandpass', 500 + i * 500, 4), g = c.createGain(); g.gain.value = 0.5; n.connect(f); f.connect(g); g.connect(bus); srcs.push(n); return f; });
+    const B = this.bg = { bus, bg, srcs, next: t + 1, step: 0, beatT: t + 0.5, bar: 0 };
+    B.timer = setInterval(() => {
+      if (!this.ok() || this.bg !== B) return;
+      const now = c.currentTime, h = this.heatV;
+      bg.gain.setTargetAtTime(0.22 + h * 0.5, now, 0.5);
+      babble.forEach((f, i) => f.frequency.setTargetAtTime([350, 800, 1500][i] * (0.75 + Math.random() * 0.5), now, 0.15));
+      if (now >= B.next) {   // 零星吶喊或敲棒
+        if (Math.random() < 0.6) this.voicesAt(now + Math.random() * 0.2, 0.35 + Math.random() * 0.4, { n: 1 + Math.floor(Math.random() * 3), lvl: 0.08 + h * 0.12, v: 'aoe'[Math.floor(Math.random() * 3)], f0: 200 + Math.random() * 150, slide: 0.9 + Math.random() * 0.3, att: 0.05 });
+        else { const k = 1 + Math.floor(Math.random() * 3); for (let j = 0; j < k; j++) this.sticksAt(now + j * 0.22, 0.06 + h * 0.08, 2); }
+        B.next = now + (3.5 - h * 2.8) * (0.4 + Math.random());
+      }
+      // 應援節奏：得點圈有人或比賽後段才打鼓，「咚‧咚‧咚咚咚‧」
+      if (h >= 0.45) {
+        const e = 60 / (118 + h * 50) / 2, PAT = [1, 0, 1, 0, 1, 1, 1, 0];
+        if (B.beatT < now) B.beatT = now + 0.05;
+        while (B.beatT < now + 0.25) {
+          const st = B.step % 8, tt = B.beatT;
+          if (PAT[st]) { this.drumAt(tt, 0.3 + h * 0.2, st % 2 ? 0.15 : -0.15); this.sticksAt(tt, 0.1 + h * 0.08, 5); }
+          if (st === 6 && B.bar % 2 === 1) this.voicesAt(tt, 0.32, { n: 14, lvl: 0.15 + h * 0.2, v: 'e', f0: 230, att: 0.03, slide: 1.05 });
+          B.beatT += e; B.step++; if (st === 7) B.bar++;
+        }
+      } else B.step = 0;
+    }, 150);
+  },
+  bgStop() {
+    const B = this.bg; if (!B) return; this.bg = null; clearInterval(B.timer);
+    try { B.bus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => { try { B.bus.disconnect(); B.srcs.forEach(x => x.stop()); } catch (e) { } }, 1500); } catch (e) { }
   }
 };
 
