@@ -147,6 +147,10 @@ function vHome() {
 /* 球員原本的中職球隊名稱不顯示；洋將、新秀還是標出來 */
 const tmTag = p => (p.tm === '洋將' || p.tm === '新秀') ? p.tm : '';
 const UPDATES = [
+  ['2026/12/04', '盜壘受傷機率從 3% 降到 2%（跑者和接球補位的守備員還是各自擲）'],
+  ['2026/12/04', '季賽新增牛棚熱身：在「換投手／熱身」裡下令，扣 1 點體力，2 個打席後熱好；熱好可以待命 5 個打席，之後每 5 個打席自動再扣 1 點，直到上場或叫他坐下（只算自己防守的打席）。沒熱好就上場，前 2 位打者（熱身中差幾個打席就幾位）控球、球威 −5。局首換投、投手受傷被迫換人不罰。同時最多 2 人熱身，電腦也會提前熱身'],
+  ['2026/12/04', '投手體力條改成看剩下的體力點數：剩 6 點以下變黃色、3 點以下變紅色（先發＝剩 6／3 人次，後援每人 3 點＝剩 2／1 人次）；紅色時每位打者有 0.2% 機率疲勞受傷，透支時 1%。帶傷上場的跑者跑速也 −5'],
+  ['2026/12/04', '帶傷上場有懲罰了：板凳或牛棚沒人可換、只好讓受傷的人硬上時，野手技巧、力量 −5，投手控球、球威 −3；季賽裡帶傷上場的人傷勢還要多休一場'],
   ['2026/12/04', '球員卡拿掉原本的中職球隊名稱（只保留「洋將」「新秀」標示）'],
   ['2026/12/04', '季賽投手體力改版：所有投手共用一條體力（上限最高 35，原本的牛棚投手提高到 20～26）。先發出賽每位打者扣 1 點、後援扣 3 點；先發投手去後援或牛棚投手去先發，每位打者多扣 1 點。恢復：先發投手休第 1 天 +8、第 2 天 +10、第 3 天 +12…；牛棚投手每天 +12。季中改角色（進出輪值）要隔一週才能再改。輪值投手也可以拿來後援'],
   ['2026/12/04', '季賽新增「專注投球」：防守時按下，這位打者控球、球威 +2，但體力多扣 3 點（先發每人 4 點、後援 6 點）。電腦會在關鍵時刻對強打使用'],
@@ -303,8 +307,8 @@ function vRules() {
   <h3>跑壘對決</h3><p>跑者骰子 + 跑速，對上守備員骰子 + 肩膀，高者勝，平手算出局。盜三壘捕手 +10；點球傳非封殺壘包時跑者 +20；高飛犧牲打依飛球深度調整外野手肩膀：第二顆骰子比 50 每少 1 點 +2、每多 1 點 −2（越深越容易回來）；二壘跑者觸壘衝三壘也看飛球深度，但基準不同：左外野 60、中外野 50、右外野 40，每少 1 點肩膀 +2、每多 1 點 −2，跑者沒有加成；一壘安打時二壘跑者衝本壘 +20（兩出局 +30）；兩出局時其他安打後多搶壘的跑者 +10；高飛犧牲打三壘跑者回本壘 +20。</p>
   <h3>戰術</h3><p>盜二壘、盜三壘、一三壘雙盜壘（守方選觸殺二壘、傳本壘或不傳球；不傳球時一壘跑者直接上二壘，不記盜壘）、犧牲觸擊、強迫取分、偷點、高飛犧牲打、安打後最前面的跑者多搶一個壘；一壘有人的內野滾地球可抓雙殺：先傳二壘和一壘跑者對決（二遊接球肩膀 +70、一三壘手 +50，失手就是野手選擇全員安全），再轉傳一壘和打者對決（肩膀 +20，左打者離一壘較近，跑者 +5）；三壘有人時進攻方先決定三壘跑者要不要衝本壘（滿壘被迫跑），衝的話防守方可傳本壘，此時第二顆骰子離 50 每差 1 點，守備員肩膀 −1。</p>
   <h3>捕手</h3><p>守位清單裡沒有捕手的人去蹲捕，投手的控球 −5。</p>
-  <h3>受傷</h3><p>撲接後擲受傷骰（照原本規則）。另外：投手的四壞裡約一成是觸身球，被打中有 10% 會受傷；盜壘 3%、本壘攻防 1.5%，跑者和觸殺的守備員（盜二壘是游擊手、盜三壘是三壘手、本壘是捕手）各自有這個機率受傷；投手剩下的體力低於 20% 時每位打者 0.2%、體力透支時每位打者 1% 會受傷並立刻換下。受傷後休息 1～6 場（1 場 35%、2 場 25%、3 場 17%、4 場 11%、5 場 7%、6 場 5%），休養中的投手體力不恢復。季賽野手連續先發超過 10 場，每多一場受傷機會 +1%（最多 8%），可以開自動輪休；運動傷害醫療團隊讓受傷少休 1 場。
-  <h3>季賽模式</h3><p>六隊從 2026 中職 178 位野手、131 位投手中 S 型選秀，每隊最多野手 15、投手 10 人，月薪總額上限：開季選秀時 700 萬，開季後放寬到 800 萬，之後每年 +50 萬。開局資金 1000 萬，每 4 場發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的安打、長打、全壘打、首打席全壘打、得分、三振、雙殺、三上三下、盜壘與優質先發（先發投滿 6 局、失分 3 分以內）賺門票收入；另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 1 萬、雙響砲 3 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 1 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：先發出賽每面對一位打者 −1、後援出賽 −3，角色不符（輪值投手後援、牛棚投手先發）每位多 −1；恢復：輪值投手休第 1 天 +8、第 2 天 +10、第 3 天 +12…，牛棚投手每天 +12；上限最高 35。專注投球：防守時可以選，這位打者控球、球威 +2，體力每位多 −3。比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手要多消耗 2 點體力（比賽中算面對 3 位打者；季賽體力先發扣 3 點、後援扣 4 點）。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步或退步。每天最多補進一筆（簽自由球員、簽洋將或交易換來球員）。年齡：24 歲以下不會退步，25–30 歲進步多於退步，31–35 歲退步多於進步，36 歲以上只會退步，每季長一歲。收入分享：每場門票收入 20% 進聯盟基金，每月平均分給六隊。新秀選秀一年兩次：上半季結束時（依上半季戰績）和休賽季（依全年戰績），每一輪都由戰績最差的先選，每次 20 位新秀，每隊最多 3 位，沒被選的新秀離開；新秀第一年訓練進步機會較高。聯盟補助：每月全年戰績最後一名 200 萬、倒數第二名 100 萬。交易：每週可以向一支球隊提出一次交易，每邊最多 3 位球員、可加 300 萬以內現金，交易後兩隊都要符合名額、月薪上限、洋將上限和捕手規定；9 月起到季後賽結束禁止交易，休賽季調薪階段可以交易。季末依表現自動調薪（單年最多 ±25%），薪資超過上限要釋出或交易球員。</p>
+  <h3>受傷</h3><p>撲接後擲受傷骰（照原本規則）。另外：投手的四壞裡約一成是觸身球，被打中有 10% 會受傷；盜壘 2%、本壘攻防 1.5%，跑者和觸殺的守備員（盜二壘是游擊手、盜三壘是三壘手、本壘是捕手）各自有這個機率受傷；投手體力條變紅（剩 3 點以下：先發剩 3 人次、後援剩 1 人次）時每位打者 0.2%、體力透支時每位打者 1% 會受傷並立刻換下。帶傷上場（沒人可換）的野手技巧、力量、跑速 −5，投手控球、球威 −3。受傷後休息 1～6 場（1 場 35%、2 場 25%、3 場 17%、4 場 11%、5 場 7%、6 場 5%），休養中的投手體力不恢復。季賽野手連續先發超過 10 場，每多一場受傷機會 +1%（最多 8%），可以開自動輪休；運動傷害醫療團隊讓受傷少休 1 場。
+  <h3>季賽模式</h3><p>六隊從 2026 中職 178 位野手、131 位投手中 S 型選秀，每隊最多野手 15、投手 10 人，月薪總額上限：開季選秀時 700 萬，開季後放寬到 800 萬，之後每年 +50 萬。開局資金 1000 萬，每 4 場發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的安打、長打、全壘打、首打席全壘打、得分、三振、雙殺、三上三下、盜壘與優質先發（先發投滿 6 局、失分 3 分以內）賺門票收入；另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 1 萬、雙響砲 3 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 1 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：先發出賽每面對一位打者 −1、後援出賽 −3，角色不符（輪值投手後援、牛棚投手先發）每位多 −1；恢復：輪值投手休第 1 天 +8、第 2 天 +10、第 3 天 +12…，牛棚投手每天 +12；上限最高 35。專注投球：防守時可以選，這位打者控球、球威 +2，體力每位多 −3。牛棚熱身：下令扣 1 點、2 個打席後熱好，熱好可待命 5 個打席（之後每 5 個打席自動再扣 1 點），沒熱好就上場前 2 位打者控球、球威 −5；局首換投和受傷換投不罰。比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手要多消耗 2 點體力（比賽中算面對 3 位打者；季賽體力先發扣 3 點、後援扣 4 點）。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步或退步。每天最多補進一筆（簽自由球員、簽洋將或交易換來球員）。年齡：24 歲以下不會退步，25–30 歲進步多於退步，31–35 歲退步多於進步，36 歲以上只會退步，每季長一歲。收入分享：每場門票收入 20% 進聯盟基金，每月平均分給六隊。新秀選秀一年兩次：上半季結束時（依上半季戰績）和休賽季（依全年戰績），每一輪都由戰績最差的先選，每次 20 位新秀，每隊最多 3 位，沒被選的新秀離開；新秀第一年訓練進步機會較高。聯盟補助：每月全年戰績最後一名 200 萬、倒數第二名 100 萬。交易：每週可以向一支球隊提出一次交易，每邊最多 3 位球員、可加 300 萬以內現金，交易後兩隊都要符合名額、月薪上限、洋將上限和捕手規定；9 月起到季後賽結束禁止交易，休賽季調薪階段可以交易。季末依表現自動調薪（單年最多 ±25%），薪資超過上限要釋出或交易球員。</p>
   <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，如果雙方點數相差 10 點以內，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
   <h3>打帶跑</h3><p>一壘有人、二壘沒人時可以選「打帶跑」（兩出局也可以）：投手一出手一壘跑者就起跑，打者技巧 −2、力量 −4。內野滾地球不會被雙殺（跑者安全上二壘）；一壘安打時一壘跑者直接上三壘，二壘安打時直接跑回本壘。風險：三振時跑者要和捕手對決盜二壘，外野飛球被接殺時跑者要和外野手對決趕回一壘（跑者 −20），失敗都會變成雙殺。跑者越快、打者越不是強打者越划算。</p>
   <h3>強振</h3><p>打擊前可以選擇「強振」：這個打席技巧 −15、力量 +10。三振會變多、四壞球變少，但打得出去時長打機會變大。適合兩出局壘上無人、或落後需要長打的時候賭一把。</p>
@@ -432,8 +436,8 @@ function vLineup() {
 
 /* ---------- 比賽 ---------- */
 /* 投手體力條：剩餘人次 ÷ 體力，低於 50% 變黃、低於 30% 變紅 */
-function staBar(label, rem, max) {
-  const f = max > 0 ? Math.max(0, Math.min(1, rem / max)) : 0, cls = f < 0.3 ? 'sred' : f < 0.5 ? 'syel' : '';
+function staBar(label, rem, max, zone) {
+  const f = max > 0 ? Math.max(0, Math.min(1, rem / max)) : 0, cls = zone != null ? (zone >= 2 ? 'sred' : zone === 1 ? 'syel' : '') : f < 0.3 ? 'sred' : f < 0.5 ? 'syel' : '';
   return `<div class="bar ${cls}"><span>${label}</span><u><i style="width:${Math.round(f * 100)}%"></i></u><span class="num">${Math.max(0, rem)}</span></div>`;
 }
 function bar(label, v) { return `<div class="bar"><span>${label}</span><u><i style="width:${Math.max(0, Math.min(100, v * 2))}%"></i></u><span class="num">${v}</span></div>`; }
@@ -478,7 +482,10 @@ function manageBtns() {
     const T = s.teams[t];
     if (t === E.defT(s) && s.pending && s.pending.type === 'offense' && s.human[s.pending.team]) out.push(`<button data-act="ibb">${s.mode === 'pvp' ? esc(s.names[t]) + '：' : ''}故意四壞</button>`);
     if (E.posPitchOK(s, t) && !E.isPP(T.pitcher)) out.push(`<button data-act="mpp" data-v="${t}">野手投球<small>落後 6 分以上可用</small></button>`);
-    if (t === E.defT(s) && T.pen.length) out.push(`<button data-act="mpitch" data-v="${t}">${s.mode === 'pvp' ? esc(s.names[t]) + '：' : ''}換投手（${T.pen.length}）</button>`);
+    if (t === E.defT(s) && T.pen.length) {
+      const ws = E.warmOK(s) ? T.pen.map(id => [id, E.warmState(s, t, id)]).filter(x => x[1].st !== 'cold') : [];
+      out.push(`<button data-act="mpitch" data-v="${t}">${s.mode === 'pvp' ? esc(s.names[t]) + '：' : ''}${E.warmOK(s) ? '換投手／熱身' : '換投手'}（${T.pen.length}）${ws.length ? `<small>${ws.map(([id, w]) => `${esc(PL[id].n)} ${w.st === 'ready' ? '✅熱好' : `🔥差 ${w.need} 打席`}`).join('、')}</small>` : ''}</button>`);
+    }
     if (T.bench.filter(id => PL[id].kind === 'F').length || t === E.defT(s)) out.push(`<button data-act="msub" data-v="${t}">${s.mode === 'pvp' ? esc(s.names[t]) + '：' : ''}換人・守位</button>`);
   }
   return out.length ? `<div class="row" style="margin-top:8px">${out.join('')}</div>` : '';
@@ -542,7 +549,7 @@ function vPlay() {
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab}・出局${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)} <small class="mute">${bt.b === 'L' ? '左打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp)}</div>
-    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : staBar('體力', pt.sta - bfShow, pt.sta)}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : `${bfShow}/${pt.sta} 人次`}${tired}${badC}</div></div></div>
+    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : staBar('體力', pt.sta - bfShow, pt.sta, E.staZone(s, d))}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : `${bfShow}/${pt.sta} 人次`}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} 進攻</span>${diceView()}</div>
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
@@ -640,10 +647,14 @@ function modalView() {
   if (m.kind === 'backup') return bkModal();
   const s = G.s, T = s.teams[m.t];
   if (m.kind === 'pitch') {
+    const wm = E.warmOK(s), top = !s.hs || s.pa === s.hs.pa, nW = wm ? T.pen.filter(id => E.warmState(s, m.t, id).st !== 'cold').length : 0;
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}：換投手</h2>
     <p class="mute">現在是 ${esc(PL[T.pitcher].n)}，已面對 ${Math.round(T.bf)}/${PL[T.pitcher].sta} 人次。換下的投手不能再上場。</p>
-    <div class="scroll"><table class="t"><thead><tr><th class="l">投手</th><th class="l">類型</th><th>體力</th><th>控球</th><th>球威</th><th>三振區</th><th>四壞區</th><th>內野</th><th>外野</th><th></th></tr></thead><tbody>
-    ${T.pen.map(id => { const p = PL[id]; return `<tr><td class="l"><span class="stars">${stars(p.st)}</span> ${esc(p.n)}</td><td class="l">${esc(p.ty)}</td><td>${p.sta}</td><td>${p.ctl}</td><td>${p.vel}</td><td>1–${p.tb.K[1]}</td><td>${p.tb.BB[0]}–100</td><td>${zInf(p.tb)}</td><td>${zOf(p.tb)}</td><td><button class="go" data-act="dopitch" data-v="${id}">上場</button></td></tr>`; }).join('')}
+    ${wm ? `<p class="mute sm">🔥 熱身：下令扣 1 點體力，${E.WARM_NEED} 個打席後熱好；熱好可以待命 ${E.WARM_KEEP} 個打席，之後每 ${E.WARM_KEEP} 個打席自動再扣 1 點，直到上場或叫他坐下。沒熱好就上場，差幾個打席就有幾位打者控球、球威 −${E.COLD_PEN}（冷的投手 ${E.WARM_NEED} 位）。${top ? '<b>現在是局首，換投不用熱身。</b>' : ''}同時最多 ${E.WARM_MAX} 人。</p>` : ''}
+    <div class="scroll"><table class="t"><thead><tr><th class="l">投手</th><th class="l">類型</th><th>體力</th><th>控球</th><th>球威</th><th>三振區</th><th>四壞區</th><th>內野</th><th>外野</th>${wm ? '<th>熱身</th>' : ''}<th></th></tr></thead><tbody>
+    ${T.pen.map(id => { const p = PL[id], w = wm ? E.warmState(s, m.t, id) : null;
+      const wcell = !wm ? '' : `<td>${w.st === 'ready' ? `<span class="pos">✅ 熱好（再 ${w.left} 打席續扣）</span>` : w.st === 'warming' ? `🔥 熱身中（差 ${w.need} 打席）` : `<span class="mute">❄️ 冷</span>`} ${w.st === 'cold' ? `<button data-act="pwarm" data-v="${id}" ${nW >= E.WARM_MAX ? 'disabled' : ''}>熱身</button>` : `<button data-act="psit" data-v="${id}">坐下</button>`}</td>`;
+      return `<tr><td class="l"><span class="stars">${stars(p.st)}</span> ${esc(p.n)}</td><td class="l">${esc(p.ty)}</td><td>${p.sta}</td><td>${p.ctl}</td><td>${p.vel}</td><td>1–${p.tb.K[1]}</td><td>${p.tb.BB[0]}–100</td><td>${zInf(p.tb)}</td><td>${zOf(p.tb)}</td>${wcell}<td><button class="go" data-act="dopitch" data-v="${id}">上場${wm && !top && w.st !== 'ready' ? `<small>前 ${w.st === 'warming' ? w.need : E.WARM_NEED} 人 −${E.COLD_PEN}</small>` : ''}</button></td></tr>`; }).join('')}
     </tbody></table></div><p style="margin-top:12px"><button data-act="close">取消</button></p></div></div>`;
   }
   if (m.kind === 'pp') {
@@ -1734,6 +1745,8 @@ app.addEventListener('click', ev => {
     case 'bkimp': { const t = (document.getElementById('bkin') || {}).value; if (!t || !t.trim()) { G.bk.err = '請先貼上存檔代碼'; render(); break; } bkImport(t); break; }
     case 'bugcopy': { const t = bugInfo(); try { navigator.clipboard.writeText(`寄到 ${BUG_MAIL}\n\n${t}`).then(() => toast('已複製'), () => toast('無法複製，請手動選取文字')); } catch (e) { toast('無法複製，請手動選取文字'); } break; }
     case 'dopitch': E.changePitcher(s, G.modal.t, v); G.seen = s.evn; G.modal = null; render(); save(); break;
+    case 'pwarm': if (!E.warmUp(s, G.modal.t, v)) toast(`同時最多 ${E.WARM_MAX} 人熱身`); G.seen = s.evn; render(); save(); break;
+    case 'psit': E.sitDown(s, G.modal.t, v); G.seen = s.evn; render(); save(); break;
     case 'bsel': G.sel = 'b' + v; render(); break;
     case 'slot': {
       const t = G.modal.t, i = +v;

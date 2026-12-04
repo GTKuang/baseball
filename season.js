@@ -369,6 +369,7 @@ function buildGame(L, g, humanSlots) {
     pen = pen.concat(spPen); (s.season.spPen = s.season.spPen || []).push(...spPen);
     s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id) && !injured(L, id)),
       pen, usedP: [sp], pitcher: sp, bf: 0, li: 0, removed: [], picks: [] };
+    for (const id of lu.order.concat(sp)) if (injured(L, id)) E.markHurt(s, id);   // 沒有健康的人可換：帶傷先發
     const cost = s.season.cost = s.season.cost || {};
     cost[sp] = staCost(L, t, sp, true); s.season.sta[sp] = Math.floor(L.sta[sp] / cost[sp]);
     for (const id of pen) { cost[id] = staCost(L, t, id, false); s.season.sta[id] = Math.floor(L.sta[id] / cost[id]); }
@@ -464,6 +465,8 @@ function recordGame(L, s) {
       L.sta[pid] = Math.max(0, L.sta[pid] - bf * staCost(L, t, pid, j === 0) - FOCUS_STA * (bx.focus || 0) - 2 * (bx.grind || 0));   // 干擾投手：每次多扣 2 點
       L.rest[pid] = 0; g.used.push(pid);
     });
+    const wp = (s.wpts && s.wpts[i]) || {};   // 牛棚熱身花掉的體力（不管有沒有上場）
+    for (const id in wp) if (L.sta[id] != null) L.sta[id] = Math.max(0, L.sta[id] - wp[id]);
   });
   // 個人成績（只算例行賽）
   if (g.kind === 'reg') g.teams.forEach((t, i) => {
@@ -498,6 +501,7 @@ function recordGame(L, s) {
     if (n > 0) L.inj[x.id] = Math.max(L.inj[x.id] || 0, n);
     if (x.games > 0) addNews(L, `${T.name} ${L.pl[x.id].n} ${x.why || '撲接時'}受傷，${n > 0 ? `要休息 ${n} 場` : '醫療團隊處理後不用休息'}`, n > 0 ? 'bad' : '');
   }
+  for (const id in s.hurt || {}) if (L.own[id] != null) L.inj[id] = (L.inj[id] || 0) + 1;   // 帶傷上場：傷勢多休一場
   // 野手連續先發：超過 10 場開始有機會累到受傷（越久機會越高）
   L.streak = L.streak || {};
   g.teams.forEach((t, i) => {
