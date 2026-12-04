@@ -144,7 +144,8 @@ function vHome() {
   ${updatesCard()}`;
 }
 const UPDATES = [
-  ['2026/12/04', '季賽「設備與教練」新增情蒐小組，不用建置費，人事費每週 50 萬：投手情蒐讓自家打者技巧 +1，打者情蒐讓對方打者技巧 −1。季賽日期改成「幾月第幾週第幾場」（一週 4 場），避免跟一週七天搞混；打帶跑兩出局也可以用'],
+  ['2026/12/04', '情蒐小組改成訂閱制：成立時先付 50 萬可以用 4 場，到期沒取消自動續約；中途取消可以用到這一期結束。器材營運費改成「這週有指派過就收這週的費用」，避免發薪前取消指派省錢'],
+  ['2026/12/04', '季賽「設備與教練」新增情蒐小組，不用建置費，每 4 場 50 萬：投手情蒐讓自家打者技巧 +1，打者情蒐讓對方打者技巧 −1。季賽日期改成「幾月第幾週第幾場」（一週 4 場），避免跟一週七天搞混；打帶跑兩出局也可以用'],
   ['2026/12/03', '新增「打帶跑」（一壘有人、二壘空時可用）：打者技巧 −2、力量 −4；內野滾地球不會被雙殺；一壘安打時一壘跑者直接上三壘，二壘安打直接跑回本壘。風險：三振時跑者要挑戰盜二壘，外野飛球被接殺時跑者要挑戰趕回一壘（跑速 −20），失敗就是雙殺。電腦也會在跑者夠快、打者不是強打者時使用'],
   ['2026/12/03', '音效全面翻新：加入球場回音、觀眾喊聲、加油棒、大鼓、應援喇叭；三振、全壘打更有氣勢；比賽中新增「觀眾加油」背景聲，得點圈有人或比賽後段比分接近時會開始打應援節奏，可以單獨關掉'],
   ['2026/12/03', '季賽「球隊管理」新增海外球探：分低階、中階、高階，指定野手或投手、守位和類型，一週後回報 4／6／8 位洋將。報告數值不一定準，簽約後才開箱看到真實數值，球探越高階越準、越符合要求。薪水照報告開價，電腦球隊也會派球探'],
@@ -1172,9 +1173,21 @@ function vSMgmt() {
     <p class="mute">${e.desc}。一套 <b>${e.price} 萬</b>，有指派球員時每套每週 <b>${e.week} 萬</b>。</p>
     ${n ? `<div style="display:grid;gap:6px">${Array.from({ length: n }, (_, i) => sel(i)).join('')}</div>` : ''}
     <div class="row" style="margin-top:8px"><button class="go" data-act="seq" data-v="${k}:buy" ${T.cash < e.price ? 'disabled' : ''}>買一套（${e.price} 萬）</button>${n ? `<button data-act="seq" data-v="${k}:drop">${G.eqAsk === k ? '確定拆掉一套？（不退錢）' : '拆掉一套'}</button>` : ''}</div></div>`; }).join('');
-  const fac = Object.entries(S.FAC).map(([k, f]) => `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${f.n}</h3>${T.fac[k] ? `<span class="tag">${f.staff ? '運作中' : '已建置'}</span>` : ''}</div>
-    <p class="mute">${f.desc}</p><p>${f.staff ? '不用建置費' : `建置 <b>${f.build} 萬</b>`}${f.week ? `・${f.staff ? '人事費' : '維護'}每週 <b>${f.week} 萬</b>` : '・沒有維護費'}</p>
-    ${T.fac[k] ? `<button data-act="sfac" data-v="${k}:raze">${f.staff ? (G.razeAsk === k ? '確定解散？' : '解散') : (G.razeAsk === k ? '確定拆除？（不退錢）' : '拆除')}</button>` : `<button class="go" data-act="sfac" data-v="${k}:build" ${T.cash < f.build ? 'disabled' : ''}>${f.staff ? `成立（每週 ${f.week} 萬）` : `建置（${f.build} 萬）`}</button>`}</div>`).join('');
+  const facCard = (k, f) => {
+    if (f.staff) {   // 情蒐小組：訂閱制
+      const u = T.sub && T.sub[k], on = T.fac[k] && u;
+      const left = on ? Math.max(0, u.until - G.L.day) : 0;
+      const stat = on ? `<p>${u.cancel ? `<b class="neg">已取消續約</b>，還能用 ${left} 場，之後解散` : `這一期還剩 <b>${left} 場</b>，到期自動續約扣 ${f.week} 萬`}</p>` : '';
+      const btn = on ? (u.cancel ? `<button class="go" data-act="sfac" data-v="${k}:build">恢復自動續約</button>` : `<button data-act="sfac" data-v="${k}:raze">${G.razeAsk === k ? '確定取消續約？（已付的不退）' : '取消續約'}</button>`)
+        : `<button class="go" data-act="sfac" data-v="${k}:build" ${T.cash < f.week || !S.subOK(G.L) ? 'disabled' : ''}>${S.subOK(G.L) ? `成立（先付 ${f.week} 萬，可用 4 場）` : '球季中才能成立'}</button>`;
+      return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${f.n}</h3>${on ? '<span class="tag">運作中</span>' : ''}</div>
+    <p class="mute">${f.desc}</p><p class="mute sm">訂閱制：不用建置費，成立時先付 ${f.week} 萬可以用 4 場（一週）；到期沒有取消就自動續約扣款；中途取消可以用到這一期結束，已付的不退。</p>${stat}${btn}</div>`;
+    }
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${f.n}</h3>${T.fac[k] ? '<span class="tag">已建置</span>' : ''}</div>
+    <p class="mute">${f.desc}</p><p>建置 <b>${f.build} 萬</b>${f.week ? `・維護每週 <b>${f.week} 萬</b>` : '・沒有維護費'}</p>
+    ${T.fac[k] ? `<button data-act="sfac" data-v="${k}:raze">${G.razeAsk === k ? '確定拆除？（不退錢）' : '拆除'}</button>` : `<button class="go" data-act="sfac" data-v="${k}:build" ${T.cash < f.build ? 'disabled' : ''}>建置（${f.build} 萬）</button>`}</div>`;
+  };
+  const fac = Object.entries(S.FAC).map(([k, f]) => facCard(k, f)).join('');
   const kinds = Object.keys(S.COACH_KIND);
   const staff = kinds.map(kind => {
     const c = S.coachOf(T.coach[kind]);

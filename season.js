@@ -309,6 +309,7 @@ function monthOf(day) { return 3 + Math.min(6, Math.floor(day / (DAYS / 7))); }
 function emptyRec() { return Array.from({ length: 6 }, () => ({ w: 0, l: 0, rs: 0, ra: 0, h2h: [0, 0, 0, 0, 0, 0] })); }
 function startSeason(L) {
   L.phase = 'regular'; L.day = 0; makeSchedule(L);
+  L.teams.forEach(T => { for (const k in (T.sub || {})) T.sub[k].until = 0; }); subTick(L);   // 新球季：還在訂閱的情蒐小組重新開始一期
   L.rec = { h1: emptyRec(), h2: emptyRec(), year: emptyRec() };
   L.stats = {}; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
   for (const id in L.pl) if (L.pl[id].kind === 'P') L.sta[id] = L.pl[id].mx;
@@ -564,7 +565,7 @@ function autoFix(L, t) {   // 電腦（或玩家名單不足時）自動補人
 function endDay(L, out, ph) {
   if (ph === 'regular' || ph === 'playoff') { mgmtFix(L); scoutTick(L); }
   if (ph === 'regular') {
-    L.day++;
+    L.day++; subTick(L);
     if (L.day % WEEK === 0 || L.day === DAYS) weekEnd(L);
     if (L.over) return out;
     clinchCheck(L);
@@ -572,7 +573,7 @@ function endDay(L, out, ph) {
     if (monthOf(L.day) !== monthOf(L.day - 1) && L.phase !== 'over') leagueAid(L);
     maybeMidDraft(L);
     if (L.day === DAYS) { halfEnd(L, 'h2'); if (L.phase === 'regular') startPlayoff(L); }
-  } else if (ph === 'playoff') { L.day++; if (L.day % WEEK === 0 && L.phase === 'playoff') weekEnd(L); }
+  } else if (ph === 'playoff') { L.day++; subTick(L); if (L.day % WEEK === 0 && L.phase === 'playoff') weekEnd(L); }
   return out;
 }
 /* 每週：扣薪水、訓練、電腦球隊經營 */
@@ -582,8 +583,9 @@ function weekEnd(L) {
     const T = L.teams[t], up = upkeep(L, t), pay = Math.round((payroll(L, t) / 4 + up) * 10) / 10;   // 薪水＋設備、教練維護費
     T.cash = Math.round((T.cash - pay) * 10) / 10; T.spent = (T.spent || 0) + pay;
     for (const id of T.roster) finAdd(L, t, 'o', L.pl[id].kind === 'P' ? 'salP' : 'salF', L.sal[id] / 4);
-    for (const k in FAC) if (T.fac[k] && FAC[k].week) finAdd(L, t, 'o', 'fac', FAC[k].week);
-    for (const k in EQ) if (T.eqA && T.eqA[k] && T.eqA[k].length) finAdd(L, t, 'o', 'fac', T.eqA[k].length * EQ[k].week);
+    for (const k in FAC) if (T.fac[k] && FAC[k].week && !FAC[k].staff) finAdd(L, t, 'o', 'fac', FAC[k].week);
+    for (const k in EQ) if (eqUsed(T, k)) finAdd(L, t, 'o', 'fac', eqUsed(T, k) * EQ[k].week);
+    T.eqWk = {};
     for (const k in T.coach) { const c = coachOf(T.coach[k]); if (c) finAdd(L, t, 'o', 'coach', c.pay); }
     finClose(L, t);
     if (t === L.human && T.cash < 0) { L.over = { year: L.year, day: L.day, cash: T.cash }; L.phase = 'over'; addNews(L, '球隊資金用盡，經營宣告結束', 'bad'); return; }
@@ -930,22 +932,52 @@ function mgmtFix(L) {   // 舊存檔補欄位
     for (const k of ['spa', 'gym']) if (T.fac[k] === true || T.fac[k] === false) { if (T.fac[k]) T.eq[k] += 2; delete T.fac[k]; }   // 舊的整隊設備換成 2 套
     for (const k in EQ) T.eqA[k] = (T.eqA[k] || []).filter(id => T.roster.includes(id)).slice(0, T.eq[k] || 0);
     if (T.cheer == null) T.cheer = !!(t === L.human && L.cheer);
+    T.sub = T.sub || {}; T.eqWk = T.eqWk || {};
+    for (const k in FAC) if (FAC[k].staff && T.fac[k] && !T.sub[k]) T.sub[k] = { until: L.day, cancel: false };   // 舊版成立的情蒐小組：下一場開始照訂閱扣款
   });
 }
 const foreignCnt = (L, t) => L.teams[t].roster.filter(id => L.pl[id].fr).length;
 function upkeep(L, t) {
   const T = L.teams[t]; let w = 0;
-  for (const k in FAC) if (T.fac[k]) w += FAC[k].week;
-  for (const k in EQ) w += ((T.eqA && T.eqA[k]) || []).length * EQ[k].week;
+  for (const k in FAC) if (T.fac[k] && !FAC[k].staff) w += FAC[k].week;   // 情蒐小組是訂閱制，另外扣
+  for (const k in EQ) w += eqUsed(T, k) * EQ[k].week;
   for (const k in T.coach) { const c = coachOf(T.coach[k]); if (c) w += c.pay; }
   return w;
 }
+/* 器材：這週只要有指派過，就收這週的營運費（避免發薪前取消指派） */
+function eqUsed(T, k) { return Math.max(((T.eqA && T.eqA[k]) || []).length, (T.eqWk && T.eqWk[k]) || 0); }
+/* 情蒐小組：訂閱制。成立時先付一期（4 場），到期沒取消自動續扣；取消後用到這期結束 */
+function subPay(L, t, k) { const T = L.teams[t], w = FAC[k].week; T.cash = r1(T.cash - w); T.spent = (T.spent || 0) + w; finAdd(L, t, 'o', 'fac', w); }
+function subTick(L) {
+  L.teams.forEach((T, t) => {
+    for (const k in FAC) {
+      const u = T.sub && T.sub[k]; if (!FAC[k].staff || !T.fac[k] || !u || L.day < u.until) continue;
+      if (u.cancel || T.cash < FAC[k].week) {
+        T.fac[k] = false; delete T.sub[k];
+        if (t === L.human) addNews(L, u.cancel ? `${FAC[k].n}約期結束，已解散` : `現金不足，${FAC[k].n}無法續約，已解散`, u.cancel ? '' : 'bad');
+      } else { subPay(L, t, k); u.until = L.day + WEEK; }
+    }
+  });
+}
+function subOK(L) { return L.phase === 'regular' || L.phase === 'playoff' || L.phase === 'tiebreak'; }
 function buildFac(L, t, k) {
-  const T = L.teams[t], f = FAC[k]; if (!f || T.fac[k] || T.cash < f.build) return false;
+  const T = L.teams[t], f = FAC[k]; if (!f) return false;
+  if (f.staff) {
+    T.sub = T.sub || {};
+    if (T.fac[k] && T.sub[k] && T.sub[k].cancel) { T.sub[k].cancel = false; if (t === L.human) addNews(L, `${f.n}恢復自動續約`); return true; }
+    if (T.fac[k] || !subOK(L) || T.cash < f.week) return false;
+    subPay(L, t, k); T.fac[k] = true; T.sub[k] = { until: L.day + WEEK, cancel: false };
+    addNews(L, `${T.name}成立${f.n}`); return true;
+  }
+  if (T.fac[k] || T.cash < f.build) return false;
   T.cash = Math.round((T.cash - f.build) * 10) / 10; finAdd(L, t, 'o', 'build', f.build); T.fac[k] = true; T.spent = (T.spent || 0) + f.build;
   addNews(L, f.staff ? `${T.name}成立${f.n}` : `${T.name}斥資 ${f.build} 萬建置${f.n}`); return true;
 }
-function razeFac(L, t, k) { const T = L.teams[t]; if (!T.fac[k]) return false; T.fac[k] = false; return true; }
+function razeFac(L, t, k) {
+  const T = L.teams[t]; if (!T.fac[k]) return false;
+  if (FAC[k].staff && T.sub && T.sub[k]) { if (T.sub[k].cancel) return false; T.sub[k].cancel = true; if (t === L.human) addNews(L, `${FAC[k].n}已取消續約，可以用到約期結束`); return true; }
+  T.fac[k] = false; return true;
+}
 function buyEq(L, t, k) {
   const T = L.teams[t], e = EQ[k]; if (!e || T.cash < e.price) return false;
   T.cash = r1(T.cash - e.price); finAdd(L, t, 'o', 'build', e.price); T.eq[k] = (T.eq[k] || 0) + 1; T.spent = (T.spent || 0) + e.price;
@@ -957,6 +989,7 @@ function dropEq(L, t, k) {   // 拆掉一套（不退錢）
 function setEq(L, t, k, ids) {
   const T = L.teams[t], e = EQ[k]; if (!e) return false;
   T.eqA[k] = ids.filter((id, i) => id && T.roster.includes(id) && (e.who === 'A' || L.pl[id].kind === e.who) && ids.indexOf(id) === i).slice(0, T.eq[k] || 0);
+  T.eqWk = T.eqWk || {}; T.eqWk[k] = Math.max(T.eqWk[k] || 0, T.eqA[k].length);
   return true;
 }
 function coachTaken(L, cid) { return L.teams.findIndex(T => T.coach && Object.values(T.coach).includes(cid)); }
@@ -1459,7 +1492,7 @@ const api = {
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
-  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
+  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
   DAYS, HALF, WEEK, MAXF, MAXP, MINF, MINP, PAY, BONUS, TRAIN_F, TRAIN_P, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;
