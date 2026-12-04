@@ -353,7 +353,7 @@ function prePA(s) {
     const wait = [];
     for (const x of s.pInj.splice(0)) { const T = s.teams[x.t]; if (T.pitcher !== x.id) continue; if (x.t !== defT(s)) { wait.push(x); continue; }
       if (T.pen.length) { const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)); changePitcher(s, x.t, (rp.length ? rp : T.pen).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0], true); }
-      else { const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0]; if (!(f && posPitchOK(s, x.t) && posPitch(s, x.t, f))) { markHurt(s, x.id); say(s, `牛棚沒人了，${PL[x.id].n} 只好帶傷繼續投（控球、球威 −${HURT_P}）`, 'bad'); } } }
+      else { const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0]; if (!(f && posPitch(s, x.t, f, true))) { /* 牛棚沒人：緊急讓野手上去投（不受落後 6 分限制） */ markHurt(s, x.id); say(s, `牛棚沒人了，${PL[x.id].n} 只好帶傷繼續投（控球、球威 −${HURT_P}）`, 'bad'); } } }
     s.pInj = wait;
   }
   const d = defT(s), o = offT(s), D = s.teams[d];
@@ -1199,9 +1199,9 @@ function posPitchOK(s, t) {
   if (!s.season || s.n !== 2 || s.result || t !== defT(s)) return false;
   return s.score[1 - t] - s.score[t] >= PP_GAP && s.teams[t].bench.some(id => PL[id].kind === 'F');
 }
-function posPitch(s, t, fid) {
+function posPitch(s, t, fid, emergency) {
   const T = s.teams[t];
-  if (!posPitchOK(s, t) || !T.bench.includes(fid) || PL[fid].kind !== 'F') return false;
+  if (!((emergency && s.season && t === defT(s)) || posPitchOK(s, t)) || !T.bench.includes(fid) || PL[fid].kind !== 'F') return false;
   const pid = 'PP' + fid; PL[pid];
   T.bench.splice(T.bench.indexOf(fid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid); addApp(s, t, pid);
   say(s, `${s.names[t]}換投：野手 ${PL[fid].n} 上去投球（控球、球威 ${PP_CV}）`);

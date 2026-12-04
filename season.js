@@ -14,6 +14,7 @@ const capOf = year => 800 + 50 * (year - 1);   // 季中的月薪上限
 const DRAFT_ROOM = 100;   // 開季選秀時上限少 100 萬，開季後放寬
 const DIFF_N = ['普通', '困難', '地獄'];
 const smartT = (L, t) => (L.diff || 0) >= 1 && t !== L.human;   // 困難以上：電腦變聰明
+const offPen = (L, t) => smartT(L, t) ? 40 : 6;   // 排守位：守不熟的扣分（模擬測過，困難以上用 40，勝率約 +8%）
 const hellT = (L, t) => (L.diff || 0) >= 2 && t !== L.human;    // 地獄：電腦另有資源優勢
 const curCap = (L, t) => { const main = L.phase === 'draft' && L.draft && L.draft.kind === 'main'; return capOf(L.year) - (main ? DRAFT_ROOM : 0) ; };
 /* 門票收入（萬）：每場依自己球隊的表現計算 */
@@ -220,7 +221,7 @@ function batVal(p, smart) { return smart ? p.sk + p.pw * 1.75 + p.sp * 0.1 : p.s
 function autoLineup(L, t) {
   const T = L.teams[t], bats = T.roster.filter(id => L.pl[id].kind === 'F'), sm = smartT(L, t);
   const field = {}, used = new Set();
-  const val = (id, pos) => { const p = L.pl[id], [lo, hi] = E.fieldRange(p, pos); return batVal(p, sm) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : 6); };
+  const val = (id, pos) => { const p = L.pl[id], [lo, hi] = E.fieldRange(p, pos); return batVal(p, sm) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : offPen(L, t)); };
   for (const pos of ['C', 'SS', 'CF', '2B', '3B', 'RF', 'LF', '1B']) {
     let c = bats.filter(id => !used.has(id) && (pos !== 'C' || L.pl[id].pos.includes('C')));
     if (!c.length) c = bats.filter(id => !used.has(id));
@@ -397,7 +398,7 @@ function gameLineup(L, t) {
   const out = id => injured(L, id) || rest.has(id);
   if (!E.SLOTS.some(k => out(lu.field[k]))) return lu;
   const field = Object.assign({}, lu.field), order = lu.order.slice();
-  const val = (id, pos) => { const p = L.pl[id]; if (pos === 'DH') return batVal(p); const [lo, hi] = E.fieldRange(p, pos); return batVal(p) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : 6) - (pos === 'C' && !p.pos.includes('C') ? 200 : 0); };
+  const val = (id, pos) => { const p = L.pl[id]; if (pos === 'DH') return batVal(p); const [lo, hi] = E.fieldRange(p, pos); return batVal(p) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : offPen(L, t)) - (pos === 'C' && !p.pos.includes('C') ? 200 : 0); };
   for (const k of E.SLOTS) {
     const id = field[k]; if (!out(id)) continue;
     const used = new Set(Object.values(field));
@@ -577,7 +578,7 @@ function autoFix(L, t) {   // 電腦（或玩家名單不足時）自動補人
   fixRoster(L, t);
 }
 function endDay(L, out, ph) {
-  if (ph === 'regular' || ph === 'playoff') { mgmtFix(L); scoutTick(L); }
+  if (ph === 'regular' || ph === 'playoff') { mgmtFix(L); scoutTick(L); for (let t = 0; t < 6; t++) if (t !== L.human) cpuDaily(L, t); }
   if (ph === 'regular') {
     L.day++; subTick(L);
     if (L.day % WEEK === 0 || L.day === DAYS) weekEnd(L);
@@ -634,7 +635,78 @@ function train(L, t, skip) {
   }
   apply(L);
 }
+/* ---------- 電腦每天的傷兵應變 ----------
+   1. 輪值裡有人要休 2 場以上：從牛棚拉健康的人頂進輪值。
+   2. 野手：有守位找不到健康、守得來的人（捕手一定要有），或健康野手不夠 10 人 → 從自由市場簽能守那個位置的人來頂。
+   3. 投手：健康投手少於 8 人 → 簽一位。
+   4. 名單滿了或薪資上限卡住：先釋出價值最低的人（長期傷兵或板凳）騰出空間。
+   普通難度只處理「人數不夠、沒有捕手」這種非補不可的情況；困難以上才會為了守不熟的位置補人。每天最多補進一人（跟玩家一樣）。 */
+const KEY_POS = ['C', 'SS', 'CF', '2B', '3B', 'RF', 'LF', '1B'];
+function cpuDaily(L, t) {
+  const T = L.teams[t], smart = smartT(L, t), out = id => injured(L, id), left = id => (L.inj && L.inj[id]) || 0;
+  // 1. 輪值補洞
+  for (let i = 0; i < T.rot.length; i++) {
+    const id = T.rot[i]; if (left(id) < 2) continue;
+    const c = T.roster.filter(x => L.pl[x].kind === 'P' && !T.rot.includes(x) && !out(x)).sort((a, b) => (L.pl[b].mx >= 24) - (L.pl[a].mx >= 24) || L.sta[b] - L.sta[a] || L.pl[b].sc - L.pl[a].sc)[0];
+    if (c) T.rot[i] = c;
+  }
+  if (!acqOK(L, t)) return;
+  const F = T.roster.filter(id => L.pl[id].kind === 'F'), hF = F.filter(id => !out(id));
+  const fits = (id, pos) => (L.pl[id].pos || []).includes(pos);
+  const lu = T.lu || { field: {} };
+  // 找最嚴重的洞
+  let need = null;
+  if (!hF.some(id => fits(id, 'C'))) need = { pos: 'C', why: '沒有健康的捕手' };
+  else if (hF.length < 10) need = { pos: null, why: '健康野手不夠' };
+  else if (smart) for (const pos of KEY_POS) {
+    const st = lu.field[pos]; if (!st || !out(st) || left(st) < 2) continue;   // 先發在這個位置受傷、還要休 2 場以上
+    if (!hF.some(id => fits(id, pos) && !Object.values(lu.field).filter(x => x !== st && !out(x)).includes(id))) { need = { pos, why: `${L.pl[st].n}受傷，沒人守得了${POS_N[pos] || pos}` }; break; }
+  }
+  const hP = T.roster.filter(id => L.pl[id].kind === 'P' && !out(id));
+  if (!need && hP.length < 8 && T.roster.some(id => L.pl[id].kind === 'P' && left(id) >= 2)) need = { kind: 'P', why: '健康投手不夠' };
+  if (!need) return;
+  const kind = need.kind || 'F', sm = smartT(L, t);
+  const score = id => { const p = L.pl[id]; if (kind === 'P') return p.sc; const pos = need.pos; if (!pos) return batVal(p, sm);
+    const [lo, hi] = E.fieldRange(p, pos); return batVal(p, sm) + (hi - lo) * 0.45; };
+  const pool = L.free.filter(id => L.pl[id].kind === kind && (!need.pos || fits(id, need.pos)) && !(L.relWeek && L.relWeek[id] === weekOf(L.day)) && !(L.pl[id].fr && foreignCnt(L, t) >= FOREIGN_MAX));
+  if (!pool.length) return;
+  const room0 = curCap(L, t) - payroll(L, t), full = cntK(L, t, kind) >= (kind === 'F' ? MAXF : MAXP);
+  const cashOK = id => T.cash > L.sal[id] * 3 + 50;
+  // 不用釋出就能簽：挑最好的
+  let pick = !full && pool.filter(id => L.sal[id] <= room0 && cashOK(id)).sort((a, b) => score(b) - score(a))[0], cut = null;
+  if (!pick) {   // 要騰出空間：釋出價值最低的人（長期傷兵優先、不能是唯一的健康捕手、不能是要頂替的位置）
+    const keepC = id => fits(id, 'C') && hF.filter(x => fits(x, 'C')).length <= 1 && !out(id);
+    const cands = T.roster.filter(id => L.pl[id].kind === kind && !keepC(id) && !(T.temp && T.temp[id] && !out(id) && kind === 'F' && need.pos && fits(id, need.pos)))
+      .map(id => ({ id, v: (L.pl[id].sc || 0) - (left(id) >= 5 ? 25 : left(id) >= 2 ? 8 : 0) + (Object.values(lu.field).includes(id) && !out(id) ? 40 : 0) + (T.rot.includes(id) && !out(id) ? 40 : 0) }))
+      .sort((a, b) => a.v - b.v);
+    for (const c of cands.slice(0, 3)) {
+      const room = room0 + L.sal[c.id];
+      const p2 = pool.filter(id => L.sal[id] <= room && cashOK(id)).sort((a, b) => score(b) - score(a))[0];
+      if (p2 && score(p2) > (L.pl[c.id].kind === kind ? score(c.id) : 0) + (out(c.id) ? -50 : 3)) { pick = p2; cut = c.id; break; }
+    }
+  }
+  if (!pick) return;
+  if (cut) { addNews(L, `${T.name}釋出 ${L.pl[cut].n}，騰出名單空間`); release(L, t, cut); }
+  if (!signFree(L, t, pick)) return;
+  (T.temp = T.temp || {})[pick] = L.year;
+  addNews(L, `${T.name}（${need.why}）簽下自由球員 ${L.pl[pick].n} 補位`);
+  if (kind === 'P' && T.rot.some(id => out(id))) { const i = T.rot.findIndex(id => out(id)); if (i >= 0 && L.pl[pick].mx >= 24) T.rot[i] = pick; }
+  autoLineup(L, t);
+}
+/* 每週：傷兵回來後，臨時補進來的人如果卡住薪資或名單，就釋出 */
+function cpuTempCleanup(L, t) {
+  const T = L.teams[t]; if (!T.temp) return;
+  for (const id of Object.keys(T.temp)) {
+    if (!T.roster.includes(id)) { delete T.temp[id]; continue; }
+    const k = L.pl[id].kind, room = curCap(L, t) - payroll(L, t), full = cntK(L, t, k) >= (k === 'F' ? MAXF : MAXP) - 1;
+    const inLu = T.lu && Object.values(T.lu.field).includes(id), anyOut = T.roster.some(x => L.pl[x].kind === k && injured(L, x));
+    if (!inLu && !anyOut && (room < 20 || full) && cntK(L, t, k) > (k === 'F' ? MINF + 1 : MINP + 1) && !(k === 'F' && L.pl[id].pos.includes('C') && T.roster.filter(x => L.pl[x].kind === 'F' && L.pl[x].pos.includes('C')).length <= 1)) {
+      release(L, t, id); delete T.temp[id];
+    }
+  }
+}
 function cpuManage(L, t) {
+  cpuTempCleanup(L, t);
   const T = L.teams[t];
   // 資金不夠：先砍開銷（啦啦隊、教練），再把高薪球員賣給有錢的球隊換現金；真的快撐不住才釋出
   const wk = payroll(L, t) / 4 + upkeep(L, t);
