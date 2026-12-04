@@ -352,7 +352,7 @@ function prePA(s) {
   if (s.pInj && s.pInj.length) {   // 受傷的投手立刻換下（雙方都自動換牛棚最好的人）
     const wait = [];
     for (const x of s.pInj.splice(0)) { const T = s.teams[x.t]; if (T.pitcher !== x.id) continue; if (x.t !== defT(s)) { wait.push(x); continue; }
-      if (T.pen.length) changePitcher(s, x.t, T.pen.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]);
+      if (T.pen.length) { const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)); changePitcher(s, x.t, (rp.length ? rp : T.pen).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]); }
       else { const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0]; if (!(f && posPitchOK(s, x.t) && posPitch(s, x.t, f))) say(s, `牛棚沒人了，${PL[x.id].n} 只好忍痛繼續投`); } }
     s.pInj = wait;
   }
@@ -360,6 +360,7 @@ function prePA(s) {
   if (!s.human[d]) cpuPitching(s, d);
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
   if (!s.human[d] && cpuIBB(s)) { s.pending = { type: 'offense', team: o, options: [] }; ibb(s); return; }
+  s.focusArm = !s.human[d] && cpuFocus(s, d) ? d : null;   // 專注投球只對這一位打者
   if (!s.human[o]) cpuPinchRun(s, o);
   s.pending = { type: 'offense', team: o, options: offenseOptions(s) };
 }
@@ -409,7 +410,7 @@ function curBatter(s) { const T = s.teams[offT(s)]; return T.order[T.li % 9]; }
 const BAD_C = 5;
 function badCatcher(s, t) { const c = PL[s.teams[t].field.C]; return !!c && !(c.pos || []).includes('C'); }
 function fatigue(s, t) {
-  const T = s.teams[t], p = PL[T.pitcher], over = T.bf + 1 - p.sta, bc = badCatcher(s, t) ? BAD_C : 0;
+  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0;
   if (over <= 0) return [p.ctl - bc, p.vel, 0];
   return [Math.max(-10, p.ctl - bc - 10 * over), Math.max(-10, p.vel - 10 * over), over];
 }
@@ -669,6 +670,16 @@ function buntHit(s, dir) {
 
 /* 情蒐小組（季賽）：投手情蒐讓自家打者技巧 +INTEL，打者情蒐讓對方打者技巧 −INTEL */
 const INTEL = 1;
+/* 專注投球（季賽）：這個打席控球、球威 +2，體力每位打者多 3 點 */
+const FOCUS_UP = 2, FOCUS_STA = 3;
+function focusOK(s, t) { return !!(s.season && !isPP(s.teams[t].pitcher)); }
+function setFocus(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.focusArm = on ? d : null; return true; }
+function cpuFocus(s, d) {   // 電腦：關鍵時刻（得點圈有人或後段比分接近）對強打、而且體力還夠才用
+  const T = s.teams[d], P = PL[T.pitcher], B = PL[curBatter(s)], left = P.sta - T.bf;
+  if (!focusOK(s, d) || left < 4) return false;
+  const key = (s.bases[1] || s.bases[2]) || (s.inning >= 7 && closeGame(s));
+  return key && B.sk + B.pw * 1.75 >= 70 && rnd(s) < 0.7;
+}
 function intelSk(s, o, d) { const v = s.intel; if (!v) return 0; return (v[o] && v[o].p ? INTEL : 0) - (v[d] && v[d].b ? INTEL : 0); }
 
 /* ---------- 打擊 ---------- */
@@ -677,12 +688,15 @@ function bat(s, mode) {
   s.stole = false;
   const d = defT(s), o = offT(s), D = s.teams[d], O = s.teams[o];
   const bt = curBatter(s); O.li++; s.lastPA = { t: o, li: O.li, bt };
-  const B = PL[bt], P = PL[D.pitcher], [ctl, vel, over] = fatigue(s, d), tb = P.tb;
-  D.bf += grind ? 3 : 1; const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
+  const B = PL[bt], P = PL[D.pitcher], tb = P.tb;
+  let [ctl, vel, over] = fatigue(s, d);
+  const focus = s.focusArm === d && focusOK(s, d); s.focusArm = null;   // 專注投球：控球、球威 +2，多耗體力
+  if (focus) { ctl += FOCUS_UP; vel += FOCUS_UP; say(s, `${P.n} 專注投球！`); }
+  D.bf += (grind ? 3 : 1) + (focus ? FOCUS_STA / ((s.season && s.season.cost && s.season.cost[D.pitcher]) || 1) : 0); const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
   const SK = B.sk + intelSk(s, o, d) - (power ? 15 : grind ? 10 : hnr ? HNR_SK : 0), PW = B.pw + (power ? 10 : grind ? -10 : hnr ? -HNR_PW : 0);
   if (hnr) say(s, `打帶跑！${PL[s.bases[0]].n} 投手一出手就起跑`);
   const r1 = d100(s), d1 = r1 - ctl + SK;
-  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr };
+  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus };
   let res, pos = null, d2 = null, extra = 0;
   if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
@@ -1177,7 +1191,8 @@ function cpuPitching(s, t) {
   }
   const hook = PL[T.pitcher].sta + (T.usedP.length === 1 ? [2, 0, -3][tac(s, t, 'pc') + 1] : 0);   // 先發：投久多 2 人次、早換少 3 人次
   if (T.bf >= hook && T.pen.length) {
-    const best = T.pen.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
+    const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)), pool = rp.length ? rp : T.pen;   // 輪值投手最後才拿來後援
+    const best = pool.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
     changePitcher(s, t, best);
   }
 }
@@ -1382,7 +1397,7 @@ function summary(s) {      // 給後台的精簡紀錄
   };
 }
 
-const api = { TEST, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
+const api = { TEST, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
   act, review, noReview, diveChance, decisions, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
