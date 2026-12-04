@@ -790,7 +790,7 @@ function injRoll(s, t, id, p, why) {
   if (rnd(s) >= p) return false;
   hurt(s, t, id, restDays(s), why); return true;
 }
-const INJ_STEAL = 0.02, INJ_HOME = 0.015, INJ_HBP = 0.1;   // 盜壘 2%、本壘攻防 1.5%（跑者和守備員各自擲）、觸身球 10%
+const INJ_STEAL = 0.01, INJ_HOME = 0.015, INJ_HBP = 0.1;   // 盜壘 1%、本壘攻防 1.5%（跑者和守備員各自擲）、觸身球 10%
 function diveResolve(s, go) {
   const c = s.ctx, dv = c.dive, d = defT(s), f = fielder(s, c.pos), inf = !!INF[c.pos];
   if (!go) { const F = boxF(s, d, f.id, c.pos); F[0]++; return finishPA(s); }
