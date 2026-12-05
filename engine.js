@@ -318,7 +318,7 @@ function startHalf(s) {
   s.hs = { pa: s.pa, onb: onBase(s, o) };
   s.teams[defT(s)].align = { of: 'n', inf: false };
   emit(s, { k: 'half', inning: s.inning, top: s.top, off: o, def: defT(s), hn: halfName(s), text: `${s.inning} 局${halfName(s)}，${s.names[o]}進攻、${s.names[defT(s)]}防守` });
-  if (s.inning >= 10) {
+  if (s.inning >= 10 && !(s.season && s.season.noGhost)) {   // MLB 季後賽沒有突破僵局
     const T = s.teams[o]; const r = T.order[(T.li + 8) % 9];
     s.bases[1] = r; say(s, `突破僵局：${PL[r].n} 站上二壘`);
   }
@@ -500,6 +500,12 @@ function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
   }
   { const d = defT(s), pos = POS.slice().sort((a, b) => POS_ZH[b].length - POS_ZH[a].length).find(q => String(dfnName).startsWith(POS_ZH[q]));
     const fid = pos && s.teams[d].field[pos]; if (fid) { const F = boxF(s, d, fid, pos); F[3]++; if (!win) F[2]++; } }
+  if (runId && !win && s.notes) {   // 防守成功：本壘觸殺、壘間傳殺、撲接成功（盜壘有阻殺、雙殺另外算，不重複）
+    const t = defT(s), st = /盜/.test(what);
+    if (what === '撲接' || what === '撲接後傳一壘') s.notes.push({ k: 'dive', t });
+    else if (!st && /本壘/.test(what)) s.notes.push({ k: 'hout', t });
+    else if (!st && !/^雙殺|^偷點|^打帶跑/.test(what)) s.notes.push({ k: 'tout', t });
+  }
   const ovr = !!(s.force && s._dl && s.force.k === s._dl.length - 1);   // 挑戰推翻後的重播：不再擲骰動畫
   emit(s, { k: 'duel', what, runner: PL[runId].n, att, ra, dfnName, dfn, rd, win, extra: extra || '', labs, ovr });
   if (s._dl && s._dl.length) s._dl[s._dl.length - 1].evn = s.evn;   // 挑戰判決：記下這次對決的事件編號，畫面先停在這裡

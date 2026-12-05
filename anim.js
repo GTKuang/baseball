@@ -298,6 +298,7 @@ function batFlip(e, T, total) {
 }
 
 /* ---------- 音效（全部即時合成） ---------- */
+const ORGAN = !!(typeof window !== 'undefined' && window.YQ_LEAGUE && window.YQ_LEAGUE.organ);
 const Snd = {
   on: true, bgOn: true, ctx: null, dst: null, rev: null, nb: null, bg: null, beat: null, heatV: 0.3,
   unlock() {
@@ -336,11 +337,13 @@ const Snd = {
 
   /* ---- 基本音色 ---- */
   drumAt(t, amp, pan) {
+    if (ORGAN) return;   // MLB 球場沒有應援大鼓
     const c = this.ctx, o = c.createOscillator(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.25);
     const g = this.genv(t, 0.004, amp, 0.42); o.connect(g); this.out(g, 0.25, pan); o.start(t); o.stop(t + 0.5);
     const n = this.pink(t, 0.08), f = this.filt('lowpass', 380), g2 = this.genv(t, 0.002, amp * 0.5, 0.06); n.connect(f); f.connect(g2); this.out(g2, 0.2, pan);
   },
   sticksAt(t, amp, people) {   // 加油棒：很多人一起敲，時間有些微誤差
+    if (ORGAN) return this.clapAt(t, amp * 0.8, people);   // MLB 版：拍手取代加油棒
     for (let i = 0; i < people; i++) {
       const tt = t + Math.random() * 0.025, n = this.pink(tt, 0.09), f = this.filt('bandpass', 900 + Math.random() * 900, 2.5), g = this.genv(tt, 0.002, amp * (0.6 + Math.random() * 0.5), 0.07);
       n.connect(f); f.connect(g); this.out(g, 0.35, (Math.random() - 0.5) * 1.4);
@@ -361,7 +364,30 @@ const Snd = {
     ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(lvl * 0.5, t + att); ng.gain.linearRampToValueAtTime(0, t + dur);
     nz.connect(nf); nf.connect(ng); this.out(ng, 0.5);
   },
-  hornAt(t, notes) {   // 應援喇叭（自編旋律）
+  /* MLB 版：球場管風琴（多個泛音的正弦波＋輕微顫音）、觀眾拍手 */
+  organAt(t, notes) {
+    const c = this.ctx; let tt = t;
+    notes.forEach(([m, d, acc]) => {
+      const fr = 440 * Math.pow(2, (m - 69) / 12), g = c.createGain(), pk = acc ? 0.2 : 0.15;
+      g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(pk, tt + 0.012); g.gain.setValueAtTime(pk, tt + d * 0.85); g.gain.linearRampToValueAtTime(0, tt + d * 0.98);
+      this.out(g, 0.55);
+      const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 6.2; lg.gain.value = fr * 0.004; lfo.connect(lg); lfo.start(tt); lfo.stop(tt + d);
+      [[1, 1], [2, 0.6], [3, 0.35], [4, 0.25], [6, 0.12], [8, 0.08]].forEach(([h, a]) => {
+        const o = c.createOscillator(), og = c.createGain(); o.frequency.value = fr * h; og.gain.value = a / 2.4; lg.connect(o.frequency);
+        o.connect(og); og.connect(g); o.start(tt); o.stop(tt + d);
+      });
+      tt += d;
+    });
+    return tt;
+  },
+  clapAt(t, amp, people) {   // 觀眾一起拍手
+    for (let i = 0; i < people; i++) {
+      const tt = t + Math.random() * 0.03, n = this.pink(tt, 0.06), f = this.filt('bandpass', 1400 + Math.random() * 1200, 1.2), g = this.genv(tt, 0.002, amp * (0.6 + Math.random() * 0.5), 0.045);
+      n.connect(f); f.connect(g); this.out(g, 0.4, (Math.random() - 0.5) * 1.6);
+    }
+  },
+  hornAt(t, notes) {   // 應援喇叭（自編旋律）；MLB 版改成管風琴
+    if (ORGAN) return this.organAt(t, notes);
     const c = this.ctx; let tt = t;
     notes.forEach(([m, d, acc]) => {
       const fr = 440 * Math.pow(2, (m - 69) / 12), lp = this.filt('lowpass', 700, 2);
@@ -492,6 +518,7 @@ const Snd = {
       babble.forEach((f, i) => f.frequency.setTargetAtTime([350, 800, 1500][i] * (0.75 + Math.random() * 0.5), now, 0.15));
       if (now >= B.next) {   // 零星吶喊或敲棒
         if (Math.random() < 0.6) this.voicesAt(now + Math.random() * 0.2, 0.35 + Math.random() * 0.4, { n: 1 + Math.floor(Math.random() * 3), lvl: 0.08 + h * 0.12, v: 'aoe'[Math.floor(Math.random() * 3)], f0: 200 + Math.random() * 150, slide: 0.9 + Math.random() * 0.3, att: 0.05 });
+        else if (ORGAN) { if (Math.random() < 0.3) this.organAt(now, [[60 + [0, 2, 4, 7][Math.floor(Math.random() * 4)], 0.18], [67, 0.18], [72, 0.36, 1]]); }
         else { const k = 1 + Math.floor(Math.random() * 3); for (let j = 0; j < k; j++) this.sticksAt(now + j * 0.22, 0.06 + h * 0.08, 2); }
         B.next = now + (3.5 - h * 2.8) * (0.4 + Math.random());
       }
@@ -501,7 +528,8 @@ const Snd = {
         if (B.beatT < now) B.beatT = now + 0.05;
         while (B.beatT < now + 0.25) {
           const st = B.step % 8, tt = B.beatT;
-          if (PAT[st]) { this.drumAt(tt, 0.3 + h * 0.2, st % 2 ? 0.15 : -0.15); this.sticksAt(tt, 0.1 + h * 0.08, 5); }
+          if (PAT[st]) { if (ORGAN) this.clapAt(tt, 0.16 + h * 0.12, 8 + Math.floor(h * 8)); else { this.drumAt(tt, 0.3 + h * 0.2, st % 2 ? 0.15 : -0.15); this.sticksAt(tt, 0.1 + h * 0.08, 5); } }
+          if (ORGAN && st === 0 && B.bar % 4 === 0 && h >= 0.6) this.organAt(tt, [[67, e], [71, e], [74, e], [79, e * 2, 1], [74, e], [79, e * 3, 1]]);   // 自編的管風琴樂句
           if (st === 6 && B.bar % 2 === 1) this.voicesAt(tt, 0.32, { n: 14, lvl: 0.15 + h * 0.2, v: 'e', f0: 230, att: 0.03, slide: 1.05 });
           B.beatT += e; B.step++; if (st === 7) B.bar++;
         }

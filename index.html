@@ -69,7 +69,7 @@ p{margin:0 0 10px}
 .board table{border-collapse:collapse;width:100%;min-width:520px}
 .board th,.board td{padding:2px 6px;text-align:center;font-family:Oswald,sans-serif;font-size:20px}
 .board th{color:var(--mute);font-weight:500;font-size:14px}
-.board td:first-child,.board th:first-child{text-align:left;font-family:"Noto Sans TC";font-size:16px;font-weight:700;white-space:nowrap}
+.board td:first-child,.board th:first-child{text-align:left;font-family:"Noto Sans TC",system-ui,sans-serif;font-size:16px;font-weight:700;white-space:nowrap}
 .board td.tot{color:var(--gold);font-size:24px}
 .board tr.bat td:first-child::before{content:"▶ ";color:var(--gold)}
 /* 比賽 */
@@ -131,7 +131,7 @@ table.t.pt td:nth-child(8){grid-column:6;grid-row:1;text-align:right;color:var(-
 }
 .field{position:relative;background:var(--turf);border-radius:16px;border:1px solid var(--line);aspect-ratio:10/9;overflow:hidden}
 .field svg{position:absolute;inset:0;width:100%;height:100%}
-.field text{font-family:"Noto Sans TC";paint-order:stroke;stroke:#0b2a1b;stroke-width:3px}
+.field text{font-family:"Noto Sans TC",system-ui,sans-serif;paint-order:stroke;stroke:#0b2a1b;stroke-width:3px}
 .sit{position:absolute;left:10px;top:10px;display:flex;gap:8px;align-items:center;background:#0a2117cc;border-radius:10px;padding:6px 10px;font-weight:700}
 .outs i{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--red);margin-left:3px}
 .outs i.on{background:var(--red)}
@@ -253,6 +253,7 @@ textarea{width:100%;min-height:110px}
 .lbench{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
 .lbench .chip.b{margin:0;display:block}.lbench .chip.b span{white-space:normal}
 @media(max-width:760px){.lugrid{grid-template-columns:minmax(0,1fr)}.lohead .st,.chip.o .st{grid-template-columns:38px 38px 20px 26px 20px 56px;font-size:11px}}
+.tvb{max-height:70vh;overflow:auto}.tvb thead th{position:sticky;top:0;background:var(--card,#18271f);z-index:1}
 /* 三振主審 */
 .umpwrap{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:18;opacity:0;visibility:hidden}
 .umpwrap.on{visibility:visible;animation:umpin var(--ut,2.2s) ease forwards}
@@ -457,6 +458,8 @@ a.btn.go{background:var(--chalk);color:#0b2a1b;border-color:var(--chalk)}
 .movebox{border:2px solid #f2d06b;margin:12px 0 16px}.movebox h2{margin:0 0 6px}
 .avgpay{margin:4px 0 6px;padding:6px 10px;border-radius:8px;background:#fff6d6;border:1px solid #f0c94a;color:#5a4300}
 .avgpay b{font-size:1.1em}
+.avgpay.warn{background:#ffe9cc;border-color:#f0a040;color:#6a3a00}
+.avgpay.danger{background:#ffe0e0;border-color:#e05050;color:#8a1010}
 .modal .card.pinfo{background:#10291d;max-height:90vh;overflow:auto}
 .pinfo tr.mute td{color:var(--mute)}
 .pn{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
