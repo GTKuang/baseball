@@ -12,7 +12,7 @@
 <script src="../analytics.js"></script>
 <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 
-<title>Dice Skipper MLB</title>
+<title>Dice Skipper</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
@@ -236,6 +236,24 @@ textarea{width:100%;min-height:110px}
 .bench h3{margin-top:0}
 .bench{max-height:70vh;overflow:auto}
 @media(max-width:700px){.subgrid{grid-template-columns:minmax(0,1fr)}.bench{max-height:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}.bench h3{grid-column:1/-1;margin:0}.chip.b{margin:0}.chip.f{min-width:70px;padding:3px 5px;font-size:11px}.chip.f b{font-size:12px}.modal{padding:8px}.modal .card{max-height:94vh;max-height:calc(100dvh - 16px);padding:12px}}
+/* 季賽先發打線：拖曳 */
+.lugrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;align-items:start;margin-top:8px}
+.lued .subfield{max-width:520px}
+.lued .chip.f{min-width:78px}
+.lued .chip.f.empty{border-style:dashed;opacity:.8}
+.lued .chip.f.empty.tgt{border-color:var(--gold)}
+.lohead,.chip.o{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:6px;align-items:center}
+.lohead{font-size:11px;color:var(--mute);padding:0 8px 4px}
+.chip.o{margin-bottom:5px;padding:6px 8px}
+.chip.o .n{font-weight:700;color:var(--gold);text-align:center}
+.chip.o b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.o.empty{border-style:dashed;opacity:.7}
+.lohead .st,.chip.o .st{display:grid;grid-template-columns:42px 42px 24px 30px 24px 66px;text-align:right;gap:2px;font-style:normal}
+.lohead .st em,.chip.o .st em{font-style:normal}
+.lbench{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.lbench .chip.b{margin:0;display:block}.lbench .chip.b span{white-space:normal}
+@media(max-width:760px){.lugrid{grid-template-columns:minmax(0,1fr)}.lohead .st,.chip.o .st{grid-template-columns:38px 38px 20px 26px 20px 56px;font-size:11px}}
+.tvb{max-height:70vh;overflow:auto}.tvb thead th{position:sticky;top:0;background:var(--card,#18271f);z-index:1}
 /* 三振主審 */
 .umpwrap{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:18;opacity:0;visibility:hidden}
 .umpwrap.on{visibility:visible;animation:umpin var(--ut,2.2s) ease forwards}
@@ -440,17 +458,54 @@ a.btn.go{background:var(--chalk);color:#0b2a1b;border-color:var(--chalk)}
 .movebox{border:2px solid #f2d06b;margin:12px 0 16px}.movebox h2{margin:0 0 6px}
 .avgpay{margin:4px 0 6px;padding:6px 10px;border-radius:8px;background:#fff6d6;border:1px solid #f0c94a;color:#5a4300}
 .avgpay b{font-size:1.1em}
+.avgpay.warn{background:#ffe9cc;border-color:#f0a040;color:#6a3a00}
+.avgpay.danger{background:#ffe0e0;border-color:#e05050;color:#8a1010}
 .modal .card.pinfo{background:#10291d;max-height:90vh;overflow:auto}
 .pinfo tr.mute td{color:var(--mute)}
 .pn{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .pcard .bar.syel i{background:#f0c94a}.pcard .bar.syel .num{color:#f0c94a}
 .pcard .bar.sred i{background:#ff6b5e}.pcard .bar.sred .num{color:#ff6b5e}
+.poolpick{margin:12px 0;padding:10px 12px;border:1px solid var(--line, #2c5a43);border-radius:10px}
+.poolpick .acts{flex-wrap:wrap}
+.poolpick button.on{outline:2px solid #f0c94a}
+.poolpick button span{display:block;font-weight:400;font-size:12px;opacity:.8;margin-top:2px}
+.warnc{border-color:#f0c94a;background:rgba(240,201,74,.12);color:#ffe9a8}
+.warnc.danger{border-color:#ff6b5e;background:rgba(255,107,94,.16);color:#ffd2cc}
+.fin h3{margin:18px 0 6px}.mw{color:var(--gold);font-size:17px}.msub{margin:10px 0}.dchip{display:inline-flex;align-items:center;gap:4px;margin-right:14px;cursor:pointer}.tag.clinch{border-color:var(--gold);color:var(--gold);font-weight:700}.offer{border-color:var(--gold);background:rgba(242,208,107,.08)}.card.good{border-color:var(--good);background:rgba(127,220,154,.1)}
+.trrow{cursor:pointer;display:flex;gap:8px;align-items:flex-start}.trrow input{margin-top:5px;width:18px;height:18px;flex:none}.trrow.on{background:rgba(242,208,107,.14);border-color:var(--gold)}.trrow.lock{opacity:.55;cursor:not-allowed}.trteams button{display:flex;flex-direction:column;align-items:flex-start}.sm{font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.kpi{background:#0b2a1c;border:1px solid var(--line);border-radius:10px;padding:8px 10px}.kpi b{display:block;font-size:20px;margin:2px 0}@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:17px}}
+.pos{color:var(--good)}.neg{color:#ff8a80}
+.fchart{width:100%;height:auto;display:block;overflow:visible}
+.fchart .grid{stroke:var(--line);stroke-width:1;opacity:.55}.fchart .zero{stroke:var(--mute);stroke-width:1}
+.fchart .ax{fill:var(--mute);font-size:11px}.fchart .ax.warn{fill:#f0c94a}.fchart .ax.danger{fill:#ff6b5e}
+.fchart .ref{stroke-width:1.5;stroke-dasharray:6 4}.fchart .ref.warn{stroke:#f0c94a}.fchart .ref.danger{stroke:#ff6b5e}
+.fchart .sep{stroke:var(--mute);stroke-dasharray:2 3;opacity:.6}
+.fchart .cashl{fill:none;stroke:#338ced;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.fchart .area{fill:#338ced;opacity:.12}
+.fchart .enddot{fill:#338ced;stroke:var(--panel);stroke-width:2}.fchart .lbl{fill:var(--ink);font-size:12px;font-weight:700}
+.fchart .hit rect{fill:transparent}.fchart .hit .xh,.fchart .hit .dot{opacity:0}.fchart .hit .xh{stroke:var(--ink);stroke-width:1;opacity:0}
+.fchart .hit .dot{fill:#338ced;stroke:var(--panel);stroke-width:2}.fchart .hit.on .xh{opacity:.5}.fchart .hit.on .dot{opacity:1}.fchart .hit.on rect{fill:rgba(255,255,255,.05)}
+.binc{fill:#338ced;background:#338ced}.bout{fill:#e76624;background:#e76624}.fchart .netk{stroke:var(--ink);stroke-width:2}
+.fchart .binc,.fchart .bout{stroke:var(--panel);stroke-width:1}
+i.lg{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}i.lg.netk{height:2px;background:var(--ink);vertical-align:3px}
+.tscroll{overflow-x:auto}.stt th.sortable{cursor:pointer;user-select:none}.stt th.on{color:var(--gold)}.stt td,.stt th{padding:4px 6px}.ftab td.l,.ftab th.l{text-align:left}.ftab.cmp td.sm{white-space:normal;min-width:150px;text-align:left}.ftab.cmp td{vertical-align:middle}.ftab td.hi{color:var(--gold);font-weight:700}.tag.gin{border-color:var(--good);color:var(--good)}.tag.gout{border-color:#f3a073;color:#f3a073}
+.ftab{width:100%;border-collapse:collapse;font-size:14px}.ftab th{font-weight:500;color:var(--mute);text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.ftab th:first-child,.ftab td:first-child{text-align:left}
+.ftab td{padding:4px 8px;text-align:right;border-bottom:1px solid rgba(44,107,74,.45);white-space:nowrap}.ftab tr.hd td{color:var(--gold);font-weight:700;padding-top:10px}
+.ftab tr.sum td{font-weight:700;border-top:1px solid var(--mute)}.ftab tr.me td{background:rgba(242,208,107,.12)}
+.ftab td.barc{width:28%;min-width:80px}.ftab td.barc span{display:block;height:8px;border-radius:0 4px 4px 0;min-width:1px}
+.split{margin-bottom:12px}.fsb{display:flex;height:12px;gap:2px;margin:4px 0}.fsb span{display:block;height:100%}.fsb span:first-child{border-radius:4px 0 0 4px}.fsb span:last-child{border-radius:0 4px 4px 0}
+.vtip{position:fixed;z-index:999;display:none;pointer-events:none;background:#08241a;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;min-width:170px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.vtip .tr{display:flex;justify-content:space-between;gap:14px;padding-left:10px;color:var(--mute)}.vtip .tr.in,.vtip .tr.out,.vtip .tr.net{padding-left:0;color:var(--ink);margin-top:4px}
+.vtip .tr.in b{color:#7fb8f5}.vtip .tr.out b{color:#f3a073}.vtip .tr.net{border-top:1px solid var(--line);padding-top:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card.pick{outline:2px solid #f0c94a}
 </style>
 </head>
 <body>
 <div id="app" class="wrap"><p class="mute">Loading…</p></div>
 <script src="data.js"></script>
 <script src="season_data.js"></script>
+<script src="league.js"></script>
 <script src="engine.js"></script>
 <script src="season.js"></script>
 <script src="anim.js"></script>
