@@ -153,6 +153,9 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', '中職 2026 換成全新球員庫（六隊共 270 人，每隊野手 25、投手 20）。季賽模式改成三種玩法：中職 2026 直接開打（六隊照真實陣容，各挑出約 1000 萬月薪的 26 人開季，其餘變自由球員）、中職 2026 S 型選秀、夢幻台灣大聯盟。舊的中職季賽存檔可以照常繼續玩（沿用原本的球員和規則）。新球員庫的投手比打者強很多，投手的控球 −7、球威 −18 做了攻守平衡校正，季賽每隊每場約 9–10 分'],
+  ['2026/12/08', '快速比賽改用 2026 中職新球員庫：從六隊挑你的球隊和對手，名單照真實陣容（各隊最強的 26 人）自動排好先發和打序，不管薪水'],
+  ['2026/12/08', '修正：夢幻台灣大聯盟的頂級打者力量被誤壓（例如張泰山 38 變 31），已經還原，舊存檔也會自動補回；電腦判斷觸擊、代跑和排打序時，跑速會依球員庫換算，不會太看重跑速。夢幻聯盟打者偏強，投手控球 +3、球威 +7 做了攻守平衡校正（舊存檔會自動補上）'],
   ['2026/12/08', '季末調薪改版：個人月薪上限改成下一季球隊月薪上限的 15%（中職第二季約 128 萬，會跟著聯盟上限長；已經超過的人不減薪，但不會再加）；年紀大加薪打折：31–35 歲打 7 折、36 歲以上打 5 折，減薪照常。避免明星球員薪水滾雪球、最後被迫釋出'],
   ['2026/12/08', '季賽訓練與年齡改版：訓練只會進步或不變，不會退步；進步機會看那項能力在聯盟裡的等級，越高越難（後 25% 每週 20%，前 10% 只有 1.5%），31–35 歲減半、36 歲以上不再進步。退步改成每月老化：25 歲以下不退步，26–35 歲每個月每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每老一歲再 +1%。時光凍結艙的球員不會老化。投手不再標示先發或後援'],
   ['2026/12/08', '新增「快速比賽」：第一次玩推薦！挑一支已經組好的球隊直接對電腦打一場，整場不選秀，比賽中有教學提示說明每個按鈕（可以關掉）'],
@@ -323,23 +326,34 @@ function vSetup() {
   <p class="mute">開場雙方各擲一顆骰子，點數大的人決定先攻或後攻。先攻的一方每次選秀都先選。</p>
   ${poolPicker()}<button class="go" type="submit">開始</button></form></div>`;
 }
-/* ---------- 快速比賽（新手用）：挑一隊，名單已經組好，對電腦打一場，不選秀，有教學提示 ---------- */
+/* ---------- 快速比賽（新手用）：從 2026 中職六隊挑自己和對手，名單照真實陣容（各隊最強的 26 人），對電腦打一場，不選秀，有教學提示 ---------- */
 const QUICK = window.YQ_QUICK || [];
+const qid = id => 'SQ' + id.slice(2);   // 快速比賽用的球員編號（跟季賽的同一位球員分開，季賽練出來的數值不會混進來）
+let QREG = null;
+function quickReg() {   // 把快速比賽的球員登記到比賽引擎（讀回存檔時也要先登記）
+  if (QREG) return QREG;
+  const Q = S.poolPlayers ? S.poolPlayers() : { pl: {}, teams: {}, spk: 1 };
+  for (const id in Q.pl) PL[qid(id)] = Object.assign({}, Q.pl[id], { id: qid(id) });
+  return (QREG = Q);
+}
 function quickTeam(q) {
-  const D = window.YQ_DATA || { fielders: [], pitchers: [] };
-  return { f: q.f || D.fielders.filter(x => x.tm === q.tm).map(x => x.id), p: q.p || D.pitchers.filter(x => x.tm === q.tm).map(x => x.id) };
+  const Q = quickReg(), t = Q.teams[q.name]; if (!t) return { f: [], p: [] };
+  const ids = t.ids.map(qid), lu = { field: {}, order: t.lu.order.map(qid), sp: qid(t.lu.sp) };
+  for (const k in t.lu.field) lu.field[k] = qid(t.lu.field[k]);
+  return { f: ids.filter(id => PL[id].kind === 'F'), p: ids.filter(id => PL[id].kind === 'P'), lu };
 }
 function vQuick() {
-  const cards = QUICK.map((q, i) => { const r = quickTeam(q), top3 = r.f.concat(r.p).filter(id => PL[id]).sort((a, b) => PL[b].st - PL[a].st || PL[b].sc - PL[a].sc).slice(0, 3);
-    return `<button class="card lv" data-act="qstart" data-v="${i}"><b>${esc(q.name)}</b><span class="mute">野手 ${r.f.length} 人・投手 ${r.p.length} 人</span>${q.desc ? `<span>${esc(q.desc)}</span>` : ''}<span class="mute sm">代表球員：${top3.map(id => `${esc(PL[id].n)} ${stars(PL[id].st)}`).join('、')}</span></button>`; }).join('');
-  return `${top(true)}<h2>快速比賽</h2><p class="mute">第一次玩就從這裡開始！挑一支球隊，名單已經組好，直接對電腦打一場（整場不選秀）。比賽中會有教學提示，告訴你每個按鈕是什麼意思。對手從其他球隊隨機抽一隊。</p>
+  const mine = G.qa;
+  const cards = QUICK.map((q, i) => { if (i === mine) return ''; const r = quickTeam(q), all = r.f.concat(r.p), pay = all.reduce((a, id) => a + PL[id].sal, 0), top3 = all.sort((a, b) => PL[b].sc - PL[a].sc).slice(0, 3);
+    return `<button class="card lv" data-act="${mine == null ? 'qpick' : 'qstart'}" data-v="${i}"><b>${esc(q.name)}</b><span class="mute">野手 ${r.f.length} 人・投手 ${r.p.length} 人</span><span class="mute sm">先發投手：${esc(PL[r.lu.sp].n)}</span><span class="mute sm">代表球員：${top3.map(id => `${esc(PL[id].n)} ${stars(PL[id].st)}`).join('、')}</span></button>`; }).join('');
+  return `${top(true)}<h2>快速比賽</h2>${mine == null ? `<p class="mute">第一次玩就從這裡開始！從 2026 中職六隊挑兩隊直接對打：先選你的球隊，再選對手。名單照真實陣容排好（各隊最強的 26 人），整場不選秀、不用管薪水。比賽中會有教學提示，告訴你每個按鈕是什麼意思。</p><h3>選你的球隊</h3>`
+    : `<p>你的球隊：<b>${esc(QUICK[mine].name)}</b> <button class="sm" data-act="qback">重選</button></p><h3>選對手</h3>`}
   <div class="levels">${cards}</div>
   <p class="mute sm" style="margin-top:12px">熟悉玩法後，可以到「挑戰模式」體驗完整的選秀組隊，或到「季賽模式」經營一整季。</p>`;
 }
-function startQuick(i) {
-  const others = QUICK.map((_, k) => k).filter(k => k !== i), j = others[Math.floor(Math.random() * others.length)];
-  track('start-quick');
-  G.s = E.newGame({ mode: 'cpu', level: 0, names: [QUICK[i].name, QUICK[j].name], seed: (Math.random() * 2 ** 31) | 0, quick: [quickTeam(QUICK[i]), quickTeam(QUICK[j])] });
+function startQuick(i, j) {
+  track('start-quick'); const Q = quickReg(); G.qa = null;
+  G.s = E.newGame({ mode: 'cpu', level: 0, names: [QUICK[i].name, QUICK[j].name], seed: (Math.random() * 2 ** 31) | 0, spk: Q.spk, quick: [quickTeam(QUICK[i]), quickTeam(QUICK[j])] });
   G.seen = 0; G.cur = null; G.recorded = false; G.lu = null; G.modal = null; G.paused = false; G.tips = ld('yq_tips') !== false;
   E.coinRoll(G.s); G.view = 'coin'; render(); pump();
 }
@@ -372,7 +386,7 @@ function vRules() {
   <h3>戰術</h3><p>盜二壘、盜三壘、一三壘雙盜壘（守方選觸殺二壘、傳本壘或不傳球；不傳球時一壘跑者直接上二壘，不記盜壘）、犧牲觸擊、強迫取分、偷點、高飛犧牲打、安打後最前面的跑者多搶一個壘；一壘有人的內野滾地球可抓雙殺：先傳二壘和一壘跑者對決（二遊接球肩膀 +70、一三壘手 +50，失手就是野手選擇全員安全），再轉傳一壘和打者對決（肩膀 +20，左打者離一壘較近，跑者 +5）；三壘有人時進攻方先決定三壘跑者要不要衝本壘（滿壘被迫跑），衝的話防守方可傳本壘，此時第二顆骰子離 50 每差 1 點，守備員肩膀 −1。</p>
   <h3>捕手</h3><p>守位清單裡沒有捕手的人去蹲捕，投手的控球 −5。</p>
   <h3>受傷</h3><p>撲接後擲受傷骰（照原本規則）。另外：投手的四壞裡約一成是觸身球，被打中有 10% 會受傷；盜壘 1%、本壘攻防 1.5%，跑者和觸殺的守備員（盜二壘是游擊手、盜三壘是三壘手、本壘是捕手）各自有這個機率受傷；投手體力條變紅（剩 3 點以下：先發剩 3 人次、後援剩 1 人次）時每位打者 0.2%、體力透支時每位打者 1% 會受傷並立刻換下。帶傷上場（沒人可換）的野手技巧、力量、跑速 −5，投手控球、球威 −3。受傷後休息 1～6 場（1 場 35%、2 場 25%、3 場 17%、4 場 11%、5 場 7%、6 場 5%），休養中的投手體力不恢復。季賽野手連續先發超過 10 場，每多一場受傷機會 +1%（最多 8%），可以開自動輪休；運動傷害醫療團隊讓受傷少休 1 場。
-  <h3>季賽模式</h3><p>六隊從 2026 中職 178 位野手、131 位投手中 S 型選秀，名單總人數上限 28 人（野手至少 10、投手至少 7 人，其餘自由分配），月薪總額上限：開季選秀時 700 萬，開季後放寬到 800 萬，之後每年 +50 萬。開局資金 1000 萬，每 4 場發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的表現賺門票收入，進攻和防守一樣重要。進攻：安打、長打、全壘打、首打席全壘打、得分、盜壘；防守：零失分的局數、三振、雙殺、三上三下、優質先發（先發投滿 6 局、失分 3 分以內）、本壘觸殺跑者 3 萬、壘間傳殺跑者 1.5 萬、撲接成功 1 萬。另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 0.7 萬、雙響砲 2 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 2 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。從第 3 季起，所有比賽收入跟著全聯盟的平均月薪同比例成長（平均月薪比第 2 季開幕時多 10%，收入就多 10%）。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：投手不分先發、後援，看怎麼用。這場先發每面對一位打者 −1、後援 −3；恢復看上一場出賽的角色：上一場先發休第 1 天 +8、第 2 天 +10、第 3 天 +12…（中間有上場就重算），上一場後援每天 +14；上限最高 35。專注投球：防守時可以選，這位打者控球、球威 +2，體力每位多 −3。牛棚熱身：下令扣 1 點、2 個打席後熱好，熱好可待命 5 個打席（之後每 5 個打席自動再扣 1 點），沒熱好就上場前 2 位打者控球、球威 −5；局首換投和受傷換投不罰。比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手要多消耗 2 點體力（比賽中算面對 3 位打者；季賽體力先發扣 3 點、後援扣 4 點）。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步（訓練不會退步）。每天最多補進一筆（簽自由球員、簽洋將或交易換來球員）。年齡：訓練進步的機會看那項能力在聯盟的等級（後 25% 每週 20%、25–50% 12%、50–75% 7%、75–90% 3.5%、前 10% 1.5%），31–35 歲減半，36 歲以上不再進步；退步改成每月老化：25 歲以下不退步，26–35 歲每個月每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每老一歲再 +1%（野手：技巧、力量、跑速、肩膀、守備範圍；投手：控球、球威、體力上限、三振區），每季長一歲。收入分享：每場門票收入 20% 進聯盟基金，每月平均分給六隊。新秀選秀一年兩次：上半季結束時（依上半季戰績）和休賽季（依全年戰績），每一輪都由戰績最差的先選，每次 20 位新秀，每隊最多 3 位，沒被選的新秀離開；新秀第一年訓練進步機會較高。聯盟補助：每月全年戰績最後一名 200 萬、倒數第二名 100 萬。交易：每週可以向一支球隊提出一次交易，每邊最多 3 位球員、可加 300 萬以內現金，交易後兩隊都要符合最低人數、月薪上限、洋將上限和捕手規定；9 月起到季後賽結束禁止交易，休賽季調薪階段可以交易。季末依表現自動調薪（單年最多 ±25%${S.SAL_CAP_PCT ? '；31–35 歲加薪打 7 折、36 歲以上打 5 折；個人月薪上限是下一季球隊月薪上限的 15%，超過的人不減薪但不會再加' : ''}），薪資超過上限要釋出或交易球員。</p>
+  <h3>季賽模式</h3><p>三種玩法：中職 2026 直接開打（六隊照真實陣容，每隊挑出約 1000 萬月薪的 26 人開季）、中職 2026 S 型選秀（六隊從 270 位球員選秀）、夢幻台灣大聯盟（12 隊從歷代球星選秀）。名單總人數上限 28 人（野手至少 10、投手至少 7 人，其餘自由分配），中職 2026 月薪總額上限：選秀時 945 萬，開季後 1080 萬，之後每年約 +68 萬。開局資金 1350 萬，每 4 場發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的表現賺門票收入，進攻和防守一樣重要。進攻：安打、長打、全壘打、首打席全壘打、得分、盜壘；防守：零失分的局數、三振、雙殺、三上三下、優質先發（先發投滿 6 局、失分 3 分以內）、本壘觸殺跑者 3 萬、壘間傳殺跑者 1.5 萬、撲接成功 1 萬。另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 0.7 萬、雙響砲 2 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 2 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。從第 3 季起，所有比賽收入跟著全聯盟的平均月薪同比例成長（平均月薪比第 2 季開幕時多 10%，收入就多 10%）。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：投手不分先發、後援，看怎麼用。這場先發每面對一位打者 −1、後援 −3；恢復看上一場出賽的角色：上一場先發休第 1 天 +8、第 2 天 +10、第 3 天 +12…（中間有上場就重算），上一場後援每天 +14；上限最高 35。專注投球：防守時可以選，這位打者控球、球威 +2，體力每位多 −3。牛棚熱身：下令扣 1 點、2 個打席後熱好，熱好可待命 5 個打席（之後每 5 個打席自動再扣 1 點），沒熱好就上場前 2 位打者控球、球威 −5；局首換投和受傷換投不罰。比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手要多消耗 2 點體力（比賽中算面對 3 位打者；季賽體力先發扣 3 點、後援扣 4 點）。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步（訓練不會退步）。每天最多補進一筆（簽自由球員、簽洋將或交易換來球員）。年齡：訓練進步的機會看那項能力在聯盟的等級（後 25% 每週 20%、25–50% 12%、50–75% 7%、75–90% 3.5%、前 10% 1.5%），31–35 歲減半，36 歲以上不再進步；退步改成每月老化：25 歲以下不退步，26–35 歲每個月每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每老一歲再 +1%（野手：技巧、力量、跑速、肩膀、守備範圍；投手：控球、球威、體力上限、三振區），每季長一歲。收入分享：每場門票收入 20% 進聯盟基金，每月平均分給六隊。新秀選秀一年兩次：上半季結束時（依上半季戰績）和休賽季（依全年戰績），每一輪都由戰績最差的先選，每次 20 位新秀，每隊最多 3 位，沒被選的新秀離開；新秀第一年訓練進步機會較高。聯盟補助：每月全年戰績最後一名 200 萬、倒數第二名 100 萬。交易：每週可以向一支球隊提出一次交易，每邊最多 3 位球員、可加 300 萬以內現金，交易後兩隊都要符合最低人數、月薪上限、洋將上限和捕手規定；9 月起到季後賽結束禁止交易，休賽季調薪階段可以交易。季末依表現自動調薪（單年最多 ±25%${S.SAL_CAP_PCT ? '；31–35 歲加薪打 7 折、36 歲以上打 5 折；個人月薪上限是下一季球隊月薪上限的 15%，超過的人不減薪但不會再加' : ''}），薪資超過上限要釋出或交易球員。</p>
   <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，如果雙方點數相差 10 點以內，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
   <h3>打帶跑</h3><p>一壘有人、二壘沒人時可以選「打帶跑」（兩出局也可以）：投手一出手一壘跑者就起跑，打者技巧 −2、力量 −4。內野滾地球不會被雙殺（跑者安全上二壘）；一壘安打時一壘跑者直接上三壘，二壘安打時直接跑回本壘。風險：三振時跑者要和捕手對決盜二壘，外野飛球被接殺時跑者要和外野手對決趕回一壘（跑者 −20），失敗都會變成雙殺。跑者越快、打者越不是強打者越划算。</p>
   <h3>強振</h3><p>打擊前可以選擇「強振」：這個打席技巧 −15、力量 +10。三振會變多、四壞球變少，但打得出去時長打機會變大。適合兩出局壘上無人、或落後需要長打的時候賭一把。</p>
@@ -894,7 +908,7 @@ function saveCard() {
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.curCap(L), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
   const oth = LGS.find(x => x.id !== LGID);   // 中職版：可以直接切到另一個聯盟，兩邊進度都保留
-  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span>${oth ? ` <button class="sm lgsw" data-act="slg" data-v="${oth.id}" title="這邊的進度會保留">🔁 切換到${esc(oth.title)}</button>` : ''}</div>
+  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span>${oth ? ` <button class="sm lgsw" data-act="slg" data-v="${oth.id}" title="這邊的進度會保留">🔁 切換到${oth.id === 'tw' ? esc(oth.title) : '中職 2026'}</button>` : ''}</div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>月薪 <b class="num ${pay > cap ? 'tired' : ''}">${pay}</b>／上限 ${cap} 萬</span><span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' && cashZone(T.cash) ? `<div class="card warnc ${cashZone(T.cash) === 2 ? 'danger' : ''}">${cashZone(T.cash) === 2 ? `⚠️ <b>資金危險：只剩 ${money(T.cash)}</b>。現金變成負的就會經營結束！建議先關掉啦啦隊、解約教練，或釋出高薪球員；也可以先手動存檔。` : `⚠️ <b>資金偏低：${money(T.cash)}</b>，請小心理財，留意每週薪水和維護費（每週約 ${money(S.payroll(L, t) / 4 + S.upkeep(L, t))}）。`}</div>` : ''}
   ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行'], ['mgmt', '球隊管理']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
@@ -915,10 +929,12 @@ function vSeason() {
 }
 function vSeasonSetup() {
   const pickT = Math.min(S.NT - 1, +ld('yq_steam') || 0);
-  const tw = LGID === 'tw';
+  const tw = LGID === 'tw', open = sOpen(), preset = open === 'preset';
+  if (S.useScale) S.useScale(null);   // 表單上的金額用新球員庫的刻度（讀著舊存檔時，最後再切回去）
   const TWP = { f: ((window.YQ_TW || {}).fielders || []).length, p: ((window.YQ_TW || {}).pitchers || []).length };   // 夢幻聯盟球員池人數
-  const lgPick = LGS.length ? `<p><label>選擇聯盟</label></p><div class="steam" role="radiogroup" aria-label="選擇聯盟">${LGS.map(x => `<label class="dchip"><input type="radio" name="slg" value="${x.id}" data-act="slg" data-v="${x.id}"${x.id === LGID ? ' checked' : ''}> <b>${esc(x.title)}</b> <span class="mute sm">${esc(x.sub)}</span></label>`).join(' ')}</div>
-  <p class="mute sm">兩個聯盟的季賽存檔分開，切換不會蓋掉另一邊的進度。</p>` : '';
+  const CPP = { f: ((window.YQ_CP26 || {}).fielders || []).length, p: ((window.YQ_CP26 || {}).pitchers || []).length };   // 中職 2026 球員庫人數
+  const lgPick = LGS.length ? `<p><label>選擇玩法</label></p><div class="steam" role="radiogroup" aria-label="選擇玩法">${LGS.map(x => { const v = x.id + ':' + x.open; return `<label class="dchip"><input type="radio" name="slg" value="${v}" data-act="slg" data-v="${v}"${x.id === LGID && x.open === open ? ' checked' : ''}> <b>${esc(x.title)}</b> <span class="mute sm">${esc(x.sub)}</span></label>`; }).join(' ')}</div>
+  <p class="mute sm">中職 2026 的兩種玩法共用一份季賽存檔；夢幻台灣大聯盟的存檔分開，切換不會蓋掉另一邊的進度。</p>` : '';
   return `${top(true)}<div class="card" style="max-width:640px"><h2>季賽模式</h2>
   <form id="seasonForm">${lgPick}<p><label>選擇你要經營的球隊</label></p>
   <div class="steam" role="radiogroup" aria-label="選擇球隊">${S.TEAM_NAMES.map((n, i) => `<label class="dchip"><input type="radio" name="steam" value="${i}"${i === pickT ? ' checked' : ''}> ${esc(n)}${S.DIVS ? ` <span class="mute sm">${esc(S.DIVS[S.divOf(i)].n)}</span>` : ''}</label>`).join(' ')}</div>
@@ -930,15 +946,17 @@ function vSeasonSetup() {
     <li>一季 ${S.DAYS} 場，全部三連戰：同區對手各打 ${S.LG.pc.div * S.LG.series} 場，其他區對手各 ${S.LG.pc.lg * S.LG.series} 場。</li>
     <li>季後賽 6 隊：4 個分區冠軍＋2 個外卡。戰績最好的兩個分區冠軍輪空；第 3 種子對第 6、第 4 種子對第 5 打外卡賽（三戰兩勝），四強賽五戰三勝，台灣大賽七戰四勝。</li>
     <li>球星月薪比較高，所以月薪上限（選秀時 ${S.capOf(1) - S.DRAFT_ROOM} 萬、開季後 ${S.capOf(1)} 萬）、門票收入、開局資金（${S.START_CASH} 萬）都比中職高。每週（4 場）發一次薪水，現金變負的就出局。訓練、調薪、交易、自由球員、新秀選秀都跟中職季賽一樣。</li>` : `
-    <li>六隊用 2026 中職 178 位野手、131 位投手 S 型選秀，名單總人數上限 ${S.MAXT} 人，至少野手 ${S.MINF}、投手 ${S.MINP} 人，選秀時月薪總額上限 700 萬，開季後放寬到 800 萬，可以靠自由球員、球探或交易補強（每年再 +50 萬）。</li>
+    <li>${preset ? `六隊照 2026 中職真實陣容（每隊 45 人），各挑出約 ${S.LG.presetPay || 1000} 萬月薪的 26 人（野手 15、投手 11）直接開季，其餘球員變成自由球員。` : `六隊從 2026 中職 ${CPP.f + CPP.p} 位球員（野手 ${CPP.f}、投手 ${CPP.p}）S 型選秀，選秀時月薪總額上限 ${S.capOf(1) - S.DRAFT_ROOM} 萬，沒選到的變成自由球員。`}名單總人數上限 ${S.MAXT} 人，至少野手 ${S.MINF}、投手 ${S.MINP} 人；開季後月薪總額上限 ${S.capOf(1)} 萬（每年再 +${S.capOf(2) - S.capOf(1)} 萬），可以靠自由球員、球探或交易補強。</li>
     <li>開局資金 ${S.START_CASH} 萬，每週（4 場）發一次薪水；每場依進攻（安打、全壘打、得分、盜壘）和防守（零失分局、三振、雙殺、本壘觸殺、優質先發）賺門票收入，兩邊一樣重要；主場收入較多，輸贏不影響收入，收入每季跟著聯盟平均薪資成長。現金變負的就出局。</li>
     <li>一季 ${S.DAYS} 場，全部三連戰；上下半季各 ${S.HALF} 場。兩個半季冠軍加上全年勝率最好的另一隊打季後賽，冠軍打七戰四勝的台灣大賽。</li>
     <li>每場可以親自指揮或快速模擬，也能一次模擬一週、一個月。投手體力：這場先發每位打者 −1、後援 −3（專注投球多 −3）；恢復看上一場的角色：上一場先發休第 1 天 +8、第 2 天 +10、第 3 天 +12…，上一場後援每天 +14。</li>
     <li>每位球員可以設定訓練項目，每週擲骰可能進步，能力在聯盟越高越難進步；26 歲起每月會老化，越老退越多。季末依表現自動調薪（單年最多 ±25%${S.SAL_CAP_PCT ? `，31 歲起加薪打折，個人月薪上限是球隊上限的 ${Math.round(S.SAL_CAP_PCT * 100)}%` : ''}）。</li>`}
   </ul>
   ${G.L0 ? `<p class="tired">已經有一個進行中的季賽，開新的會蓋掉它。</p>` : ''}
-  <div class="row"><button class="go" type="submit">${S.LG.preset ? '開始球季' : '開始選秀'}</button>${G.L0 && G.L0.phase !== 'over' ? '<button type="button" data-act="scancel">取消，回到目前的季賽</button>' : ''}</div></form></div>`;
+  <div class="row"><button class="go" type="submit">${preset ? '開始球季' : '開始選秀'}</button>${G.L0 && G.L0.phase !== 'over' ? '<button type="button" data-act="scancel">取消，回到目前的季賽</button>' : ''}</div></form></div>${(S.useScale && (G.L0 || G.L) ? (S.useScale(G.L0 || G.L), '') : '')}`;
 }
+/* 季賽開季方式：中職可以「直接開打」或「S 型選秀」，夢幻聯盟只有選秀 */
+function sOpen() { if (LGID === 'tw' || !LGS.length) return S.LG.preset ? 'preset' : 'draft'; const o = G.sopen || ld('yq_open'); return o === 'draft' ? 'draft' : 'preset'; }
 /* 選秀 */
 function sPoolTable(ids, act, can, extra) {
   const L = G.L;
@@ -1652,7 +1670,9 @@ function seasonBack() {
 function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
-    case 'slg': if (v && v !== LGID) { if (G.L) saveL(); sv('yq_lg', v); sv('yq_goseason', true); location.reload(); } return true;   // 換聯盟：重新載入網頁
+    case 'slg': { const [id, op] = String(v || '').split(':');   // 玩法：聯盟不同就重新載入網頁；中職兩種玩法之間只換開季方式
+      if (op) { G.sopen = op; sv('yq_open', op); }
+      if (id && id !== LGID) { if (G.L) saveL(); sv('yq_lg', id); sv('yq_goseason', true); location.reload(); } else render(); return true; }
     case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
     case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'srestart': {
@@ -1757,6 +1777,7 @@ function seasonClick(a, v) {
 /* ---------- 主繪製 ---------- */
 function render() {
   if (G.view !== 'play') try { document.body.classList.remove('offtint'); } catch (e) { }
+  if (G.s) { if (G.s.quick) quickReg(); E.useGame(G.s); }   // 讀回的快速比賽要先登記球員；跑速刻度跟著這場比賽
   let html = '';
   const s = G.s;
   const v = G.view;
@@ -1788,6 +1809,7 @@ function delay(e) {
 }
 function pump() {
   const s = G.s; if (!s || G.busy || G.paused) return;
+  E.useGame(s);
   const stop = s.rev && s.rev.evn ? s.rev.evn : Infinity;   // 等挑戰判決時，畫面停在那次對決，之後的換局等事件先不播
   const e = s.ev.find(x => x.n > G.seen && x.n <= stop);
   if (e && s.phase !== 'coin') {
@@ -1955,8 +1977,10 @@ app.addEventListener('click', ev => {
     case 'home': window.YQA.stop(); G.paused = true; if (G.s && G.s.season) { G.s = null; G.view = G.L ? 'season' : 'home'; G.sv = 'hub'; G.modal = null; render(); break; } if (G.s && G.s.phase !== 'final') G.saved = G.s; G.view = 'home'; G.modal = null; render(); break;
     case 'resume': G.paused = false; G.s = G.saved; G.seen = G.s.evn; G.cur = null; G.recorded = false; G.view = G.s.phase; render(); pump(); break;
     case 'levels': G.view = 'levels'; render(); break;
-    case 'quick': G.view = 'quick'; render(); break;
-    case 'qstart': startQuick(+v); break;
+    case 'quick': G.view = 'quick'; G.qa = null; render(); break;
+    case 'qpick': G.qa = +v; render(); break;
+    case 'qback': G.qa = null; render(); break;
+    case 'qstart': if (G.qa != null) startQuick(G.qa, +v); break;
     case 'tipsoff': G.tips = false; sv('yq_tips', false); render(); break;
     case 'tipson': G.tips = true; sv('yq_tips', true); toast('教學提示已開啟'); break;
     case 'rules': G.view = 'rules'; render(); break;
@@ -2057,7 +2081,7 @@ app.addEventListener('submit', ev => {
     const names = S.TEAM_NAMES.slice(); if (n0) names[c] = names.some((x, i) => i !== c && x === n0) ? n0 + '隊' : n0;
     track('season-new');
     const df = +(((document.querySelector && document.querySelector('input[name=sdiff]:checked')) || {}).value || 0); sv('yq_diff', String(df));
-    G.L = S.newLeague({ seed: (Math.random() * 2 ** 31) | 0, names, diff: df, human: c }); G.sf = { kind: 'F', pos: 'all', sort: 'sc' }; G.sv = 'hub'; G.view = 'season';
+    G.L = S.newLeague({ seed: (Math.random() * 2 ** 31) | 0, names, diff: df, human: c, preset: sOpen() === 'preset' }); G.sf = { kind: 'F', pos: 'all', sort: 'sc' }; G.sv = 'hub'; G.view = 'season';
     runCpuDraft(); return;
   }
   if (ev.target.id === 'setupForm') {

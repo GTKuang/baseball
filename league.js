@@ -19,13 +19,13 @@
     // 開季照一般季賽選秀（12 隊從球員池輪流選）；preset: true 可改成直接分隊
   };
   var lg = null; try { lg = JSON.parse(localStorage.getItem('yq_lg')); } catch (e) { }
-  window.YQ_LGS = [{ id: 'cpbl', title: '中職 6 隊', sub: '2026 中職真實球隊，開季選秀組隊' }, { id: 'tw', title: '夢幻台灣大聯盟 12 隊', sub: '歷代球星選秀，北中南東四區' }];
+  /* 季賽三種玩法：中職 2026 直接開打、中職 2026 選秀（同一個聯盟、同一份存檔，只差開季方式）、夢幻台灣大聯盟 */
+  window.YQ_LGS = [{ id: 'cpbl', open: 'preset', title: '中職 2026・直接開打', sub: '六隊照 2026 真實陣容，每隊約 1000 萬月薪、26 人直接開季' },
+    { id: 'cpbl', open: 'draft', title: '中職 2026・S 型選秀', sub: '六隊從 2026 中職 270 位球員 S 型選秀組隊' },
+    { id: 'tw', open: 'draft', title: '夢幻台灣大聯盟 12 隊', sub: '歷代球星選秀，北中南東四區' }];
   window.YQ_LGID = lg === 'tw' ? 'tw' : 'cpbl';
+  if (lg !== 'tw') window.YQ_LEAGUE = { id: 'cpbl', title: '中職 2026', dataVar: 'YQ_CP26', payK: 1.35, presetPay: 1000 };   // 中職：2026 新球員庫（cpbl_data.js）；直接開打每隊挑約 1000 萬的 26 人
   if (lg === 'tw') { window.YQ_LEAGUE = TW; if (typeof document !== 'undefined' && document.write && !window.YQ_TW) document.write('<script src="tw_data.js"><\/script>'); }   // 只有選夢幻聯盟時才載入球員池
 })();
-/* 快速比賽（新手用）：可以挑的隊伍。每隊 { name, desc, f: [野手編號], p: [投手編號] }；
-   還沒有正式名單時用 tm（data.js 裡的球隊簡稱）把那一隊的球員全部帶進來 */
-window.YQ_QUICK = [
-  { name: '中信兄弟', tm: '兄弟' }, { name: '統一7-ELEVEn獅', tm: '統一' }, { name: '樂天桃猿', tm: '樂天' },
-  { name: '富邦悍將', tm: '富邦' }, { name: '味全龍', tm: '味全' }, { name: '台鋼雄鷹', tm: '台鋼' }
-];
+/* 快速比賽（新手用）：六隊用 2026 中職新球員庫（cpbl_data.js 的各隊名單），不管薪水，各隊挑最強的 26 人 */
+window.YQ_QUICK = ['中信兄弟', '統一7-ELEVEn獅', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'].map(name => ({ name }));
