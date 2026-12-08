@@ -1001,7 +1001,9 @@ function vSHub() {
     <p>Taiwan Series (best of 7): ${P.ts ? `${TN(P.ts.hi)} <b class="num">${P.ts.w[0]}</b> : <b class="num">${P.ts.w[1]}</b> ${TN(P.ts.lo)}` : `${TN(P.seed1)} awaits an opponent`}</p>${P.done ? `<p class="money">🏆 Champions: ${TN(P.champ)}</p>` : ''}</div>` : '';
   const key = L.day < S.HALF ? 'h1' : 'h2';
   const mine = L.log.filter(it => it.a === me || it.h === me).slice(0, 10);
-  return `<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${next}${L.offer ? offerCard() : ''}${po}
+  const myPay = S.payroll(L, me), myTax = S.LUX && L.phase !== 'draft' ? S.luxTax(L, myPay) : 0;   // 月薪超過稅線：提醒要繳豪華稅、怎麼降
+  const luxNote = myTax ? `<div class="card" style="border-color:#c9a227"><h3>⚠️ Payroll over the luxury tax line</h3><p>Your payroll is <b>${$M(myPay)}</b>; the tax line is ${$M(S.curCap(L))}, so you pay a luxury tax of <b class="tired">${money(myTax)}</b> a month (taken with the weekly payroll).</p><p class="mute">To pay less: release bench players you do not need in Roster and Training, or trade high salaries for cheaper players. Below the line you pay nothing and get a share of the tax other teams pay.</p><button class="ghost" data-act="sv" data-v="roster">Adjust roster</button></div>` : '';
+  return `<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${next}${luxNote}${L.offer ? offerCard() : ''}${po}
   ${L.rec ? (S.DIVS ? '' : standTable(L.phase === 'regular' ? key : 'year', L.phase === 'regular' ? (key === 'h1' ? 'First-half standings' : 'Second-half standings') : 'Season standings')) : ''}
   </div><div style="display:grid;gap:12px;align-content:start">
   <div class="card"><h3>Recent games</h3>${mine.length ? mine.map(gameLine).join('') : '<span class="mute">No games yet</span>'}</div>
@@ -1539,7 +1541,7 @@ function vSOff() {
     <div class="plist">${aw.map(a => `<div class="mrow ${a.t === t ? 'mine' : ''}"><b class="ml">${esc(a.label)}</b><span class="mn">${esc(a.n)} <span class="mute">${a.t == null ? 'Free agent' : esc(TN(a.t))}</span></span><span class="ms">${esc(a.val)}・<b class="num">${$M(a.amt)}</b></span></div>`).join('')}</div>
     <p class="mute" style="margin-top:6px">Bonuses go to the player's club. The Gold Glove goes by fielding success at the position: (catches and putouts + throwing duels won) ÷ (chances + throwing duels).</p></div>`; })() : '';
   if (step === 'raise') {
-    const cap = S.capOf(L.year + 1), pay = S.payroll(L, t), R = L.off.raises || {};
+    const line = S.capOf(L.year + 1), cap = S.LUX ? Math.round(line * S.LUX.hard) : line, pay = S.payroll(L, t), R = L.off.raises || {}, ntax = S.LUX ? S.luxTaxLine(line, pay) : 0;   // 豪華稅：下一季硬上限才擋，超過稅線只是要繳稅
     const rows = T.roster.slice().sort((a, b) => (R[b] ? R[b].to - R[b].from : 0) - (R[a] ? R[a].to - R[a].from : 0)).map(id => {
       const p = L.pl[id], r = R[id], st0 = L.stats[id];
       const perf = p.kind === 'F' ? (st0 && st0.ab ? `${(st0.h / st0.ab).toFixed(3).replace(/^0/, '')}・${st0.hr} HR` : '—') : (st0 && st0.outs ? `${st0.w || 0}-${st0.l || 0} L · ${(st0.r * 27 / st0.outs).toFixed(2)}` : '—');
@@ -1551,7 +1553,7 @@ function vSOff() {
     const lg = Object.entries(R).filter(([id, r]) => r.to > r.from && L.pl[id]).sort((a, b) => (b[1].to - b[1].from) - (a[1].to - a[1].from)).slice(0, 6)
       .map(([id, r]) => `<div class="mute sm">${esc(L.pl[id].n)} (${L.own[id] != null ? TN(L.own[id]) : 'Free agent'})${r.from} → ${$M(r.to)}</div>`).join('');
     return `${head}${awCard}<div class="card"><h2>Performance-based salaries</h2><p class="mute">Every player's salary adjusts automatically based on this season (up to ±${Math.round(S.RAISE_MAX * 100)}% a year): hitters by OPS rank among qualified players, plus home runs and steals; starters by ERA rank, plus wins and strikeouts; relievers by ERA, saves and holds; award winners get an extra raise. Poor seasons or too few games mean a pay cut. ${S.SAL_CAP_PCT ? `Raises are scaled to 70% for ages 31–35 and 50% from 36 on (pay cuts are not). A player's salary is limited to ${Math.round(S.SAL_CAP_PCT * 100)}% of next season's team payroll cap (now ${$M(S.salMax(L))}); players already above it keep their pay but get no raise. ` : ''}Training no longer affects salaries.</p>
-    <p>Payroll after raises: <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / next season's cap ${$M(cap)}${pay > cap ? ` <b class="neg">Over by ${$M(pay - cap)}; release or trade players before continuing</b>` : ''}</p>
+    <p>Payroll after raises: <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / ${S.LUX ? `next season tax line ${$M(line)} · hard cap ${$M(cap)}` : `next season's cap ${$M(cap)}`}${pay > cap ? ` <b class="neg">Over by ${$M(pay - cap)}; release or trade players before continuing</b>` : ntax ? `  <b class="tired">luxury tax next season: about ${money(ntax)}</b> a month (release or trade high salaries to lower it)` : ''}</p>
     ${lg ? `<div class="card"><h3 style="margin-top:0">Biggest raises in the league</h3>${lg}</div>` : ''}
     <div class="plist">${rows}</div>
     <div class="row" style="margin-top:12px"><button class="go" data-act="sraiseok" ${pay > cap ? 'disabled' : ''}>Confirm and go to the rookie draft</button></div></div>`;
@@ -1718,7 +1720,7 @@ function seasonClick(a, v) {
     case 'srotup': { const i = T.rot.indexOf(v); if (i > 0) { [T.rot[i - 1], T.rot[i]] = [T.rot[i], T.rot[i - 1]]; saveL(); render(); } return true; }
     case 'sraise': { const [id, r] = v.split(':'); S.setRaise(L, t, id, +r); render(); return true; }
     case 'sraiseall': for (const id of T.roster) S.setRaise(L, t, id, +v); render(); return true;
-    case 'sraiseok': if (S.payroll(L, t) > S.capOf(L.year + 1)) { toast('Payroll is over next season\'s cap; release or trade players first'); return true; } S.confirmRaises(L); saveL(); if (L.phase === 'draft') runCpuDraft(); else render(); return true;
+    case 'sraiseok': if (S.payroll(L, t) > (S.LUX ? Math.round(S.capOf(L.year + 1) * S.LUX.hard) : S.capOf(L.year + 1))) { toast(S.LUX ? 'Payroll is over next season hard cap; release or trade players first' : 'Payroll is over next season\'s cap; release or trade players first'); return true; } S.confirmRaises(L); saveL(); if (L.phase === 'draft') runCpuDraft(); else render(); return true;
     case 'snext': if (S.startNext(L)) { G.sv = 'hub'; saveL(); toast(`Season ${L.year} begins!`); } else toast(S.canStartNext(L)); render(); return true;
   }
   return false;

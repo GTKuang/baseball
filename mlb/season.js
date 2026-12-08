@@ -33,8 +33,9 @@ const hellT = (L, t) => (L.diff || 0) >= 2 && t !== L.human;    // 地獄：電�
 /* 豪華稅（中職、夢幻台灣大聯盟；MLB 不用）：原本的月薪上限變成「稅線」，可以超過但要繳稅；硬上限＝稅線 ×1.5；開季選秀還是硬預算 */
 const LUX = LG.luxTax ? { hard: 1.5, tiers: [[0.1, 0.5], [0.2, 1], [Infinity, 1.5]] } : null;   // 超過稅線 0–10% 的部分課 50%、10–20% 課 100%、20% 以上課 150%
 const luxOn = L => !!LUX && !(L.phase === 'draft' && L.draft && L.draft.kind === 'main');
-function luxTax(L, pay) {   // 這個月薪總額每月要繳多少豪華稅
-  if (!LUX) return 0; const line = capOf(L.year); let over = pay - line, tax = 0, lo = 0;
+function luxTax(L, pay) { return luxTaxLine(capOf(L.year), pay); }   // 這個月薪總額每月要繳多少豪華稅
+function luxTaxLine(line, pay) {
+  if (!LUX) return 0; let over = pay - line, tax = 0, lo = 0;
   if (over <= 0) return 0;
   for (const [hi, rate] of LUX.tiers) { const top = hi * line, seg = Math.min(over, top) - lo; if (seg > 0) tax += seg * rate; lo = top; if (over <= top) break; }
   return r1(tax);
@@ -172,7 +173,7 @@ function newLeague(opt) {
 function presetRosters(L) {
   const give = (t, id) => { const T = L.teams[t]; T.roster.push(id); L.own[id] = t; const i = L.free.indexOf(id); if (i >= 0) L.free.splice(i, 1); };
   const TM = LGD && LGD.teams;
-  if (TM) TEAM_NAMES.forEach((nm, t) => { if (t < NT && TM[nm]) presetPick(L.pl, TM[nm].filter(id => L.pl[id]), LG.presetPay || Infinity).forEach(id => give(t, id)); });   // 中職 2026：各隊從自己 45 人裡挑出約 $100M的 26 人，其餘變自由球員
+  if (TM) TEAM_NAMES.forEach((nm, t) => { if (t < NT && TM[nm]) (LUX ? presetCore(L.pl, TM[nm].filter(id => L.pl[id])) : presetPick(L.pl, TM[nm].filter(id => L.pl[id]), LG.presetPay || Infinity)).forEach(id => give(t, id)); });   // 中職 2026：各隊從自己 45 人裡挑出約 $100M的 26 人，其餘變自由球員
   else if (LG.rosters) LG.rosters.forEach((ids, t) => ids.forEach(id => { if (L.pl[id] && L.own[id] == null) give(t, id); }));
   else {
     const by = f => L.free.filter(id => f(L.pl[id])).sort((a, b) => L.pl[b].sc - L.pl[a].sc || (a < b ? -1 : 1));
@@ -205,6 +206,20 @@ function presetPick(pl, ids, budget, nF = 15, nP = 11) {
   for (const id of F.concat(P).sort((a, b) => pl[b].sc - pl[a].sc)) if (!pick.includes(id) && fits(id)) add(id);
   for (const k of ['F', 'P']) while (left()[k] > 0) { const c = (k === 'F' ? F : P).filter(id => !pick.includes(id)).sort((a, b) => pl[a].sal - pl[b].sal)[0]; if (!c) break; add(c); }   // 預算真的不夠：用最便宜的補滿
   return pick;
+}
+/* 直接開打（豪華稅版）：留住主力，板凳用最便宜的人補，薪資能壓多少壓多少；壓不到稅線也沒關係，開季後繳豪華稅
+   主力＝最佳先發九人（含指定打擊）＋備用捕手、4 位先發投手（Excel 先發定位評價最高）、3 位最好的後援，再加上其他 3 星以上的明星。其餘名額由便宜的補（同價看評價） */
+function presetCore(pl, ids, nF = 14, nP = 12) {
+  const F = ids.filter(id => pl[id].kind === 'F'), P = ids.filter(id => pl[id].kind === 'P'), by = (a, b) => pl[b].sc - pl[a].sc;
+  const keep = new Set(Object.values(pickLineup(pl, ids).field).filter(Boolean));
+  if (![...keep].some(id => pl[id].pos[0] === 'C' || pl[id].pos.includes('C')) || [...keep].filter(id => pl[id].pos.includes('C')).length < 2) {   // 備用捕手：最便宜的捕手
+    const c = F.filter(id => !keep.has(id) && pl[id].pos.includes('C')).sort((a, b) => pl[a].sal - pl[b].sal || by(a, b))[0]; if (c) keep.add(c); }
+  P.filter(id => pl[id].role === 'SP').sort(by).slice(0, 4).forEach(id => keep.add(id));
+  P.filter(id => !keep.has(id)).sort(by).slice(0, 3).forEach(id => keep.add(id));
+  for (const k of ['F', 'P']) (k === 'F' ? F : P).filter(id => !keep.has(id) && (pl[id].st || 0) >= 3).sort(by).slice(0, Math.max(0, (k === 'F' ? nF : nP) - (k === 'F' ? F : P).filter(id => keep.has(id)).length)).forEach(id => keep.add(id));   // 3 星以上的明星也留著（名額內）
+  const fill = (list, n) => list.filter(id => !keep.has(id)).sort((a, b) => pl[a].sal - pl[b].sal || by(a, b)).slice(0, Math.max(0, n)).forEach(id => keep.add(id));
+  fill(F, nF - F.filter(id => keep.has(id)).length); fill(P, nP - P.filter(id => keep.has(id)).length);
+  return [...keep];
 }
 /* 快速比賽：依評價排先發九人、打序、先發投手（不管名單限制） */
 function pickLineup(pl, ids) {
@@ -2123,7 +2138,7 @@ function cpuRaises(L, t) {
 }
 function canStartNext(L) {
   const t = L.human;
-  if (payroll(L, t) > hardCap(L)) return LUX ? `Total payroll is over the hard cap of ${$M(hardCap(L))}; release players first` : 'Payroll is over the cap, release players first';
+  if (payroll(L, t) > (LUX ? Math.round(capOf(L.year + (L.phase === 'offseason' ? 1 : 0)) * LUX.hard) : hardCap(L))) return LUX ? `Total payroll is over the hard cap of ${$M(hardCap(L))}; release players first` : 'Payroll is over the cap, release players first';
   if (!rosterReady(L, t)) return `Roster too small: need at least ${MINF} position players (including a catcher) and ${MINP} pitchers`;
   return '';
 }
@@ -2138,7 +2153,7 @@ function startNext(L) {
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, SAL_CAP_PCT, salMax, raiseAgeK, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, get DRAFT_ROOM() { return DRAFT_ROOM; }, get PAYK() { return PAYK; }, useScale, isNewL, presetPick, pickLineup, poolPlayers, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
-  autoLineup, autoRotation, lineupOK, tstatOf, luxTax, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
+  autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
