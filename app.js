@@ -148,6 +148,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', '季賽「陣容與訓練」頁面現在看得到球員狀況（🔥😊😐😟🥶），方便排先發和輪值；交易、球員市場頁面不顯示，能力數值一律顯示原始值'],
   ['2026/12/08', '中職 2026、夢幻台灣大聯盟投手體力調整：季賽先發 22–34、後援 12–28（原本幾乎都在 28–34），高低差異更大、整體較少，牛棚要多調度；電腦球隊改帶 12 位投手。投手能力微調，讓得分維持原本水準。只影響新開的季賽，舊存檔不變；MLB 不變'],
   ['2026/12/08', '修正：電腦決定要不要打帶跑時，跑速也依球員庫刻度換算（新球員庫跑速比較大，原本電腦幾乎每次一壘有人都想打帶跑）'],
   ['2026/12/08', '新規則（所有模式）：第二顆骰子本身骰到 100 時不扣投手球威，打到內野直接是二壘安打（捕手區仍是一壘安打）、外野直接是全壘打，再弱的打者也有長打的機會'],
@@ -870,8 +871,9 @@ function vAdmin() {
 /* ---------- 季賽模式 ---------- */
 const S = window.YQS;
 const TRAIN_OPT = k => k === 'F' ? S.TRAIN_F : S.TRAIN_P;
-/* 球員狀況圖示：只在季賽的比賽畫面顯示（球員頁面不顯示） */
+/* 球員狀況圖示：季賽的比賽畫面、陣容調度／訓練頁面顯示；交易、市場等評估球員價值的頁面不顯示。能力數值一律顯示原始值 */
 const fIc = (s, id, full) => { if (!s || !s.season || !G.L || !S.formOf) return ''; const f = S.formOf(G.L, id); if (f.lv === 3 && !full) return ''; return ` <span class="form f${f.lv}" title="狀況：${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}${full ? `<small>${S.FORM_N[f.lv]}</small>` : ''}</span>`; };
+const fIcM = (id, full) => (G.L ? fIc({ season: 1 }, id, full) : '');   // 陣容調度頁面用（不在比賽中）
 const money = x => `${Math.round(x).toLocaleString('zh-TW')} 萬`;
 function saveL() { if (G.L) sv('yq_season', G.L); }
 function loadL() { const L = ld('yq_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yq_season', L); return L; } return null; }
@@ -1449,19 +1451,19 @@ function luEditor(L, t, ok) {
     if (!id) return `<div class="chip f empty${G.lsel ? ' tgt' : ''}" style="left:${x}%;top:${y}%" data-act="lpick" data-v="f:${k}" data-drop="f:${k}"><b>${ZH[k].replace('手', '')}</b><span class="mute">空缺</span></div>`;
     const p = L.pl[id], o = lu.order.indexOf(id), w = k !== 'DH' && !p.pos.includes(k), sl = luLine(L, id);
     return `<div class="chip f${on(id)}" style="left:${x}%;top:${y}%" data-act="lpick" data-v="f:${k}" data-drag="s:${id}" data-drop="f:${k}">
-      <b>${o >= 0 ? o + 1 + '. ' : ''}${esc(p.n)}</b><span class="${w ? 'tired' : ''}">${ZH[k].replace('手', '')}${k !== 'DH' ? ' ' + rngW(p, k) : ''}</span><span class="mute">${sl.avg}・${sl.hr} 轟</span>${L.inj && L.inj[id] > 0 ? '<i class="onb">傷</i>' : ((L.streak || {})[id] || 0) > S.STREAK_MAX ? '<i class="onb">累</i>' : ''}</div>`;
+      <b>${o >= 0 ? o + 1 + '. ' : ''}${esc(p.n)}${fIcM(id)}</b><span class="${w ? 'tired' : ''}">${ZH[k].replace('手', '')}${k !== 'DH' ? ' ' + rngW(p, k) : ''}</span><span class="mute">${sl.avg}・${sl.hr} 轟</span>${L.inj && L.inj[id] > 0 ? '<i class="onb">傷</i>' : ((L.streak || {})[id] || 0) > S.STREAK_MAX ? '<i class="onb">累</i>' : ''}</div>`;
   }).join('');
   const rows = Array.from({ length: 9 }, (_, i) => {
     const id = lu.order[i];
     if (!id) return `<div class="chip o empty" data-act="lpick" data-v="o:${i}" data-drop="o:${i}"><span class="n">${i + 1}</span><b class="mute">空缺</b></div>`;
     const p = L.pl[id], k = posOf(id), sl = luLine(L, id), w = k && k !== 'DH' && !p.pos.includes(k);
     return `<div class="chip o${on(id)}" data-act="lpick" data-v="o:${i}" data-drag="s:${id}" data-drop="o:${i}">
-      <span class="n">${i + 1}</span><b>${esc(p.n)} <small class="${w ? 'tired' : 'mute'}">${k ? ZH[k].replace('手', '') : ''}</small> ${injTag(id)}</b>
+      <span class="n">${i + 1}</span><b>${esc(p.n)}${fIcM(id)} <small class="${w ? 'tired' : 'mute'}">${k ? ZH[k].replace('手', '') : ''}</small> ${injTag(id)}</b>
       <span class="st"><em>${sl.avg}</em><em>${sl.obp}</em><em>${sl.hr}</em><em>${sl.rbi}</em><em>${sl.sb}</em><em class="mute">${sl.abil}</em></span></div>`;
   }).join('');
   const bench = F.filter(id => !lu.order.includes(id) && !Object.values(lu.field).includes(id)).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
   const bchips = bench.map(id => { const p = L.pl[id], sl = luLine(L, id);
-    return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} 轟・${sl.abil}</span></div>`; }).join('');
+    return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)}${fIcM(id)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} 轟・${sl.abil}</span></div>`; }).join('');
   const hint = G.lsel ? `<p class="gold sm">已選 ${esc(L.pl[G.lsel.slice(2)].n)}：再點球場上的守位、打序或板凳球員；再點一次自己取消。</p>` : '';
   return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">先發打線</h3><div class="row"><button data-act="slauto">自動排</button></div></div>
   ${ok ? '' : '<p class="tired">先發九人不完整：把板凳球員拖到空缺的守位，或按「自動排」。</p>'}
@@ -1510,14 +1512,14 @@ function vSRoster() {
   const benchF = F.filter(id => !lu.order.includes(id));
   const fRows = F.sort((a, b) => L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id);
-    return prow(p, { wide: true, tag: ' ' + tierTxt(id) + ' ' + injTag(id), price: `${L.sal[id]} 萬`,
+    return prow(p, { wide: true, tag: fIcM(id, 1) + ' ' + tierTxt(id) + ' ' + injTag(id), price: `${L.sal[id]} 萬`,
       ex: `<span>本季 ${s0 ? `${avg(id)}・${s0.hr} 轟` : '—'}</span><span>成長 ${grow(p) || '0'}</span><label>訓練 ${tr(id, 'F')}</label>`,
       btn: `${lu.order.includes(id) ? '' : `<button class="ghost" data-act="slin" data-v="${id}">上先發</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` });
   }).join('');
   const rot = T.rot;
   const pRows = Ps.sort((a, b) => (rot.includes(b) - rot.includes(a)) || rot.indexOf(a) - rot.indexOf(b) || L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (s0.r * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
-    return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: ' ' + tierTxt(id), price: `${L.sal[id]} 萬`,
+    return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: fIcM(id, 1) + ' ' + tierTxt(id), price: `${L.sal[id]} 萬`,
       ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">第 ${ri + 1} 號先發</span>` : '<span class="tag">牛棚</span>'}<span class="mute">${L.role && L.role[id] ? `上一場${L.role[id] === 'S' ? '先發' : '後援'}・` : ''}休息回 +${S.staNext(L, id)}</span><span>${s0 ? `${s0.w || 0} 勝 ${s0.l || 0} 敗${s0.sv ? `・${s0.sv} 救援` : ''}${s0.hd ? `・${s0.hd} 中繼` : ''}・防禦率 ${era}` : '—'}</span><span>成長 ${grow(p) || '0'}</span><label>訓練 ${tr(id, 'P')}</label>`,
       btn: `${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="輪值往前">↑</button><button class="ghost" data-act="srotout" data-v="${id}">移出輪值</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">加入輪值</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` });
   }).join('');
@@ -1527,7 +1529,8 @@ function vSRoster() {
   <p class="mute"><b>投手體力</b>：投手不分先發、後援，看你怎麼用。輪值只是決定先發的順序，可以隨時調整。<br>
   ・這場先發：每位打者扣 ${S.STA_SP} 點；這場後援：每位打者扣 ${S.STA_RP} 點。專注投球每位打者再多扣 ${S.FOCUS_STA} 點。<br>
   ・恢復看<b>上一場出賽的角色</b>：上一場先發，休息第 1 天 +8、第 2 天 +10、第 3 天 +12，越休越多，中間有上場就重算；上一場後援，每天 +14。當天有上場就不恢復。體力上限最高 ${S.STA_MAX}。<br>
-  ・輪值依序輪流，體力不夠（低於 20 或離上限 3 點以上）的人會被跳過。</p></div></div>
+  ・輪值依序輪流，體力不夠（低於 20 或離上限 3 點以上）的人會被跳過。</p>
+  <p class="mute"><b>球員狀況</b>：🔥 火燙、😊 手感好、😐 普通、😟 手感差、🥶 低潮。比賽中會影響能力（每差一級，打者技巧 ±3、力量 ±2；投手控球 ±3、球威 ±2），這裡和球員卡顯示的是原始能力。交易、市場頁面不顯示狀況。</p></div></div>
   <p class="mute" style="margin:12px 0 0">名單總人數 ${F.length + Ps.length}／上限 ${S.MAXT}（野手至少 ${S.MINF}、投手至少 ${S.MINP}）</p>
   <h3 style="margin-top:16px">野手（${F.length}${LIM('F')}）</h3><div class="plist">${fRows}</div>
   <h3 style="margin-top:16px">投手（${Ps.length}${LIM('P')}）</h3><div class="plist">${pRows}</div>`;
