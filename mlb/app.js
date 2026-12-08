@@ -148,6 +148,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', 'New Team comparison tab under Standings: runs scored and allowed, AVG, OBP, SLG, home runs, steals, ERA, opponent AVG, strikeouts, walks and fielding for every team side by side, best numbers in gold, plus style tags (Power, Speed, Pitching, Defense and more) based on league rank'],
+  ['2026/12/08', 'You can now pick the starting pitcher for your next season game: press Start today on the pitcher list in Roster and Training. Any pitcher can start (a bullpen arm makes a spot start and the rotation order is kept); the pick applies to the next game only. The Change button next to Our starter on the overview takes you there'],
   ['2026/12/08', 'Season Roster and Training page now shows player form (🔥😊😐😟🥶) to help set the lineup and rotation; form stays hidden on the trade and market pages, and ratings always show base values'],
   ['2026/12/08', 'Fix: when the computer decides whether to call a hit and run, runner speed is now scaled to the player pool'],
   ['2026/12/08', 'New rule for every mode: when the second die itself shows 100, the pitcher Stuff is ignored and the ball is a double in the infield (still a single in the catcher zone) or a home run in the outfield, so even weak hitters get a shot at extra bases'],
@@ -768,7 +770,10 @@ const S = window.YQS;
 const TRAIN_OPT = k => k === 'F' ? S.TRAIN_F : S.TRAIN_P;
 /* 球員狀況圖示：季賽的比賽畫面、陣容調度／訓練頁面顯示；交易、市場等評估球員價值的頁面不顯示。能力數值一律顯示原始值 */
 const fIc = (s, id, full) => { if (!s || !s.season || !G.L || !S.formOf) return ''; const f = S.formOf(G.L, id); if (f.lv === 3 && !full) return ''; return ` <span class="form f${f.lv}" title="Form: ${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}${full ? `<small>${S.FORM_N[f.lv]}</small>` : ''}</span>`; };
-const fIcM = (id, full) => (G.L ? fIc({ season: 1 }, id, full) : '');   // 陣容調度頁面用（不在比賽中）
+const fIcM = (id, full) => {   // 陣容調度頁面用（不在比賽中）：連「普通」也顯示，每個人都看得到狀況
+  if (!G.L || !S.formOf) return ''; if (full) return fIc({ season: 1 }, id, 1);
+  const f = S.formOf(G.L, id); return ` <span class="form f${f.lv}" title="Form: ${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}</span>`;
+};
 const money = x => $M(Math.round(x));
 function saveL() { if (G.L) sv('yqm2_season', G.L); }
 function loadL() { const L = ld('yqm2_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yqm2_season', L); return L; } return null; }
@@ -873,7 +878,8 @@ function sFilter(list) {
 }
 function sFilterBar() {
   const f = G.sf;
-  const posOpts = f.kind === 'F' ? ['all'].concat(E.POS) : ['all', 'K King', 'Power', 'Wild Fire', 'Control', 'Finesse', 'Sinkerball', 'Groundball', 'Flyball', 'Average'];
+  const tys = new Set(Object.values(G.L.pl).filter(p => p.kind === 'P').map(p => p.ty));   // 只列這個球員庫有的類型（新球員庫照 Excel，沒有軟投、精準控球、火球暴投）
+  const posOpts = f.kind === 'F' ? ['all'].concat(E.POS) : ['all'].concat(['K King', 'Power', 'Wild Fire', 'Control', 'Finesse', 'Sinkerball', 'Groundball', 'Flyball', 'Average'].filter(t => tys.has(t) || f.pos === t));
   return `<div class="row" style="margin-bottom:8px"><button class="${f.kind === 'F' ? 'go' : ''}" data-act="sfk" data-v="F">Hitters</button><button class="${f.kind === 'P' ? 'go' : ''}" data-act="sfk" data-v="P">Pitchers</button>
   <select id="ssort" aria-label="Sort">${(f.kind === 'F' ? [['sc', 'Overall'], ['sk', 'Contact'], ['pw', 'Power'], ['sp', 'Speed'], ['ar', 'Arm'], ['rng', 'Range'], ['sal', 'Salary high to low'], ['cheap', 'Salary low to high']] : [['sc', 'Overall'], ['ctl', 'Control'], ['vel', 'Stuff'], ['sta', 'Stamina'], ['sal', 'Salary high to low'], ['cheap', 'Salary low to high']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>By ${l}</option>`).join('')}</select></div>
   <div class="fchips" role="group" aria-label="Filter">${posOpts.map(o => `<button class="fchip ${f.pos === o ? 'on' : ''}" data-act="sfpos" data-v="${o}">${o === 'all' ? 'All' : esc(o)}</button>`).join('')}</div>`;
@@ -981,7 +987,7 @@ function vSHub() {
     const opp = g.a === me ? g.h : g.a, home = g.h === me, sp = S.nextStarter(L, me), osp = S.nextStarter(L, opp);
     const kind = g.kind === 'po' ? (L.playoff.mlb ? S.poName(L, L.playoff.ser.find(x => x.id === g.sid)) : L.playoff.ts ? 'Taiwan Series' : 'Playoff challenge series') : g.kind === 'tb' ? 'Half-season tiebreaker' : `Game ${L.day % S.LG.series + 1} of ${S.LG.series}`;
     next = `<div class="card nextg"><h3>Today: ${kind}</h3><p style="font-size:18px">${home ? `Home vs <b>${TN(opp)}</b> (you bat last)` : `At <b>${TN(opp)}</b> (you bat first)`}</p>
-    <p class="mute">Our starter: ${esc(L.pl[sp].n)} (stamina ${L.sta[sp]}/${L.pl[sp].mx}) · their starter: ${esc(L.pl[osp].n)} (stamina ${L.sta[osp]}/${L.pl[osp].mx})</p>
+    <p class="mute">Our starter: ${esc(L.pl[sp].n)} (stamina ${L.sta[sp]}/${L.pl[sp].mx}${myT().todaySP === sp ? ', your pick' : ''})<button class="ghost" style="min-height:30px;padding:2px 10px;font-size:13px;margin:0 6px" data-act="sv" data-v="roster">Change</button> · their starter: ${esc(L.pl[osp].n)} (stamina ${L.sta[osp]}/${L.pl[osp].mx})</p>
     <p class="mute" style="margin:0 0 8px">${S.LG.noCheer ? '' : `📣 Cheer squad: ${myT().cheer ? '<b>on</b> (revenue ×2 this game, fee ' + $M(S.CHEER_COST) + ')' : 'off'} · `}🧠 Sim tactics: ${TACS.filter(x => x[0] !== 'rest').map(([k, n, ls]) => ls[((myT().tac || {})[k] || 0) + 1]).join('・')} <button data-act="gotac">Adjust</button></p>
     <div class="row"><button class="go" data-act="splay" ${busy ? 'disabled' : ''}>Manage it myself</button><button data-act="ssim" data-v="1" ${busy ? 'disabled' : ''}>Sim today</button>
     ${L.phase === 'regular' ? `<button data-act="ssim" data-v="week" ${busy ? 'disabled' : ''}>Sim to end of week</button><button data-act="ssim" data-v="month" ${busy ? 'disabled' : ''}>Sim a month</button><button data-act="ssim" data-v="half" ${busy ? 'disabled' : ''}>Sim to the end of the ${L.day < S.HALF ? 'first half' : 'season'}</button>` : `<button data-act="ssim" data-v="po" ${busy ? 'disabled' : ''}>Sim the whole postseason</button>`}</div>
@@ -1416,7 +1422,7 @@ function vSRoster() {
     const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (s0.r * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
     return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: fIcM(id, 1) + ' ' + tierTxt(id), price: `${$M(L.sal[id])}`,
       ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">#${ri + 1} SP</span>` : '<span class="tag">Bullpen</span>'}<span class="mute">${L.role && L.role[id] ? `Last outing ${L.role[id] === 'S' ? 'SP' : 'RP'}・` : ''}rest +${S.staNext(L, id)}</span><span>${s0 ? `${s0.w || 0}-${s0.l || 0}${s0.sv ? `・${s0.sv} SV` : ''}${s0.hd ? `・${s0.hd} holds` : ''} · ERA ${era}` : '—'}</span><span>Growth ${grow(p) || '0'}</span><label>Training ${tr(id, 'P')}</label>`,
-      btn: `${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="Move up in rotation">↑</button><button class="ghost" data-act="srotout" data-v="${id}">Out of rotation</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">Into rotation</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
+      btn: `<button class="${T.todaySP === id ? 'go' : 'ghost'}" data-act="stoday" data-v="${id}">${T.todaySP === id ? '✓ Starting today' : 'Start today'}</button>${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="Move up in rotation">↑</button><button class="ghost" data-act="srotout" data-v="${id}">Out of rotation</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">Into rotation</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
   }).join('');
   const ok = S.lineupOK(L, t);
   return `${luEditor(L, t, ok)}
@@ -1441,6 +1447,26 @@ function vSMarket() {
 }
 /* 戰績與排行 */
 /* 完整個人成績表：點表頭排序 */
+/* 球隊比較：整隊的打擊、投手、守備，看出各隊風格（只算例行賽，跟著比賽當下的球隊記） */
+function teamStats() {
+  const L = G.L, A = L.tstat || {}, N = L.teams.length, f3 = v => isFinite(v) ? v.toFixed(3).replace(/^0/, '') : '—', f2 = v => isFinite(v) ? v.toFixed(2) : '—', f1 = v => isFinite(v) ? v.toFixed(1) : '—';
+  const ts = []; for (let t = 0; t < N; t++) { const x = A[t]; if (x && x.g) ts.push([t, x]); }
+  if (!ts.length) return '<div class="card"><p class="mute">No regular season games yet. Play a few and the team comparison shows up here.</p></div>';
+  const rec = t => L.rec.year[t], wp = t => { const r = rec(t); return r.w / Math.max(1, r.w + r.l); };
+  ts.sort((a, b) => wp(b[0]) - wp(a[0]));
+  const B = [['W-L', t => `${rec(t).w}-${rec(t).l}`, null], ['R/G', (t, x) => x.r / x.g, f2, 1], ['AVG', (t, x) => x.h / x.ab, f3, 1], ['OBP', (t, x) => (x.h + x.bb) / (x.ab + x.bb), f3, 1],
+    ['SLG', (t, x) => (x.h + x.d + 3 * x.hr) / x.ab, f3, 1], ['HR', (t, x) => x.hr, String, 1], ['Steals', (t, x) => x.sb, String, 1], ['BB', (t, x) => x.bb, String, 1], ['SO', (t, x) => x.k, String, -1]];
+  const P = [['RA/G', (t, x) => x.ra / x.g, f2, -1], ['ERA', (t, x) => x.ra * 27 / Math.max(1, x.outs), f2, -1], ['Opp AVG', (t, x) => x.ph / Math.max(1, x.pbf - x.pbb), f3, -1], ['K/9', (t, x) => x.pk * 27 / Math.max(1, x.outs), f1, 1],
+    ['BB/9', (t, x) => x.pbb * 27 / Math.max(1, x.outs), f1, -1], ['HR allowed', (t, x) => x.phr, String, -1], ['Fielding', (t, x) => x.fs / Math.max(1, x.fo), f3, 1]];
+  const best = cols => cols.map(c => { if (!c[3]) return null; const v = ts.map(([t, x]) => c[1](t, x)); return c[3] > 0 ? Math.max(...v) : Math.min(...v); });
+  const tbl = (cols, title) => { const bs = best(cols); return `<div class="card"><h3>${title}</h3><div style="overflow-x:auto"><table class="t tstat"><thead><tr><th class="l">Team</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${ts.map(([t, x]) => `<tr class="${t === L.human ? 'me' : ''}"><td class="l">${TN(t)}</td>${cols.map((c, j) => { const v = c[1](t, x); return `<td class="${bs[j] != null && v === bs[j] ? 'best' : ''}">${c[2] ? c[2](v) : v}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`; };
+  // 球隊風格：各項排前段（12 隊排前 3、6 隊排前 2）就掛標籤
+  const top = N >= 10 ? 3 : 2, rk = (f, hi) => { const o = ts.slice().sort((a, b) => hi ? f(b[1]) - f(a[1]) : f(a[1]) - f(b[1])).map(([t]) => t); return t => o.indexOf(t) < top; };
+  const tags = [['💣 Power', rk(x => x.hr / x.g, 1)], ['🎯 Contact', rk(x => x.h / x.ab, 1)], ['👀 Patience', rk(x => x.bb / x.g, 1)], ['🏃 Speed', rk(x => x.sb / x.g, 1)],
+    ['🛡️ Pitching', rk(x => x.ra * 27 / Math.max(1, x.outs), 0)], ['🔥 Strikeouts', rk(x => x.pk / Math.max(1, x.outs), 1)], ['🎯 Control', rk(x => x.pbb / Math.max(1, x.outs), 0)], ['🧤 Defense', rk(x => x.fs / Math.max(1, x.fo), 1)]];
+  const style = `<div class="card"><h3>Team style</h3><p class="mute" style="margin:0 0 8px">A team gets a tag for each category where it ranks in the top ${top} of the league.</p><div class="tsty">${ts.map(([t]) => { const tg = tags.filter(([, f]) => f(t)).map(([l]) => `<span class="tag">${l}</span>`).join(' '); return `<div class="${t === L.human ? 'me' : ''}"><b>${TN(t)}</b><span>${tg || '<span class="mute">Middle of the pack everywhere: balanced</span>'}</span></div>`; }).join('')}</div></div>`;
+  return `${style}${tbl(B, '🏏 Team hitting')}${tbl(P, '⚾ Team pitching and defense')}<p class="mute">Regular season only; the best number in each column is gold and your team is highlighted. Fielding = (catches and putouts + throwing duels won) ÷ (fielding chances + throwing duels).${L.tstatApx ? 'Team stats did not exist when this season started, so earlier games are added up by each player current team; traded players count for their new team. From next season on the numbers are exact.' : ''}</p>`;
+}
 function fullStats(kind) {
   const L = G.L, me = L.human, games = Math.max(1, L.rec.year[me].w + L.rec.year[me].l);
   const sv = G.sts && G.sts.kind === kind ? G.sts : (G.sts = { kind, k: kind === 'F' ? 'avg' : 'era', asc: kind === 'P' });
@@ -1473,7 +1499,8 @@ function vSStats() {
   const L = G.L;
   if (!L.rec) return '<p class="mute">The season hasn\'t started yet.</p>';
   const stv = G.stv || 'lead';
-  const nav = `<div class="row stabs msub">${[['lead', '🏆 Standings & leaders'], ['F', '🏏 Batting stats'], ['P', '⚾ Pitching stats']].map(([k, l]) => `<button class="${stv === k ? 'go' : ''}" data-act="stv" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const nav = `<div class="row stabs msub">${[['lead', '🏆 Standings & leaders'], ['T', '📊 Team comparison'], ['F', '🏏 Batting stats'], ['P', '⚾ Pitching stats']].map(([k, l]) => `<button class="${stv === k ? 'go' : ''}" data-act="stv" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (stv === 'T') return nav + teamStats();
   if (stv !== 'lead') return nav + fullStats(stv);
   const S0 = Object.entries(L.stats), name = id => `${esc(L.pl[id].n)} <span class="mute">${L.own[id] != null ? TN(L.own[id]) : 'Free agent'}</span>`;
   const games = Math.max(1, L.rec.year[0].w + L.rec.year[0].l);
@@ -1668,6 +1695,10 @@ function seasonClick(a, v) {
     case 'lpick': luPick(v); return true;
     case 'srotin': { const lk = S.rotLock(G.L, G.L.human, v); if (lk) toast(`This pitcher just changed roles; ${lk} more games before he can change again`); else if (T.rot.length >= 7) toast('The rotation can have at most 7'); else { S.rotSet(G.L, G.L.human, v, true); saveL(); render(); } return true; }
     case 'srotout': { const lk = S.rotLock(G.L, G.L.human, v); if (lk) toast(`This pitcher just changed roles; ${lk} more games before he can change again`); else if (T.rot.length <= 3) toast('The rotation needs at least 3'); else { S.rotSet(G.L, G.L.human, v, false); saveL(); render(); } return true; }
+    case 'stoday': {   // 指定今天先發：只管下一場，打完自動取消；不在輪值的人就是臨時先發，輪值順序不動
+      if (T.todaySP === v) { T.todaySP = null; toast('Pick cleared, the rotation decides the starter'); }
+      else { T.todaySP = v; const p = G.L.pl[v], st = G.L.sta[v]; toast(st < 15 ? `${p.n} starts today, but has only ${st} stamina left, enough for about ${st} batters` : `${p.n} starts today`); }
+      saveL(); render(); return true; }
     case 'srotup': { const i = T.rot.indexOf(v); if (i > 0) { [T.rot[i - 1], T.rot[i]] = [T.rot[i], T.rot[i - 1]]; saveL(); render(); } return true; }
     case 'sraise': { const [id, r] = v.split(':'); S.setRaise(L, t, id, +r); render(); return true; }
     case 'sraiseall': for (const id of T.roster) S.setRaise(L, t, id, +v); render(); return true;

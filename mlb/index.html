@@ -76,6 +76,9 @@ p{margin:0 0 10px}
 .mode.m1 small{color:#3a2a08}
 .mode.m2{border-color:#4f8fd6}.mode.m3{border-color:#5fbf7f}.mode.m4{border-color:#d7744f}
 .mbadge{position:absolute;top:14px;right:14px;background:#1b1404;color:#f2d06b;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px}
+.hmlb{display:flex;align-items:center;gap:14px;margin:16px 0 0;padding:14px 20px;border-radius:16px;border:2px dashed #4f8fd6;background:rgba(79,143,214,.12);color:inherit;text-decoration:none}
+.hmlb:hover,.hmlb:focus-visible{border-style:solid;background:rgba(79,143,214,.22)}
+.hmlb .mico{font-size:32px;line-height:1}.hmlb b{display:block;font-size:18px}.hmlb small{display:block;font-size:14px;color:var(--mute)}.hmlb .harr{margin-left:auto;font-size:22px;color:#8fb8ea}
 .hlinks{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px}
 .hlinks button{min-height:40px;padding:6px 14px;font-size:14px;font-weight:600}
 @media(max-width:640px){.modes,.modes.three{grid-template-columns:minmax(0,1fr)}.mode{min-height:0;padding:18px 20px;display:grid;grid-template-columns:auto 1fr;column-gap:14px;row-gap:2px;align-items:center}.mode .mico{grid-row:span 2;font-size:38px}.mbadge{top:10px;right:10px}}
@@ -201,6 +204,9 @@ table.t th,table.t td{padding:6px 8px;border-bottom:1px solid #1f4d36;text-align
 table.t th{color:var(--mute);font-weight:500;font-size:13px}
 table.t td:first-child,table.t th:first-child,table.t td.l,table.t th.l{text-align:left}
 table.t tr.sel{background:#1a5a3b}
+table.tstat td.best{color:var(--gold);font-weight:700}
+.tsty>div{display:grid;grid-template-columns:10em 1fr;gap:6px 12px;align-items:center;padding:8px 10px;border-bottom:1px solid #1f4d36}.tsty>div.me{background:rgba(255,255,255,.08)}.tsty b{white-space:nowrap}.tsty span{line-height:2}
+@media(max-width:520px){.tsty>div{grid-template-columns:1fr}}
 .pool{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
 .pool table.t th{position:sticky;top:0;background:var(--panel);z-index:1}
 .money{font:700 30px Oswald,sans-serif;color:var(--gold)}
