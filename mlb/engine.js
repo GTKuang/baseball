@@ -83,8 +83,9 @@ function newGame(opt) {
   const n = opt.mode === 'three' ? 3 : 2;
   const human = opt.mode === 'cpu' ? [true, false] : opt.mode === 'three' ? (opt.humans || [true, false, false]) : [true, true];
   const arr = f => Array.from({ length: n }, f);
+  SPK = opt.spk || 1;
   const s = {
-    v: 3, n, mode: opt.mode, level: opt.level || 0, rng: opt.seed || (Date.now() | 0),
+    v: 3, n, mode: opt.mode, level: opt.level || 0, rng: opt.seed || (Date.now() | 0), spk: opt.spk || 1,
     names: opt.names, human,
     phase: 'coin', coin: null, away: 0, order: arr((_, i) => i), active: arr((_, i) => i), half: 0, cur: { off: 0, def: 1 },
     libs: opt.libs && opt.libs.length ? opt.libs : ['cpbl'],
@@ -93,7 +94,7 @@ function newGame(opt) {
     pending: null, ctx: null, ev: [], evn: 0, stole: false, halfRuns: 0,
     box: { bat: arr(() => ({})), pit: arr(() => ({})), fld: arr(() => ({})) }, notes: [], result: null, started: Date.now(), pa: 0, revLeft: arr(() => 2)
   };
-  if (opt.quick) s.quick = opt.quick.map(q => ({ f: q.f.filter(id => PL[id]), p: q.p.filter(id => PL[id]) }));   // 快速比賽：兩隊名單已經組好，不選秀
+  if (opt.quick) s.quick = opt.quick.map(q => Object.assign({ f: q.f.filter(id => PL[id]), p: q.p.filter(id => PL[id]) }, q.lu ? { lu: q.lu } : {}));   // 快速比賽：兩隊名單已經組好，不選秀
   return s;
 }
 const TEAMS = s => Array.from({ length: s.n }, (_, i) => i);
@@ -129,7 +130,10 @@ function coinChoose(s, choice) {
 function quickStart(s) {
   for (const t of TEAMS(s)) {
     const T = s.teams[t], q = s.quick[t];
-    T.bench = q.f.slice(); T.pen = q.p.slice(); autoLineup(s, t);
+    if (q.lu) {   // 已經排好的先發九人、打序、先發投手（快速比賽用新球員庫時由季賽程式依綜合評價排好）
+      T.field = Object.assign({}, q.lu.field); T.order = q.lu.order.slice(); T.pitcher = q.lu.sp; T.usedP = [q.lu.sp]; T.bf = 0;
+      T.pen = q.p.filter(id => id !== q.lu.sp);
+    } else { T.bench = q.f.slice(); T.pen = q.p.slice(); autoLineup(s, t); }
     const on = new Set(SLOTS.map(k => T.field[k])); T.bench = q.f.filter(id => !on.has(id));
   }
   say(s, 'Quick game: both lineups are set, play ball!', 'half');
@@ -277,7 +281,11 @@ function autoLineup(s, t) {
   const sp = T.pen.slice().sort((a, b) => PL[b].sta - PL[a].sta || PL[b].sc - PL[a].sc)[0];
   T.pen.splice(T.pen.indexOf(sp), 1); T.pitcher = sp; T.usedP = [sp]; T.bf = 0;
 }
-function batVal(p) { return p.sk * 1.2 + p.pw + p.sp * 0.3; }
+/* 跑速刻度：新球員庫（中職 2026 Excel、夢幻聯盟）的跑速比舊資料大好幾倍，電腦判斷時先換算回來。
+   每場比賽記在 s.spk（新開、讀檔時用 useGame 套用）；舊資料 = 1 */
+let SPK = 1;
+function useGame(s) { SPK = (s && s.spk) || 1; }
+function batVal(p) { return p.sk * 1.2 + p.pw + p.sp / SPK * 0.3; }
 function battingOrder(ids) {
   const s = ids.slice().sort((a, b) => batVal(PL[b]) - batVal(PL[a]));
   const lead = s.slice(0, 5).sort((a, b) => (PL[b].sp + PL[b].sk) - (PL[a].sp + PL[a].sk))[0];
@@ -1291,7 +1299,7 @@ function cpuPinchRun(s, t) {
   const T = s.teams[t];
   for (const i of [2, 1]) {
     const r = s.bases[i]; if (!r) continue;
-    const fast = T.bench.filter(x => PL[x].kind === 'F' && PL[x].sp >= PL[r].sp + 15);
+    const fast = T.bench.filter(x => PL[x].kind === 'F' && PL[x].sp >= PL[r].sp + 15 * SPK);
     if (T.order.indexOf(r) < 0) continue;   // 不在打序上的跑者（保險）
     if (fast.length) { fast.sort((a, b) => PL[b].sp - PL[a].sp); substitute(s, t, T.order.indexOf(r), fast[0]); }
   }
@@ -1382,13 +1390,13 @@ function cpuDecide(s) {
         const near = behind <= 2 && behind >= -1;
         if (near && bestDir('squeeze') && weak <= 34 && s.inning >= 5) return bestDir('squeeze');
         if (near && bestDir('bunt') && s.outs === 0 && weak <= 34) return bestDir('bunt');
-        if (bestDir('bunthit') && bt.sp >= 24 && weak <= 36 && rnd(s) < 0.45) return bestDir('bunthit');
+        if (bestDir('bunthit') && bt.sp >= 24 * SPK && weak <= 36 && rnd(s) < 0.45) return bestDir('bunthit');
       } else if (ba === 0) {
         if (s.inning >= 6 && close) {
           if (bestDir('squeeze') && weak <= 26) return bestDir('squeeze');
           if (bestDir('bunt') && s.outs === 0 && weak <= 24) return bestDir('bunt');
         }
-        if (bestDir('bunthit') && bt.sp >= 30 && weak <= 30 && rnd(s) < 0.3) return bestDir('bunthit');
+        if (bestDir('bunthit') && bt.sp >= 30 * SPK && weak <= 30 && rnd(s) < 0.3) return bestDir('bunthit');
       }
       if (ba > 0) {   // 強攻：力量夠就常強振，不觸擊
         if (bt.pw >= 22 && !(b[2] && s.outs < 2) && rnd(s) < 0.55) return 'power';
@@ -1491,6 +1499,6 @@ function summary(s) {      // 給後台的精簡紀錄
 
 const api = { TEST, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
   act, review, noReview, diveChance, decisions, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
-  news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, PLmap: () => PL };
+  news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);
