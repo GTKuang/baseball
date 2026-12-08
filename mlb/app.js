@@ -148,6 +148,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', 'Fix: when the computer decides whether to call a hit and run, runner speed is now scaled to the player pool'],
   ['2026/12/08', 'New rule for every mode: when the second die itself shows 100, the pitcher Stuff is ignored and the ball is a double in the infield (still a single in the catcher zone) or a home run in the outfield, so even weak hitters get a shot at extra bases'],
   ['2026/12/08', 'New home screen: the main ways to play are now big cards (Solo challenge, Play together and Season); Two players and Three-way game are together under Play together; Rules, Back up saves and Report a problem moved below'],
   ['2026/12/08', 'New training and aging rules for season mode: training can only raise a rating or leave it unchanged, and the higher a rating ranks in the league the harder it is to raise (20% a week in the bottom quarter, only 1.5% in the top 10%); chances are halved from 31 to 35 and there are no gains from 36 on. Declines now come from monthly aging: players 25 and under never decline; from 26 to 35 each rating has a 4% chance to drop by 1 every month, 5% at 36, 6% at 37 and 1% more for every year after that. Players in the Chrono Freeze Pod do not age. Pitchers are no longer labeled starters or relievers'],

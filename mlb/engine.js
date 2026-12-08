@@ -1385,7 +1385,7 @@ function cpuDecide(s) {
       const s3 = find('steal3'); if (s3 && s3.p >= [0.85, 0.72, 0.62][st + 1]) return 'steal3';
       if (find('hitrun') && !TEST.off) {   // 打帶跑：跑者夠快、打者不是強打者時使用；小球打法用得最多
         const rs = PL[b[0]].sp;
-        if (rs >= 22 && bt.pw <= 25 && rnd(s) < [0.4, 0.22, 0.08][ba + 1] + (rs >= 30 ? 0.1 : 0)) return 'hitrun';
+        if (rs >= 22 * SPK && bt.pw <= 25 && rnd(s) < [0.4, 0.22, 0.08][ba + 1] + (rs >= 30 * SPK ? 0.1 : 0)) return 'hitrun';   // 跑速依球員庫刻度換算
       }
       const bestDir = k => { const os = P.options.filter(o => o.bunt === k); if (!os.length) return null; return os.reduce((x, y) => (y.p > x.p ? y : x)).a; };
       const behind = s.score[defT(s)] - s.score[offT(s)];
