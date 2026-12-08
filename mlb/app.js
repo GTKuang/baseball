@@ -148,6 +148,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', 'Season Roster and Training page now shows player form (🔥😊😐😟🥶) to help set the lineup and rotation; form stays hidden on the trade and market pages, and ratings always show base values'],
   ['2026/12/08', 'Fix: when the computer decides whether to call a hit and run, runner speed is now scaled to the player pool'],
   ['2026/12/08', 'New rule for every mode: when the second die itself shows 100, the pitcher Stuff is ignored and the ball is a double in the infield (still a single in the catcher zone) or a home run in the outfield, so even weak hitters get a shot at extra bases'],
   ['2026/12/08', 'New home screen: the main ways to play are now big cards (Solo challenge, Play together and Season); Two players and Three-way game are together under Play together; Rules, Back up saves and Report a problem moved below'],
@@ -765,8 +766,9 @@ function vAdmin() {
 /* ---------- 季賽模式 ---------- */
 const S = window.YQS;
 const TRAIN_OPT = k => k === 'F' ? S.TRAIN_F : S.TRAIN_P;
-/* 球員狀況圖示：只在季賽的比賽畫面顯示（球員頁面不顯示） */
+/* 球員狀況圖示：季賽的比賽畫面、陣容調度／訓練頁面顯示；交易、市場等評估球員價值的頁面不顯示。能力數值一律顯示原始值 */
 const fIc = (s, id, full) => { if (!s || !s.season || !G.L || !S.formOf) return ''; const f = S.formOf(G.L, id); if (f.lv === 3 && !full) return ''; return ` <span class="form f${f.lv}" title="Form: ${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}${full ? `<small>${S.FORM_N[f.lv]}</small>` : ''}</span>`; };
+const fIcM = (id, full) => (G.L ? fIc({ season: 1 }, id, full) : '');   // 陣容調度頁面用（不在比賽中）
 const money = x => $M(Math.round(x));
 function saveL() { if (G.L) sv('yqm2_season', G.L); }
 function loadL() { const L = ld('yqm2_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yqm2_season', L); return L; } return null; }
@@ -1344,19 +1346,19 @@ function luEditor(L, t, ok) {
     if (!id) return `<div class="chip f empty${G.lsel ? ' tgt' : ''}" style="left:${x}%;top:${y}%" data-act="lpick" data-v="f:${k}" data-drop="f:${k}"><b>${ZH[k].replace('手', '')}</b><span class="mute">vacant</span></div>`;
     const p = L.pl[id], o = lu.order.indexOf(id), w = k !== 'DH' && !p.pos.includes(k), sl = luLine(L, id);
     return `<div class="chip f${on(id)}" style="left:${x}%;top:${y}%" data-act="lpick" data-v="f:${k}" data-drag="s:${id}" data-drop="f:${k}">
-      <b>${o >= 0 ? o + 1 + '. ' : ''}${esc(p.n)}</b><span class="${w ? 'tired' : ''}">${ZH[k].replace('手', '')}${k !== 'DH' ? ' ' + rngW(p, k) : ''}</span><span class="mute">${sl.avg}・${sl.hr} HR</span>${L.inj && L.inj[id] > 0 ? '<i class="onb">IL</i>' : ((L.streak || {})[id] || 0) > S.STREAK_MAX ? '<i class="onb">tired</i>' : ''}</div>`;
+      <b>${o >= 0 ? o + 1 + '. ' : ''}${esc(p.n)}${fIcM(id)}</b><span class="${w ? 'tired' : ''}">${ZH[k].replace('手', '')}${k !== 'DH' ? ' ' + rngW(p, k) : ''}</span><span class="mute">${sl.avg}・${sl.hr} HR</span>${L.inj && L.inj[id] > 0 ? '<i class="onb">IL</i>' : ((L.streak || {})[id] || 0) > S.STREAK_MAX ? '<i class="onb">tired</i>' : ''}</div>`;
   }).join('');
   const rows = Array.from({ length: 9 }, (_, i) => {
     const id = lu.order[i];
     if (!id) return `<div class="chip o empty" data-act="lpick" data-v="o:${i}" data-drop="o:${i}"><span class="n">${i + 1}</span><b class="mute">vacant</b></div>`;
     const p = L.pl[id], k = posOf(id), sl = luLine(L, id), w = k && k !== 'DH' && !p.pos.includes(k);
     return `<div class="chip o${on(id)}" data-act="lpick" data-v="o:${i}" data-drag="s:${id}" data-drop="o:${i}">
-      <span class="n">${i + 1}</span><b>${esc(p.n)} <small class="${w ? 'tired' : 'mute'}">${k ? ZH[k].replace('手', '') : ''}</small> ${injTag(id)}</b>
+      <span class="n">${i + 1}</span><b>${esc(p.n)}${fIcM(id)} <small class="${w ? 'tired' : 'mute'}">${k ? ZH[k].replace('手', '') : ''}</small> ${injTag(id)}</b>
       <span class="st"><em>${sl.avg}</em><em>${sl.obp}</em><em>${sl.hr}</em><em>${sl.rbi}</em><em>${sl.sb}</em><em class="mute">${sl.abil}</em></span></div>`;
   }).join('');
   const bench = F.filter(id => !lu.order.includes(id) && !Object.values(lu.field).includes(id)).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
   const bchips = bench.map(id => { const p = L.pl[id], sl = luLine(L, id);
-    return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} HR · ${sl.abil}</span></div>`; }).join('');
+    return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)}${fIcM(id)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} HR · ${sl.abil}</span></div>`; }).join('');
   const hint = G.lsel ? `<p class="gold sm">Selected ${esc(L.pl[G.lsel.slice(2)].n)}: now tap a position, lineup spot or bench player on the field; tap him again to cancel.</p>` : '';
   return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Starting lineup</h3><div class="row"><button data-act="slauto">Auto</button></div></div>
   ${ok ? '' : '<p class="tired">The starting nine isn\'t complete: drag a bench player to the open position, or tap Auto.</p>'}
@@ -1405,14 +1407,14 @@ function vSRoster() {
   const benchF = F.filter(id => !lu.order.includes(id));
   const fRows = F.sort((a, b) => L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id);
-    return prow(p, { wide: true, tag: ' ' + tierTxt(id) + ' ' + injTag(id), price: `${$M(L.sal[id])}`,
+    return prow(p, { wide: true, tag: fIcM(id, 1) + ' ' + tierTxt(id) + ' ' + injTag(id), price: `${$M(L.sal[id])}`,
       ex: `<span>Season ${s0 ? `${avg(id)}・${s0.hr} HR` : '—'}</span><span>Growth ${grow(p) || '0'}</span><label>Training ${tr(id, 'F')}</label>`,
       btn: `${lu.order.includes(id) ? '' : `<button class="ghost" data-act="slin" data-v="${id}">Start him</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
   }).join('');
   const rot = T.rot;
   const pRows = Ps.sort((a, b) => (rot.includes(b) - rot.includes(a)) || rot.indexOf(a) - rot.indexOf(b) || L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (s0.r * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
-    return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: ' ' + tierTxt(id), price: `${$M(L.sal[id])}`,
+    return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: fIcM(id, 1) + ' ' + tierTxt(id), price: `${$M(L.sal[id])}`,
       ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">#${ri + 1} SP</span>` : '<span class="tag">Bullpen</span>'}<span class="mute">${L.role && L.role[id] ? `Last outing ${L.role[id] === 'S' ? 'SP' : 'RP'}・` : ''}rest +${S.staNext(L, id)}</span><span>${s0 ? `${s0.w || 0}-${s0.l || 0}${s0.sv ? `・${s0.sv} SV` : ''}${s0.hd ? `・${s0.hd} holds` : ''} · ERA ${era}` : '—'}</span><span>Growth ${grow(p) || '0'}</span><label>Training ${tr(id, 'P')}</label>`,
       btn: `${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="Move up in rotation">↑</button><button class="ghost" data-act="srotout" data-v="${id}">Out of rotation</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">Into rotation</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
   }).join('');
@@ -1422,7 +1424,8 @@ function vSRoster() {
   <p class="mute"><b>Pitcher stamina</b>: there are no fixed starters or relievers, it depends on how you use them. The rotation only sets the order of starters and can be changed at any time.<br>
   · Starting this game: −${S.STA_SP} per batter; in relief this game: −${S.STA_RP} more per batter. Bearing down costs another ${S.FOCUS_STA} per batter.<br>
   · Recovery depends on <b>his role in his last appearance</b>: after a start, +8 on the first day of rest, +10 on the second, +12 on the third and so on, reset if he pitches in between; after a relief outing, +14 a day. No recovery on a day he pitches. Maximum stamina ${S.STA_MAX}.<br>
-  · The rotation goes in order; anyone without enough stamina (below 20, or 3+ below his max) is skipped.</p></div></div>
+  · The rotation goes in order; anyone without enough stamina (below 20, or 3+ below his max) is skipped.</p>
+  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div></div>
   <p class="mute" style="margin:12px 0 0">Roster ${F.length + Ps.length} / limit ${S.MAXT} (at least ${S.MINF} position players and ${S.MINP} pitchers)</p>
   <h3 style="margin-top:16px">Hitters (${F.length}${LIM('F')})</h3><div class="plist">${fRows}</div>
   <h3 style="margin-top:16px">Pitchers (${Ps.length}${LIM('P')})</h3><div class="plist">${pRows}</div>`;
