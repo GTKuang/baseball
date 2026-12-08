@@ -520,7 +520,7 @@ function startSeason(L) {
   L.form = {}; apply(L);   // 新球季：每個人的狀況重設回普通、朝火燙方向
   L.teams.forEach(T => { for (const k in (T.sub || {})) T.sub[k].until = 0; }); subTick(L);   // 新球季：還在訂閱的情蒐小組重新開始一期
   L.rec = { h1: emptyRec(), h2: emptyRec(), year: emptyRec() };
-  L.stats = {}; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
+  L.stats = {}; L.tstat = {}; L.tstatApx = 0; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
   for (const id in L.pl) if (L.pl[id].kind === 'P') L.sta[id] = L.pl[id].mx;
   for (const T of L.teams) { T.rotI = 0; T.earn = 0; T.spent = 0; }
   if (!L.started) { L.started = true; addNews(L, `第 ${L.year} 季開打！月薪上限從選秀時的 ${curCap(L) - DRAFT_ROOM} 萬放寬到 ${curCap(L)} 萬`); }
@@ -535,13 +535,14 @@ function todaysGames(L) {
   if (L.phase === 'tiebreak') return [tiebreakGame(L)];
   return [];
 }
+const forcedSP = (L, T) => T.todaySP && T.roster.includes(T.todaySP) && L.pl[T.todaySP] && L.pl[T.todaySP].kind === 'P' && !injured(L, T.todaySP) ? T.todaySP : null;   // 玩家指定的今天先發（不管輪值、體力）
 function nextStarter(L, t) {
-  const T = L.teams[t], n = T.rot.length;
+  const T = L.teams[t], n = T.rot.length; if (forcedSP(L, T)) return T.todaySP;
   for (let i = 0; i < n; i++) { const id = T.rot[(T.rotI + i) % n]; if (L.sta[id] >= Math.min(20, L.pl[id].mx - 3)) return id; }
   return T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a])[0];
 }
 function pickStarter(L, t) {
-  const T = L.teams[t]; const n = T.rot.length;
+  const T = L.teams[t]; const n = T.rot.length; if (forcedSP(L, T)) return T.todaySP;
   for (let i = 0; i < n; i++) {
     const id = T.rot[(T.rotI + i) % n];
     if (!injured(L, id) && L.sta[id] >= Math.min(20, L.pl[id].mx - 3)) { T.rotI = (T.rotI + i) % n; return id; }
@@ -571,7 +572,7 @@ function buildGame(L, g, humanSlots) {
     (s.season.nine || (s.season.nine = []))[i] = nine;
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2 * staCost(L, t, id, false));
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= staCost(L, t, id, false));
-    const nextSP = T.rot[(T.rot.indexOf(sp) + 1) % Math.max(1, T.rot.length)];
+    const nextSP = T.rot.includes(sp) ? T.rot[(T.rot.indexOf(sp) + 1) % Math.max(1, T.rot.length)] : T.rot[T.rotI % Math.max(1, T.rot.length)];   // 明天輪到誰（臨時先發不在輪值裡，輪值照原本順序）
     const spPen = ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發）
     pen = pen.concat(spPen); (s.season.spPen = s.season.spPen || []).push(...spPen);
     s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id) && !injured(L, id)),
@@ -672,8 +673,13 @@ function recordGame(L, s) {
       R[a].rs += sc[0]; R[a].ra += sc[1]; R[h].rs += sc[1]; R[h].ra += sc[0];
     }
     const T0 = L.teams[a], T1 = L.teams[h];
-    T0.rotI = (T0.rotI + 1) % Math.max(1, T0.rot.length); T1.rotI = (T1.rotI + 1) % Math.max(1, T1.rot.length);
-  } else if (g.kind === 'po') playoffResult(L, s, w);
+    for (const T of [T0, T1]) {   // 輪值往下一位；指定先發的話：他在輪值裡就從他的下一位接著輪，不在輪值裡（臨時先發）輪值順序不動
+      if (T.todaySP) { const i = T.rot.indexOf(T.todaySP); if (i >= 0) T.rotI = (i + 1) % T.rot.length; T.todaySP = null; }
+      else T.rotI = (T.rotI + 1) % Math.max(1, T.rot.length);
+    }
+  }
+  if (g.kind !== 'reg') for (const t of g.teams) L.teams[t].todaySP = null;   // 季後賽、加賽用掉指定先發也要清掉
+  if (g.kind === 'po') playoffResult(L, s, w);
   else if (g.kind === 'tb') tiebreakResult(L, s, w);
   // 投手體力：這場先發每位打者 1 點、後援 3 點，專注投球 +3；記下這場的角色（決定之後怎麼恢復）
   g.used = g.used || [];
@@ -687,6 +693,14 @@ function recordGame(L, s) {
     });
     const wp = (s.wpts && s.wpts[i]) || {};   // 牛棚熱身花掉的體力（不管有沒有上場）
     for (const id in wp) if (L.sta[id] != null) L.sta[id] = Math.max(0, L.sta[id] - wp[id]);
+  });
+  // 球隊成績（只算例行賽）：跟著比賽當下的球隊記，交易不影響
+  if (g.kind === 'reg') g.teams.forEach((t, i) => {
+    const T = tstatOf(L, t);
+    T.g++;
+    for (const x of Object.values(s.box.bat[i])) { T.ab += x.ab; T.h += x.h; T.d += x.d || 0; T.hr += x.hr; T.bb += x.bb; T.k += x.k; T.sb += x.sb; T.cs += x.cs || 0; T.r += x.r; }
+    for (const [id, x] of Object.entries(s.box.pit[i])) { T.outs += x.outs; T.ra += x.r; T.ph += x.h; T.pbb += x.bb; T.pk += x.k; T.phr += x.hr || 0; T.pbf += x.bf || 0; }
+    for (const X of Object.values((s.box.fld || [])[i] || {})) for (const v of Object.values(X)) { T.fo += v[0] + v[3]; T.fs += v[1] + v[2]; }
   });
   // 個人成績（只算例行賽）
   if (g.kind === 'reg') g.teams.forEach((t, i) => {
@@ -1316,7 +1330,24 @@ function ageDecline(L) {
   apply(L);
   if (mine.length) addNews(L, `月底老化：${mine.join('、')}`);
 }
+function tstatOf(L, t) {
+  const A = L.tstat || (L.tstat = {});
+  return A[t] || (A[t] = { g: 0, ab: 0, h: 0, d: 0, hr: 0, bb: 0, k: 0, sb: 0, cs: 0, r: 0, outs: 0, ra: 0, ph: 0, pbb: 0, pk: 0, phr: 0, pbf: 0, fo: 0, fs: 0 });
+}
+function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績依「目前所屬球隊」加總（交易過的人會算到新球隊，所以標成約略值）
+  if (L.tstat || !L.stats || !L.rec) return;
+  L.tstat = {}; let any = 0;
+  for (const [id, x] of Object.entries(L.stats)) {
+    const t = L.own[id], p = L.pl[id]; if (t == null || !p) continue; const T = tstatOf(L, t); any = 1;
+    if (p.kind === 'F') { T.ab += x.ab || 0; T.h += x.h || 0; T.d += x.d || 0; T.hr += x.hr || 0; T.bb += x.bb || 0; T.k += x.k || 0; T.sb += x.sb || 0; T.r += x.r || 0;
+      for (const a of Object.values(x.fld || {})) { T.fo += a[0] + a[3]; T.fs += a[1] + a[2]; } }
+    else { T.outs += x.outs || 0; T.ra += x.r || 0; T.ph += x.h || 0; T.pbb += x.bb || 0; T.pk += x.k || 0; }
+  }
+  for (let t = 0; t < L.teams.length; t++) { const R = L.rec.year[t]; tstatOf(L, t).g = R ? R.w + R.l : 0; }
+  L.tstatApx = any ? 1 : 0;
+}
 function mgmtFix(L) {   // 舊存檔補欄位
+  tstatBackfill(L);
   const nw = useScale(L);
   ageFix(L);
   if (!nw) for (const id in L.pl) if (L.pl[id].kind === 'F' && !L.pl[id].cap) { E.starCap(L.pl[id]); L.capNews = 1; }   // 頂級打者壓縮（舊存檔、新秀、洋將都只壓一次）；新球員庫照 Excel 原值
@@ -2009,7 +2040,7 @@ function startNext(L) {
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, SAL_CAP_PCT, salMax, raiseAgeK, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, get DRAFT_ROOM() { return DRAFT_ROOM; }, get PAYK() { return PAYK; }, useScale, isNewL, presetPick, pickLineup, poolPlayers, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
-  autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
+  autoLineup, autoRotation, lineupOK, tstatOf, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
