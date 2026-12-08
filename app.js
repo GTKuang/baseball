@@ -128,23 +128,18 @@ function vHome() {
   <p>新網址：<a href="https://gtkuang.github.io/baseball/" target="_blank" rel="noopener"><b>https://gtkuang.github.io/baseball/</b></a></p>
   <p>這裡之後<b>不再更新</b>，新功能和修正都只會在新網站。新網站可以「加入主畫面」裝到手機，沒網路也能玩。</p>
   <p class="tired">注意：進度不會自動帶過去，直接去新網站會從頭開始。想保留季賽或進度，請先在這裡按「存檔備份」→「複製存檔代碼」，再到新網站的「存檔備份」貼上匯入。</p>
-  <div class="row"><a class="btn go" href="https://gtkuang.github.io/baseball/" target="_blank" rel="noopener">前往新網站</a><button data-act="backup">先備份我的進度</button></div></div>` : ''}<div class="hero"><div>
-  <h1>擲兩顆骰子，<br>打一場中職明星賽</h1>
-  <p class="mute">從 2026 年中職 150 位球員裡選秀組隊。第一顆骰子決定球打到哪裡，第二顆骰子決定守不守得住。</p>
-  <div class="menu">
-    ${saved ? `<button class="go" data-act="resume">繼續上一場<span>${esc(saved.names[0])} 對 ${esc(saved.names[1])}</span></button>` : ''}
-    ${QUICK.length ? `<button class="${saved ? '' : 'go'}" data-act="quick">快速比賽<span>第一次玩推薦！挑一隊直接開打，不用選秀，邊打邊教</span></button>` : ''}
-    <button class="${saved || QUICK.length ? '' : 'go'}" data-act="levels">挑戰模式<span>對電腦五連戰，已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關</span></button>
-    <button data-act="setup-pvp">雙人同機<span>兩個人在同一台裝置輪流操作</span></button>
-    <button data-act="season">季賽模式<span>${LGID === 'tw' ? '夢幻台灣大聯盟・' : ''}${G.L ? `繼續：${esc(G.L.teams[G.L.human].name)}・第 ${G.L.year} 季${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? '12 隊四分區經營一整季：薪水、門票、訓練、季後賽' : '六隊選秀經營一整季：薪水、門票、訓練、季後賽'}</span></button>
-    <button data-act="setup-three">三人對戰<span>三隊混戰，一位玩家對兩家電腦，或兩位玩家對一家電腦</span></button>
-    <button data-act="rules">規則說明<span>骰子、跑壘、選秀怎麼算</span></button>
-    <button data-act="backup">存檔備份<span>匯出、匯入進度，換一台電腦接著玩</span></button>
-    <button data-act="bug">回報問題<span>遇到 Bug 或有建議，用 Email 告訴我們</span></button>
-    ${G.admin ? `<button data-act="admin">後台<span>比賽統計、來訪人數、留言管理</span></button>` : ''}
-  </div></div>
-  <div class="field">${fieldSVG({ runners: ['陳晨威', null, '陳傑憲'], fielders: { C: '宋嘉翔', '1B': '范國宸', '2B': '李凱威', SS: '江坤宇', '3B': '劉基鴻', LF: '王柏融', CF: '郭天信', RF: '林立', P: '蔣銲' }, ball: { pos: 'RF', out: false } })}
-  <div class="sit">7 局下・<span class="outs">出局<i class="on"></i><i></i></span></div></div></div>
+  <div class="row"><a class="btn go" href="https://gtkuang.github.io/baseball/" target="_blank" rel="noopener">前往新網站</a><button data-act="backup">先備份我的進度</button></div></div>` : ''}<div class="home">
+  <h1 class="htitle">擲兩顆骰子，打一場中職明星賽</h1>
+  <p class="mute hsub">第一顆骰子決定球打到哪裡，第二顆骰子決定守不守得住。選一種玩法開始吧！</p>
+  ${saved ? `<button class="hresume" data-act="resume"><span class="hico">▶</span><span><b>繼續上一場</b><small>${esc(saved.names[0])} 對 ${esc(saved.names[1])}</small></span></button>` : ''}
+  <div class="modes${QUICK.length ? '' : ' three'}">
+    ${QUICK.length ? `<button class="mode m1" data-act="quick"><span class="mbadge">新手推薦</span><span class="mico">⚡</span><b>快速對戰</b><small>從中職六隊挑兩隊直接開打，不用選秀，邊打邊教</small></button>` : ''}
+    <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>單人闖關</b><small>對電腦五連戰，邊打邊選秀組隊・已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關</small></button>
+    <button class="mode m3" data-act="local"><span class="mico">👥</span><b>多人同樂</b><small>雙人同機或三人對戰，在同一台裝置輪流操作</small></button>
+    <button class="mode m4" data-act="season"><span class="mico">📅</span><b>季賽模式</b><small>${LGID === 'tw' ? '夢幻台灣大聯盟・' : ''}${G.L ? `繼續：${esc(G.L.teams[G.L.human].name)}・第 ${G.L.year} 季${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? '12 隊四分區經營一整季：薪水、門票、訓練、季後賽' : LGS.length ? '中職 2026 直接開打或選秀，也有夢幻台灣大聯盟：經營一整季' : '六隊選秀經營一整季：薪水、門票、訓練、季後賽'}</small></button>
+  </div>
+  <div class="hlinks"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button><button data-act="bug">🐞 回報問題</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
+  </div>
   ${updatesCard()}`;
 }
 /* 球員原本的中職球隊名稱不顯示；洋將、新秀還是標出來 */
@@ -153,6 +148,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', '新規則（所有模式）：第二顆骰子本身骰到 100 時不扣投手球威，打到內野直接是二壘安打（捕手區仍是一壘安打）、外野直接是全壘打，再弱的打者也有長打的機會'],
+  ['2026/12/08', '首頁改版：四大玩法「快速對戰（新手推薦）、單人闖關、多人同樂、季賽模式」放大成四張卡片，一眼就能選；雙人同機和三人對戰合併在「多人同樂」裡；規則、備份、回報移到下方'],
   ['2026/12/08', '中職 2026 換成全新球員庫（六隊共 270 人，每隊野手 25、投手 20）。季賽模式改成三種玩法：中職 2026 直接開打（六隊照真實陣容，各挑出約 1000 萬月薪的 26 人開季，其餘變自由球員）、中職 2026 S 型選秀、夢幻台灣大聯盟。舊的中職季賽存檔可以照常繼續玩（沿用原本的球員和規則）。新球員庫的投手比打者強很多，投手的控球 −7、球威 −18 做了攻守平衡校正，季賽每隊每場約 9–10 分'],
   ['2026/12/08', '快速比賽改用 2026 中職新球員庫：從六隊挑你的球隊和對手，名單照真實陣容（各隊最強的 26 人）自動排好先發和打序，不管薪水'],
   ['2026/12/08', '修正：夢幻台灣大聯盟的頂級打者力量被誤壓（例如張泰山 38 變 31），已經還原，舊存檔也會自動補回；電腦判斷觸擊、代跑和排打序時，跑速會依球員庫換算，不會太看重跑速。夢幻聯盟打者偏強，投手控球 +3、球威 +7 做了攻守平衡校正（舊存檔會自動補上）'],
@@ -290,7 +287,7 @@ function updatesCard() {
 }
 function vLevels() {
   const sg = libSel().sg, g = prog(sg);
-  return `${top(true)}<h2>${sg ? '三國戰役' : '挑戰模式'}</h2><p class="mute">每一關電腦每次選秀拿到的錢不同。贏了才能挑戰下一關。${sg ? '目前選的是三國武將球池，關卡和進度跟一般挑戰模式分開。' : ''}</p>
+  return `${top(true)}<h2>${sg ? '三國戰役' : '單人闖關'}</h2><p class="mute">每一關電腦每次選秀拿到的錢不同。贏了才能挑戰下一關。${sg ? '目前選的是三國武將球池，關卡和進度跟一般挑戰模式分開。' : ''}</p>
   <div class="acts" style="margin:8px 0 12px"><button class="${sg ? '' : 'go'}" data-act="pool-lv" data-v="0">2026 中職挑戰</button><button class="${sg ? 'go' : ''}" data-act="pool-lv" data-v="1">三國戰役</button></div>
   <div class="levels">${LV.map((l, i) => {
     const open = i <= g.unlocked, done = g.won && g.won[i];
@@ -308,6 +305,12 @@ function poolPicker() {
   <div class="acts" style="margin:8px 0"><button type="button" class="${L.sg ? '' : 'go'}" data-act="pool-sg" data-v="0">2026 中職<span>基本球池・100 野手・50 投手</span></button><button type="button" class="${L.sg ? 'go' : ''}" data-act="pool-sg" data-v="1">三國武將（獨立球池）<span>${cnt('sg')}・數值爆走實驗版</span></button></div>
   ${L.sg ? `<p class="mute" style="margin:0">只用三國人物：武將當野手（智力＝技巧、武力＝力量、統率＝守備、速度＝跑速），文官當投手（智力＝控球、政治口才＝球威）。數值誇張，三振區最大到 50。</p>`
     : `<div class="mute">加選（明星球員，多為 3–6 星，主要在第 3、5 局後的選秀登場）：</div><div class="acts" style="margin-top:6px">${['tw', 'jp', 'mlb'].filter(k => LIBS[k]).map(k => `<button type="button" class="${L.add.includes(k) ? 'on' : ''}" data-act="pool-add" data-v="${k}">${L.add.includes(k) ? '✓ ' : ''}${esc(LIBS[k].title)}<span>${cnt(k)}</span></button>`).join('')}</div>`}</div>`;
+}
+/* 多人同樂：雙人同機、三人對戰放在同一個選項，進來再選 */
+function vLocal() {
+  return `${top(true)}<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><h2>多人同樂</h2><p class="mute">在同一台裝置輪流操作，每局之間會選秀補強。</p>
+  <div class="menu"><button class="go" data-act="setup-pvp">雙人同機<span>兩個人對打，輪流操作</span></button>
+  <button data-act="setup-three">三人對戰<span>三隊混戰，一位玩家對兩家電腦，或兩位玩家對一家電腦</span></button></div></div></div>`;
 }
 function vSetup() {
   if (G.setup.mode === 'three') {
@@ -346,10 +349,10 @@ function vQuick() {
   const mine = G.qa;
   const cards = QUICK.map((q, i) => { if (i === mine) return ''; const r = quickTeam(q), all = r.f.concat(r.p), pay = all.reduce((a, id) => a + PL[id].sal, 0), top3 = all.sort((a, b) => PL[b].sc - PL[a].sc).slice(0, 3);
     return `<button class="card lv" data-act="${mine == null ? 'qpick' : 'qstart'}" data-v="${i}"><b>${esc(q.name)}</b><span class="mute">野手 ${r.f.length} 人・投手 ${r.p.length} 人</span><span class="mute sm">先發投手：${esc(PL[r.lu.sp].n)}</span><span class="mute sm">代表球員：${top3.map(id => `${esc(PL[id].n)} ${stars(PL[id].st)}`).join('、')}</span></button>`; }).join('');
-  return `${top(true)}<h2>快速比賽</h2>${mine == null ? `<p class="mute">第一次玩就從這裡開始！從 2026 中職六隊挑兩隊直接對打：先選你的球隊，再選對手。名單照真實陣容排好（各隊最強的 26 人），整場不選秀、不用管薪水。比賽中會有教學提示，告訴你每個按鈕是什麼意思。</p><h3>選你的球隊</h3>`
+  return `${top(true)}<h2>快速對戰</h2>${mine == null ? `<p class="mute">第一次玩就從這裡開始！從 2026 中職六隊挑兩隊直接對打：先選你的球隊，再選對手。名單照真實陣容排好（各隊最強的 26 人），整場不選秀、不用管薪水。比賽中會有教學提示，告訴你每個按鈕是什麼意思。</p><h3>選你的球隊</h3>`
     : `<p>你的球隊：<b>${esc(QUICK[mine].name)}</b> <button class="sm" data-act="qback">重選</button></p><h3>選對手</h3>`}
   <div class="levels">${cards}</div>
-  <p class="mute sm" style="margin-top:12px">熟悉玩法後，可以到「挑戰模式」體驗完整的選秀組隊，或到「季賽模式」經營一整季。</p>`;
+  <p class="mute sm" style="margin-top:12px">熟悉玩法後，可以到「單人闖關」體驗完整的選秀組隊，或到「季賽模式」經營一整季。</p>`;
 }
 function startQuick(i, j) {
   track('start-quick'); const Q = quickReg(); G.qa = null;
@@ -364,7 +367,7 @@ function quickTip(s, P) {
   if (!P) return '';
   const opts = (P.options || []).map(o => o.a);
   if (P.type === 'offense' && s.human[P.team]) {
-    t = '<b>打擊</b>：按「打擊」會擲兩顆骰子。<b>第一顆</b>（＋打者技巧、－投手控球）決定球的去向：三振、保送，或打向某位守備員。<b>第二顆</b>（＋打者力量、－投手球威）跟那位守備員的守備範圍比：在範圍內出局；低於範圍是內野安打或鳥飛安打；高於範圍是安打，外野打到 100 以上就是全壘打。';
+    t = '<b>打擊</b>：按「打擊」會擲兩顆骰子。<b>第一顆</b>（＋打者技巧、－投手控球）決定球的去向：三振、保送，或打向某位守備員。<b>第二顆</b>（＋打者力量、－投手球威）跟那位守備員的守備範圍比：在範圍內出局；低於範圍是內野安打或鳥飛安打；高於範圍是安打，外野打到 100 以上就是全壘打；第二顆骰子本身骰到 100 不扣球威，內野直接二壘安打（捕手區仍是一壘安打）、外野直接全壘打。';
     if (s.bases.some(Boolean)) t += '<br>壘上有人時可以用戰術：盜壘、觸擊、打帶跑……按鈕下方的「成功率」可以參考。跑壘都是對決：跑者骰子＋跑速 vs 守備員骰子＋肩膀，平手算出局。';
     else if (opts.includes('power')) t += '<br>「強振」：技巧 −15、力量 +10，比較容易三振，但打出去比較容易是長打。';
   } else if (P.type === 'offense') t = '<b>防守</b>：現在換電腦打擊。投手每面對一位打者就消耗體力，用完後控球、球威會一直往下掉，可以按「換投手」換牛棚的人。準備好就按「投下一位打者」。';
@@ -380,7 +383,7 @@ function vRules() {
   return `${top(true)}<div class="card"><h2>規則說明</h2>
   <h3>打擊：兩顆 100 面骰</h3>
   <p>第一顆 = 骰子 − 投手控球 + 打者技巧，對照投手的點數分布表：落在三振區（或 ≤ 0）三振，落在四壞區保送，其餘落在某位野手的區域。超過 100 直接打到外野（左中右隨機），超過的點數加到第二顆。</p>
-  <p>第二顆 = 骰子 − 投手球威 + 打者力量，對照那位野手的守備範圍：範圍內出局（內野封殺、外野接殺）；低於範圍是內野安打或鳥飛安打；高於範圍是飛越內野的一壘安打（打向捕手區則是沿著邊線滾出去、捕手來不及處理的安打）或飛過外野手頭頂的二壘安打；≥ 100 內野是二壘安打（捕手區仍是一壘安打）、外野是全壘打；≤ 0 是被壓制的界外或鳥飛接殺。</p>
+  <p>第二顆 = 骰子 − 投手球威 + 打者力量，對照那位野手的守備範圍：範圍內出局（內野封殺、外野接殺）；低於範圍是內野安打或鳥飛安打；高於範圍是飛越內野的一壘安打（打向捕手區則是沿著邊線滾出去、捕手來不及處理的安打）或飛過外野手頭頂的二壘安打；≥ 100 內野是二壘安打（捕手區仍是一壘安打）、外野是全壘打；≤ 0 是被壓制的界外或鳥飛接殺。<b>骰子本身骰到 100</b>：不扣投手球威，內野直接二壘安打（捕手區仍是一壘安打）、外野直接全壘打，再弱的打者也有機會打出長打。</p>
   <h3>投手疲勞</h3><p>超過體力後，第 1 位打者控球和球威各扣 10，第 2 位扣 20，依此類推，最低只會降到 −10。</p>
   <h3>跑壘對決</h3><p>跑者骰子 + 跑速，對上守備員骰子 + 肩膀，高者勝，平手算出局。盜三壘捕手 +10；點球傳非封殺壘包時跑者 +20；高飛犧牲打依飛球深度調整外野手肩膀：第二顆骰子比 50 每少 1 點 +2、每多 1 點 −2（越深越容易回來）；二壘跑者觸壘衝三壘也看飛球深度，但基準不同：左外野 60、中外野 50、右外野 40，每少 1 點肩膀 +2、每多 1 點 −2，跑者沒有加成；一壘安打時二壘跑者衝本壘 +20（兩出局 +30）；兩出局時其他安打後多搶壘的跑者 +10；高飛犧牲打三壘跑者回本壘 +20。</p>
   <h3>戰術</h3><p>盜二壘、盜三壘、一三壘雙盜壘（守方選觸殺二壘、傳本壘或不傳球；不傳球時一壘跑者直接上二壘，不記盜壘）、犧牲觸擊、強迫取分、偷點、高飛犧牲打、安打後最前面的跑者多搶一個壘；一壘有人的內野滾地球可抓雙殺：先傳二壘和一壘跑者對決（二遊接球肩膀 +70、一三壘手 +50，失手就是野手選擇全員安全），再轉傳一壘和打者對決（肩膀 +20，左打者離一壘較近，跑者 +5）；三壘有人時進攻方先決定三壘跑者要不要衝本壘（滿壘被迫跑），衝的話防守方可傳本壘，此時第二顆骰子離 50 每差 1 點，守備員肩膀 −1。</p>
@@ -801,7 +804,7 @@ function vFinal() {
   const cpu = s.mode === 'cpu', won = cpu && w === 0, nextLv = s.level + 1, three = s.mode === 'three';
   if (s.quick) return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings} 局提前結束</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? `${esc(s.names[0])}獲勝！` : `可惜，${esc(s.names[w])}獲勝`}</h1>
   ${lineScore(s)}
-  <div class="row" style="margin:14px 0"><button class="go" data-act="quick">再來一場快速比賽</button><button data-act="levels">挑戰模式：加上選秀組隊</button><button data-act="home">回首頁</button>${G.tips === false ? '<button data-act="tipson">重新開啟教學提示</button>' : ''}</div>
+  <div class="row" style="margin:14px 0"><button class="go" data-act="quick">再來一場快速對戰</button><button data-act="levels">單人闖關：加上選秀組隊</button><button data-act="home">回首頁</button>${G.tips === false ? '<button data-act="tipson">重新開啟教學提示</button>' : ''}</div>
   <article class="news"><div class="by">野球司令新聞網・${new Date().toLocaleDateString('zh-TW')}</div><h2>${esc(n.head)}</h2>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}</article>
   <h2 style="margin-top:20px">比賽紀錄</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
   const podium = three ? `<div class="podium">${r.rank.map((t, i) => `<div class="pd ${tcls(s, t)}"><span class="mute">第 ${i + 1} 名${s.human[t] ? '・玩家' : '・電腦'}</span><b>${esc(s.names[t])}</b><span class="num">${r.score[t]} 分</span></div>`).join('')}</div>` : '';
@@ -1783,7 +1786,7 @@ function render() {
   const v = G.view;
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
-  } else html = ({ home: vHome, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+  } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
   app.innerHTML = html + modalView() + (G.toast ? `<div class="toast" role="status">${esc(G.toast)}</div>` : '');
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
@@ -1978,6 +1981,7 @@ app.addEventListener('click', ev => {
     case 'resume': G.paused = false; G.s = G.saved; G.seen = G.s.evn; G.cur = null; G.recorded = false; G.view = G.s.phase; render(); pump(); break;
     case 'levels': G.view = 'levels'; render(); break;
     case 'quick': G.view = 'quick'; G.qa = null; render(); break;
+    case 'local': G.view = 'local'; render(); break;
     case 'qpick': G.qa = +v; render(); break;
     case 'qback': G.qa = null; render(); break;
     case 'qstart': if (G.qa != null) startQuick(G.qa, +v); break;

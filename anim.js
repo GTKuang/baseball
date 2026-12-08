@@ -54,9 +54,9 @@ function bar2(e, anim, T) {
   segs += seg(100, 100, '#f2d06b', '');
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
-  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}${e.power ? '（強振 +10）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −4）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? '骰到 100！不扣球威' : `骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}`}${e.power ? '（強振 +10）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −4）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
   <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '一安' : inf ? '二安' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
-  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (e.pos === 'C' ? '沿邊線滾出' : inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div></div>`;
+  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? '骰到 100：沿邊線滾出的一壘安打' : inf ? '骰到 100：強勁穿越的二壘安打' : '骰到 100：飛出全壘打牆') : e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (e.pos === 'C' ? '沿邊線滾出' : inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div></div>`;
 }
 function buntBar(e, anim, T) {
   const L = timeline(e);
