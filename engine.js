@@ -92,6 +92,7 @@ function newGame(opt) {
     pending: null, ctx: null, ev: [], evn: 0, stole: false, halfRuns: 0,
     box: { bat: arr(() => ({})), pit: arr(() => ({})), fld: arr(() => ({})) }, notes: [], result: null, started: Date.now(), pa: 0, revLeft: arr(() => 2)
   };
+  if (opt.quick) s.quick = opt.quick.map(q => ({ f: q.f.filter(id => PL[id]), p: q.p.filter(id => PL[id]) }));   // 快速比賽：兩隊名單已經組好，不選秀
   return s;
 }
 const TEAMS = s => Array.from({ length: s.n }, (_, i) => i);
@@ -120,7 +121,18 @@ function coinChoose(s, choice) {
   if (free.length === 1) c.slots[free[0]] = c.rank[c.k];
   s.order = c.slots.slice(); s.away = s.order[0]; s.active = s.order.slice();
   s.pending = null;
+  if (s.quick) return quickStart(s);
   startDraft(s, 'open');
+}
+/* 快速比賽：照組好的名單自動排先發九人和先發投手，其餘野手坐板凳、投手進牛棚，直接開打 */
+function quickStart(s) {
+  for (const t of TEAMS(s)) {
+    const T = s.teams[t], q = s.quick[t];
+    T.bench = q.f.slice(); T.pen = q.p.slice(); autoLineup(s, t);
+    const on = new Set(SLOTS.map(k => T.field[k])); T.bench = q.f.filter(id => !on.has(id));
+  }
+  say(s, '快速比賽：兩隊名單已經排好，直接開打！', 'half');
+  s.ready = s.human.map(() => true); startPlay(s);
 }
 
 /* ---------- 選秀 ---------- */
@@ -374,8 +386,11 @@ function offenseOptions(s) {
     if (b[1] && !b[2]) ops.push({ a: 'steal3', label: '盜三壘', p: pWin(spd(s, b[1]), c + 10) });
     if (b[0] && !b[1]) ops.push({ a: 'hitrun', label: '打帶跑', sub: `技巧 −${HNR_SK}、力量 −${HNR_PW}・不會被雙殺、安打時跑者多跑一個壘包・三振或外野接殺時跑者有風險` });
   }
-  const dirs = (a, lab, pf) => BUNT_DIR.forEach(([pos, dl]) => { const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), pin = (hi - lo + 1) / 100;
-    ops.push({ a: a + ':' + pos, label: `${lab}・${dl}`, sub: `${POS_ZH[pos]} ${f.n}（範圍 ${lo}–${hi}）`, p: pf(pin, f), bunt: a }); });
+  const dirs = (a, lab, pf) => {   // 觸擊、強迫取分、偷點：自動點向成功率最高的方向（同分時依一壘、捕手前、三壘的順序）
+    const all = BUNT_DIR.map(([pos, dl]) => { const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), pin = (hi - lo + 1) / 100; return { pos, dl, f, lo, hi, p: pf(pin, f) }; });
+    const B = all.reduce((x, y) => (y.p > x.p + 1e-9 ? y : x));
+    ops.push({ a: a + ':' + B.pos, label: lab, sub: `點向${B.dl}・${POS_ZH[B.pos]} ${B.f.n}（範圍 ${B.lo}–${B.hi}）`, p: B.p, bunt: a });
+  };
   if ((b[0] || b[1]) && !b[2] && s.outs < 2) dirs('bunt', '犧牲觸擊', pin => 1 - pin);
   if (b[2] && s.outs < 2) dirs('squeeze', '強迫取分', pin => 1 - pin);
   if (!b[0] && !b[1] && !b[2]) { const sp = spd(s, curBatter(s)); dirs('bunthit', '偷點', (pin, f) => pin * pWin(sp, f.ar + 30) + (1 - pin) * pWin(sp, f.ar)); }
@@ -411,7 +426,7 @@ function curBatter(s) { const T = s.teams[offT(s)]; return T.order[T.li % 9]; }
 const BAD_C = 5;
 function badCatcher(s, t) { const c = PL[s.teams[t].field.C]; return !!c && !(c.pos || []).includes('C'); }
 function fatigue(s, t) {
-  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0, hp = (isHurt(s, T.pitcher) ? HURT_P : 0) + coldPen(s, T.pitcher);
+  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - (p.fsta || 0) - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0, hp = (isHurt(s, T.pitcher) ? HURT_P : 0) + coldPen(s, T.pitcher);
   if (over <= 0) return [p.ctl - bc - hp, p.vel - hp, 0];
   return [Math.max(-10, p.ctl - bc - hp - 10 * over), Math.max(-10, p.vel - hp - 10 * over), over];
 }
@@ -784,6 +799,7 @@ function diveChance(res, pos, d2, lo, hi) {
 /* 受傷：table＝[[機率, 休息場數], ...]；休息 0 場＝當場退場而已 */
 function hurt(s, t, id, games, why) {
   say(s, `${PL[id].n} ${why}受傷${games > 0 ? `，之後要休息 ${games} 場` : '，必須退場'}`, 'bad');
+  emit(s, { k: 'amb', t, id });   // 救護車動畫
   if (PL[id].kind === 'P' && s.teams[t].pitcher === id) (s.pInj || (s.pInj = [])).push({ t, id });
   else (s.injOut || (s.injOut = [])).push({ t, id });
   (s.inj || (s.inj = [])).push({ t, id, games, why });
@@ -809,6 +825,7 @@ function diveResolve(s, go) {
   if (games < 0) say(s, `受傷骰 ${r}：${f.n} 沒事`);
   else {
     say(s, `受傷骰 ${r}：${f.n} ${games === 0 ? '受傷，必須退場' : `受傷退場，之後要休息 ${games} 場`}`, 'bad');
+    emit(s, { k: 'amb', t: d, id: f.id });   // 救護車動畫
     (s.injOut || (s.injOut = [])).push({ t: d, id: f.id });
     (s.inj || (s.inj = [])).push({ t: d, id: f.id, games });
   }
@@ -1168,7 +1185,7 @@ function endHalf(s) {
     if (tied.length < s.active.length) { s.active = tied; say(s, `延長賽：${tied.map(t => s.names[t]).join('、')} 同分，繼續比賽`, 'half'); }
   }
   s.inning++; s.half = 0;
-  if (!s.season && s.inning >= 3 && s.inning % 2 === 1) { startDraft(s, 'mid'); return; }
+  if (!s.season && !s.quick && s.inning >= 3 && s.inning % 2 === 1) { startDraft(s, 'mid'); return; }   // 季賽、快速比賽沒有局間選秀
   startHalf(s);
 }
 function endGame(s) {
