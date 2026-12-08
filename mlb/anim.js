@@ -54,9 +54,9 @@ function bar2(e, anim, T) {
   segs += seg(100, 100, '#f2d06b', '');
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
-  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>roll ${e.r2} −Stf ${e.vel} +Pow ${e.pw}${e.power ? ' (power swing +10)' : e.grind ? ' (grind −10)' : e.hnr ? ' (hit and run −4)' : ''}${e.focus ? ' (bear down +2)' : ''}${e.hurt ? ' (hurt −5)' : ''}${e.phurt ? ' (pitcher hurt −3)' : ''}${e.cold ? ' (pitcher not warm −5)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? 'Rolled 100! Stuff ignored' : `roll ${e.r2} −Stf ${e.vel} +Pow ${e.pw}`}${e.power ? ' (power swing +10)' : e.grind ? ' (grind −10)' : e.hnr ? ' (hit and run −4)' : ''}${e.focus ? ' (bear down +2)' : ''}${e.hurt ? ' (hurt −5)' : ''}${e.phurt ? ' (pitcher hurt −3)' : ''}${e.cold ? ' (pitcher not warm −5)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
   <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '1B' : inf ? '2B' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
-  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.d2 <= 0 ? 'Overpowered' : e.d2 >= 100 ? (e.pos === 'C' ? 'Down the line' : inf ? 'Ripped through' : 'Over the wall') : e.d2 < e.lo ? 'In front of the fielder' : e.d2 > e.hi ? 'Beyond his range' : 'Within his range'}</div></div>`;
+  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? 'Rolled 100: a single down the line' : inf ? 'Rolled 100: a hard-hit double through the infield' : 'Rolled 100: over the fence') : e.d2 <= 0 ? 'Overpowered' : e.d2 >= 100 ? (e.pos === 'C' ? 'Down the line' : inf ? 'Ripped through' : 'Over the wall') : e.d2 < e.lo ? 'In front of the fielder' : e.d2 > e.hi ? 'Beyond his range' : 'Within his range'}</div></div>`;
 }
 function buntBar(e, anim, T) {
   const L = timeline(e);

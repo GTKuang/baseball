@@ -128,23 +128,18 @@ function vHome() {
   <p>New address: <a href="https://gtkuang.github.io/baseball/mlb/" target="_blank" rel="noopener"><b>https://gtkuang.github.io/baseball/mlb/</b></a></p>
   <p>This page will <b>no longer be updated</b>; new features and fixes go to the new site only. The new site can be added to your home screen and works offline.</p>
   <p class="tired">Note: your progress doesn't move over automatically, so the new site starts fresh. To keep your season or progress, first use Back up saves → Copy save code here, then paste it under Back up saves on the new site.</p>
-  <div class="row"><a class="btn go" href="https://gtkuang.github.io/baseball/mlb/" target="_blank" rel="noopener">Go to the new site</a><button data-act="backup">Back up my progress first</button></div></div>` : ''}<div class="hero"><div>
-  <h1>Roll two dice,<br>play an MLB all-star game</h1>
-  <p class="mute">Draft your team from 500 players of the 2026 MLB season. The first die decides where the ball goes; the second decides whether the fielder gets it.</p>
-  <div class="menu">
-    ${saved ? `<button class="go" data-act="resume">Resume last game<span>${esc(saved.names[0])} vs ${esc(saved.names[1])}</span></button>` : ''}
-    ${QUICK.length ? `<button class="${saved ? '' : 'go'}" data-act="quick">Quick game<span>New here? Pick a team and play right away, no draft, with tips as you go</span></button>` : ''}
-    <button class="${saved || QUICK.length ? '' : 'go'}" data-act="levels">Challenge<span>Five rounds against the computer, unlocked through Stage ${Math.min(5, g.unlocked + 1)}</span></button>
-    <button data-act="setup-pvp">Two players<span>Take turns on the same device</span></button>
-    <button data-act="season">Season<span>${LGID === 'tw' ? 'Dream Taiwan League · ' : ''}${G.L ? `Continue: ${esc(G.L.teams[G.L.human].name)}・Season ${G.L.year}${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? 'Run one of 12 teams in four divisions for a full season: payroll, gate revenue, training, playoffs' : 'Draft and run a club for a whole season: 12 teams, payroll, gate, training, playoffs'}</span></button>
-    <button data-act="setup-three">Three-way game<span>Three teams at once: one player vs two computers, or two players vs one computer</span></button>
-    <button data-act="rules">Rules<span>How the dice, baserunning and draft work</span></button>
-    <button data-act="backup">Back up saves<span>Export and import your progress to play on another device</span></button>
-    <button data-act="bug">Report a problem<span>Found a bug or have an idea? Tell us by email</span></button>
-    ${G.admin ? `<button data-act="admin">Admin<span>Game stats, visitors, message moderation</span></button>` : ''}
-  </div></div>
-  <div class="field">${fieldSVG({ runners: ['Mookie Betts', null, 'Shohei Ohtani'], fielders: { C: 'Cal Raleigh', '1B': 'Freddie Freeman', '2B': 'Ketel Marte', SS: 'Bobby Witt Jr.', '3B': 'José Ramírez', LF: 'Juan Soto', CF: 'Julio Rodríguez', RF: 'Aaron Judge', P: 'Tarik Skubal' }, ball: { pos: 'RF', out: false } })}
-  <div class="sit">Bot 7 · <span class="outs">Outs<i class="on"></i><i></i></span></div></div></div>
+  <div class="row"><a class="btn go" href="https://gtkuang.github.io/baseball/mlb/" target="_blank" rel="noopener">Go to the new site</a><button data-act="backup">Back up my progress first</button></div></div>` : ''}<div class="home">
+  <h1 class="htitle">Roll two dice, play an MLB all-star game</h1>
+  <p class="mute hsub">The first die decides where the ball goes; the second decides whether the fielder gets it. Pick a way to play!</p>
+  ${saved ? `<button class="hresume" data-act="resume"><span class="hico">▶</span><span><b>Resume last game</b><small>${esc(saved.names[0])} vs ${esc(saved.names[1])}</small></span></button>` : ''}
+  <div class="modes${QUICK.length ? '' : ' three'}">
+    ${QUICK.length ? `<button class="mode m1" data-act="quick"><span class="mbadge">New here? Start here</span><span class="mico">⚡</span><b>Quick game</b><small>Pick two teams and play right away: no draft, with tips as you go</small></button>` : ''}
+    <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>Solo challenge</b><small>Five rounds against the computer, drafting as you play · unlocked through Stage ${Math.min(5, g.unlocked + 1)}</small></button>
+    <button class="mode m3" data-act="local"><span class="mico">👥</span><b>Play together</b><small>Two players or a three-way game, taking turns on the same device</small></button>
+    <button class="mode m4" data-act="season"><span class="mico">📅</span><b>Season</b><small>${LGID === 'tw' ? 'Dream Taiwan League · ' : ''}${G.L ? `Continue: ${esc(G.L.teams[G.L.human].name)}・Season ${G.L.year}${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? 'Run one of 12 teams in four divisions for a full season: payroll, gate revenue, training, playoffs' : LGS.length ? 'CPBL 2026 with real rosters or a draft, plus the Dream Taiwan League: run a club for a full season' : 'Draft and run a club for a whole season: 12 teams, payroll, gate, training, playoffs'}</small></button>
+  </div>
+  <div class="hlinks"><button data-act="rules">📖 Rules</button><button data-act="backup">💾 Back up saves</button><button data-act="bug">🐞 Report a problem</button>${G.admin ? '<button data-act="admin">Admin</button>' : ''}</div>
+  </div>
   ${updatesCard()}`;
 }
 /* 球員原本的中職球隊名稱不顯示；洋將、新秀還是標出來 */
@@ -153,12 +148,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
-  ['2026/12/05', 'Season mode is here: 12 teams in two leagues (AL and NL), each with an East and West division of three teams. 132 games, five per week, all three-game series. Two division winners and one wild card per league make the playoffs: the better division winner gets a bye, the other hosts the wild card in a best-of-3, then a best-of-5 LCS and a best-of-7 World Series'],
-  ['2026/12/05', 'Season mode rosters are limited to 26 players, with at least 13 position players and 9 pitchers (the rest is up to you), under a hard payroll cap ($90M to start, +$10M per year). The opening draft shows how much you need to fill the minimum roster and warns you before a pick that would leave you short'],
-  ['2026/12/05', 'Season mode includes a 5-man rotation, bullpen warm-ups, pitcher stamina, injuries, free agents, international signings (scouting reports you open like a mystery box), a midseason rookie draft, trades with a player browser, coaches, facilities, scouting teams, revenue sharing and league aid for the three worst teams'],
-  ['2026/12/05', 'New in games: hit and run (no double play, runners take an extra base on a hit), bear down (Control and Stuff +2 for one batter at a stamina cost), replay challenges, diving catches and the ghost runner in extra innings (regular season only)'],
-  ['2026/12/05', 'Defense pays too: scoreless innings, runners thrown out at home or on the bases, diving catches, strikeouts, double plays and quality starts all earn gate revenue, about as much as offense. Game revenue grows every season along with the average league payroll'],
-  ['2026/12/05', 'Pick the club you want to run when you start a season, keep its name or give it your own; you can rename it later under Front office → Difficulty & tactics'],
+  ['2026/12/08', 'New rule for every mode: when the second die itself shows 100, the pitcher Stuff is ignored and the ball is a double in the infield (still a single in the catcher zone) or a home run in the outfield, so even weak hitters get a shot at extra bases'],
+  ['2026/12/08', 'New home screen: the main ways to play are now big cards (Solo challenge, Play together and Season); Two players and Three-way game are together under Play together; Rules, Back up saves and Report a problem moved below'],
   ['2026/12/08', 'New training and aging rules for season mode: training can only raise a rating or leave it unchanged, and the higher a rating ranks in the league the harder it is to raise (20% a week in the bottom quarter, only 1.5% in the top 10%); chances are halved from 31 to 35 and there are no gains from 36 on. Declines now come from monthly aging: players 25 and under never decline; from 26 to 35 each rating has a 4% chance to drop by 1 every month, 5% at 36, 6% at 37 and 1% more for every year after that. Players in the Chrono Freeze Pod do not age. Pitchers are no longer labeled starters or relievers'],
   ['2026/12/08', 'New season stamina rule: pitchers are no longer fixed starters or relievers. Starting costs 1 stamina per batter and relieving 3; recovery follows his last appearance: after a start +8 on the first day off, +10 on the second, +12 on the third and so on, after a relief outing +14 a day. The rotation can be changed at any time, and the roster page shows each pitcher with his last role and how much he will recover'],
   ['2026/12/08', 'New pitching change window: one line per pitcher with stamina, control, stuff, zones and warm-up status wrapped to fit, so everything and every button is visible without side scrolling on computers and phones'],
@@ -168,6 +159,12 @@ const UPDATES = [
   ['2026/12/08', 'New equipment, the Chrono Freeze Pod: $25M each and $0.6M a week while assigned. The assigned player keeps his ratings exactly where they are, with no decline and no improvement at any age, so a veteran star can stay at his peak. Rich computer clubs buy one for their best veteran too'],
   ['2026/12/08', 'Fix: when a draft follows the end of an inning, the game no longer jumps straight to the draft; you see the last out, then tap Go to the draft'],
   ['2026/12/08', 'Season mode pitchers can now train K: each success adds one square to the strikeout zone (up to 35)'],
+  ['2026/12/05', 'Season mode is here: 12 teams in two leagues (AL and NL), each with an East and West division of three teams. 132 games, five per week, all three-game series. Two division winners and one wild card per league make the playoffs: the better division winner gets a bye, the other hosts the wild card in a best-of-3, then a best-of-5 LCS and a best-of-7 World Series'],
+  ['2026/12/05', 'Season mode rosters are limited to 26 players, with at least 13 position players and 9 pitchers (the rest is up to you), under a hard payroll cap ($90M to start, +$10M per year). The opening draft shows how much you need to fill the minimum roster and warns you before a pick that would leave you short'],
+  ['2026/12/05', 'Season mode includes a 5-man rotation, bullpen warm-ups, pitcher stamina, injuries, free agents, international signings (scouting reports you open like a mystery box), a midseason rookie draft, trades with a player browser, coaches, facilities, scouting teams, revenue sharing and league aid for the three worst teams'],
+  ['2026/12/05', 'New in games: hit and run (no double play, runners take an extra base on a hit), bear down (Control and Stuff +2 for one batter at a stamina cost), replay challenges, diving catches and the ghost runner in extra innings (regular season only)'],
+  ['2026/12/05', 'Defense pays too: scoreless innings, runners thrown out at home or on the bases, diving catches, strikeouts, double plays and quality starts all earn gate revenue, about as much as offense. Game revenue grows every season along with the average league payroll'],
+  ['2026/12/05', 'Pick the club you want to run when you start a season, keep its name or give it your own; you can rename it later under Front office → Difficulty & tactics'],
   ['2026/12/05', 'The ballpark now has organ music and crowd claps']];
 function updatesCard() {
   const row = u => `<li><span class="mute num">${u[0]}</span> ${esc(u[1])}</li>`;
@@ -177,7 +174,7 @@ function updatesCard() {
 }
 function vLevels() {
   const sg = libSel().sg, g = prog(sg);
-  return `${top(true)}<h2>${sg ? '三國戰役' : 'Challenge'}</h2><p class="mute">The computer gets a different budget in each draft. Win to unlock the next round.${sg ? '目前選的是三國武將球池，關卡和進度跟一般挑戰模式分開。' : ''}</p>
+  return `${top(true)}<h2>${sg ? '三國戰役' : 'Solo challenge'}</h2><p class="mute">The computer gets a different budget in each draft. Win to unlock the next round.${sg ? '目前選的是三國武將球池，關卡和進度跟一般挑戰模式分開。' : ''}</p>
   <div class="acts" style="margin:8px 0 12px"><button class="${sg ? '' : 'go'}" data-act="pool-lv" data-v="0">2026 中職挑戰</button><button class="${sg ? 'go' : ''}" data-act="pool-lv" data-v="1">三國戰役</button></div>
   <div class="levels">${LV.map((l, i) => {
     const open = i <= g.unlocked, done = g.won && g.won[i];
@@ -196,6 +193,12 @@ function poolPickerZH() {
   <div class="acts" style="margin:8px 0"><button type="button" class="${L.sg ? '' : 'go'}" data-act="pool-sg" data-v="0">2026 中職<span>基本球池・100 野手・50 投手</span></button><button type="button" class="${L.sg ? 'go' : ''}" data-act="pool-sg" data-v="1">三國武將（獨立球池）<span>${cnt('sg')}・數值爆走實驗版</span></button></div>
   ${L.sg ? `<p class="mute" style="margin:0">只用三國人物：武將當野手（智力＝技巧、武力＝力量、統率＝守備、速度＝跑速），文官當投手（智力＝控球、政治口才＝球威）。數值誇張，三振區最大到 50。</p>`
     : `<div class="mute">加選（明星球員，多為 3–6 星，主要在第 3、5 局後的選秀登場）：</div><div class="acts" style="margin-top:6px">${['tw', 'jp', 'mlb'].filter(k => LIBS[k]).map(k => `<button type="button" class="${L.add.includes(k) ? 'on' : ''}" data-act="pool-add" data-v="${k}">${L.add.includes(k) ? '✓ ' : ''}${esc(LIBS[k].title)}<span>${cnt(k)}</span></button>`).join('')}</div>`}</div>`;
+}
+/* 多人同樂：雙人同機、三人對戰放在同一個選項，進來再選 */
+function vLocal() {
+  return `${top(true)}<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><h2>Play together</h2><p class="mute">Take turns on the same device, with drafts between innings to add players.</p>
+  <div class="menu"><button class="go" data-act="setup-pvp">Two players<span>Two people play each other, taking turns</span></button>
+  <button data-act="setup-three">Three-way game<span>Three teams at once: one player vs two computers, or two players vs one computer</span></button></div></div></div>`;
 }
 function vSetup() {
   if (G.setup.mode === 'three') {
@@ -237,7 +240,7 @@ function vQuick() {
   return `${top(true)}<h2>Quick game</h2>${mine == null ? `<p class="mute">New here? Start with this! Pick two of the six 2026 teams: first your team, then your opponent. Lineups follow the real rosters (each team's best 26 players), with no draft and no salaries to worry about. Tips during the game explain what each button does.</p><h3>Pick your team</h3>`
     : `<p>Your team: <b>${esc(QUICK[mine].name)}</b> <button class="sm" data-act="qback">Change</button></p><h3>Pick your opponent</h3>`}
   <div class="levels">${cards}</div>
-  <p class="mute sm" style="margin-top:12px">Once you know how it works, try Challenge mode for the full draft, or Season mode to run a club for a whole season.</p>`;
+  <p class="mute sm" style="margin-top:12px">Once you know how it works, try Solo challenge for the full draft, or Season mode to run a club for a whole season.</p>`;
 }
 function startQuick(i, j) {
   track('start-quick'); const Q = quickReg(); G.qa = null;
@@ -252,7 +255,7 @@ function quickTip(s, P) {
   if (!P) return '';
   const opts = (P.options || []).map(o => o.a);
   if (P.type === 'offense' && s.human[P.team]) {
-    t = '<b>Batting</b>: press "Swing" to roll two dice. <b>The first die</b> (+ batter contact, − pitcher control) decides where the ball goes: a strikeout, a walk, or toward one of the fielders. <b>The second die</b> (+ batter power, − pitcher stuff) is compared with that fielder\'s range: inside the range is an out; below it is an infield hit or a bloop single; above it is a hit, and 100 or more to the outfield is a home run.';
+    t = '<b>Batting</b>: press "Swing" to roll two dice. <b>The first die</b> (+ batter contact, − pitcher control) decides where the ball goes: a strikeout, a walk, or toward one of the fielders. <b>The second die</b> (+ batter power, − pitcher stuff) is compared with that fielder\'s range: inside the range is an out; below it is an infield hit or a bloop single; above it is a hit, and 100 or more to the outfield is a home run; if the die itself shows 100, Stuff is ignored and the ball is a double in the infield (still a single in the catcher\'s zone) or a home run in the outfield.';
     if (s.bases.some(Boolean)) t += '<br>With runners on base you can call plays: steal, bunt, hit and run… check the success rate under each button. Every baserunning play is a duel: runner\'s die + speed vs fielder\'s die + arm, and a tie goes to the fielder.';
     else if (opts.includes('power')) t += '<br>"Swing hard": contact −15, power +10. More strikeouts, but balls in play are more likely to go for extra bases.';
   } else if (P.type === 'offense') t = '<b>Defense</b>: the computer is batting now. Your pitcher uses stamina for every batter he faces; once it runs out his control and stuff keep dropping, so use "Change pitcher" to bring in a reliever. Press "Pitch to the next batter" when you are ready.';
@@ -268,7 +271,7 @@ function vRules() {
   return `${top(true)}<div class="card"><h2>Rules</h2>
   <h3>Hitting: two 100-sided dice</h3>
   <p>First die = roll − pitcher Control + batter Contact, read against the pitcher's zone chart: a strikeout zone (or ≤ 0) is a strikeout, a walk zone is a walk, and anything else goes to one of the fielders' zones. Over 100 goes straight to the outfield (left, center or right at random) and the extra points carry over to the second die.</p>
-  <p>Second die = roll − pitcher Stuff + batter Power, read against that fielder's range: inside the range is an out (force out in the infield, catch in the outfield). Below the range is an infield single or a bloop single; above the range is a single over the infielder (in the catcher's zone, a dribbler down the line the catcher can't get to) or a double over the outfielder's head. 100 or more is a double in the infield (still a single in the catcher's zone) and a home run in the outfield; 0 or less is a weak foul out or pop-up.</p>
+  <p>Second die = roll − pitcher Stuff + batter Power, read against that fielder's range: inside the range is an out (force out in the infield, catch in the outfield). Below the range is an infield single or a bloop single; above the range is a single over the infielder (in the catcher's zone, a dribbler down the line the catcher can't get to) or a double over the outfielder's head. 100 or more is a double in the infield (still a single in the catcher's zone) and a home run in the outfield; 0 or less is a weak foul out or pop-up. <b>If the die itself shows 100</b>, the pitcher's Stuff is ignored: a double in the infield (still a single in the catcher's zone) and a home run in the outfield, so even the weakest hitter has a shot at extra bases.</p>
   <h3>Pitcher fatigue</h3><p>Once a pitcher passes his stamina, the next batter costs him 10 Control and 10 Stuff, the one after that 20, and so on, down to a minimum of −10.</p>
   <h3>Baserunning duels</h3><p>Runner's roll + Speed against the fielder's roll + Arm; higher wins and a tie is an out. Catcher +10 on steals of third; runner +20 when a bunt is thrown to a base without a force. On a sac fly the outfielder's Arm changes with the depth of the fly: +2 for every point the second die is under 50, −2 for every point over (deeper flies are easier to score on). A runner tagging from second to third also uses fly depth, but the baseline is 60 in left, 50 in center and 40 in right, ±2 per point, with no runner bonus. On a single, a runner from second trying to score gets +20 (+30 with two outs); with two outs, runners taking an extra base on other hits get +10; a runner scoring from third on a sac fly gets +20.</p>
   <h3>Tactics</h3><p>Steal second, steal third, double steal with runners on first and third (the defense chooses to tag at second, throw home or not throw; with no throw the runner from first takes second without a stolen base), sacrifice bunt, squeeze, bunt for a hit, sac fly, and sending the lead runner for an extra base after a hit. A ground ball with a runner on first can be turned into a double play: first the throw to second against the runner (Arm +70 for the second baseman or shortstop, +50 for the first or third baseman; a miss means a fielder's choice with everyone safe), then the relay to first against the batter (Arm +20, runner +5 for a left-handed batter who is closer to first). With a runner on third, the offense first decides whether he breaks for home (forced with the bases loaded); if he goes, the defense can throw home, and the fielder loses 1 Arm for every point the second die is away from 50.</p>
@@ -697,7 +700,7 @@ function vFinal() {
   const cpu = s.mode === 'cpu', won = cpu && w === 0, nextLv = s.level + 1, three = s.mode === 'three';
   if (s.quick) return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings}-inning mercy rule</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? `${esc(s.names[0])} win!` : `So close: ${esc(s.names[w])} win`}</h1>
   ${lineScore(s)}
-  <div class="row" style="margin:14px 0"><button class="go" data-act="quick">Another quick game</button><button data-act="levels">Challenge mode: add the draft</button><button data-act="home">Home</button>${G.tips === false ? '<button data-act="tipson">Turn tips back on</button>' : ''}</div>
+  <div class="row" style="margin:14px 0"><button class="go" data-act="quick">Another quick game</button><button data-act="levels">Solo challenge: add the draft</button><button data-act="home">Home</button>${G.tips === false ? '<button data-act="tipson">Turn tips back on</button>' : ''}</div>
   <article class="news"><div class="by">Dice Skipper News · ${new Date().toLocaleDateString('en-US')}</div><h2>${esc(n.head)}</h2>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}</article>
   <h2 style="margin-top:20px">Box score</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
   const podium = three ? `<div class="podium">${r.rank.map((t, i) => `<div class="pd ${tcls(s, t)}"><span class="mute">#${i + 1}${s.human[t] ? ' · player' : ' · computer'}</span><b>${esc(s.names[t])}</b><span class="num">${r.score[t]} runs</span></div>`).join('')}</div>` : '';
@@ -1679,7 +1682,7 @@ function render() {
   const v = G.view;
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
-  } else html = ({ home: vHome, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+  } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
   app.innerHTML = html + modalView() + (G.toast ? `<div class="toast" role="status">${esc(G.toast)}</div>` : '');
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
@@ -1874,6 +1877,7 @@ app.addEventListener('click', ev => {
     case 'resume': G.paused = false; G.s = G.saved; G.seen = G.s.evn; G.cur = null; G.recorded = false; G.view = G.s.phase; render(); pump(); break;
     case 'levels': G.view = 'levels'; render(); break;
     case 'quick': G.view = 'quick'; G.qa = null; render(); break;
+    case 'local': G.view = 'local'; render(); break;
     case 'qpick': G.qa = +v; render(); break;
     case 'qback': G.qa = null; render(); break;
     case 'qstart': if (G.qa != null) startQuick(G.qa, +v); break;

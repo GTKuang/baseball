@@ -777,9 +777,12 @@ function bat(s, mode) {
   e.zone = res || pos; e.over100 = extra;
   if (!res) {
     const r2 = d100(s); d2 = r2 - vel + PW + extra;
+    const nat = r2 === 100;   // 第二顆骰到 100（2026/12/08）：不扣球威，內野直接二壘安打、外野直接全壘打，給弱棒一條生路（捕手區照舊最多一壘安打）
+    if (nat) d2 = Math.max(d2, 100);
     const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), inf = !!INF[pos];
-    Object.assign(e, { r2, vel, pw: PW, extra, d2, lo, hi, fname: f.n, pos, al: alignOK(s) ? align(s).of + (align(s).inf ? 'I' : '') : '' });
-    if (d2 <= 0) res = inf ? 'POP' : 'FLY';
+    Object.assign(e, { r2, vel, pw: PW, extra, d2, lo, hi, fname: f.n, pos, nat, al: alignOK(s) ? align(s).of + (align(s).inf ? 'I' : '') : '' });
+    if (nat) res = pos === 'C' ? '1B_OVER' : inf ? '2B_IF' : 'HR';
+    else if (d2 <= 0) res = inf ? 'POP' : 'FLY';
     else if (d2 >= 100) res = pos === 'C' ? '1B_OVER' : inf ? '2B_IF' : 'HR';   // 捕手區最多一壘安打
     else if (d2 >= lo && d2 <= hi) res = inf ? 'GO' : 'FLY';
     else if (d2 < lo) res = inf ? '1B_IF' : '1B_OF';
