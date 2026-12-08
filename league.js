@@ -3,7 +3,7 @@
    兩個聯盟的季賽存檔分開（keys：原本的存檔名稱 → 夢幻聯盟用的存檔名稱）。 */
 (function () {
   var TW = {
-    id: 'tw', title: '夢幻台灣大聯盟',
+    id: 'tw', title: '夢幻台灣大聯盟', luxTax: true,
     teams: 12, week: 4, days: 117, series: 3, m0: 3, months: 7,
     lgN: ['夢幻台灣大聯盟'],
     pc: { div: 6, lg: 3, il: 3 },          // 同區對手各打 6 組三連戰（18 場），其他區對手各 3 組（9 場）：2×18＋9×9＝117 場
@@ -24,7 +24,7 @@
     { id: 'cpbl', open: 'draft', title: '中職 2026・S 型選秀', sub: '六隊從 2026 中職 270 位球員 S 型選秀組隊' },
     { id: 'tw', open: 'draft', title: '夢幻台灣大聯盟 12 隊', sub: '歷代球星選秀，北中南東四區' }];
   window.YQ_LGID = lg === 'tw' ? 'tw' : 'cpbl';
-  if (lg !== 'tw') window.YQ_LEAGUE = { id: 'cpbl', title: '中職 2026', dataVar: 'YQ_CP26', payK: 1.35, presetPay: 1000 };   // 中職：2026 新球員庫（cpbl_data.js）；直接開打每隊挑約 1000 萬的 26 人
+  if (lg !== 'tw') window.YQ_LEAGUE = { id: 'cpbl', title: '中職 2026', dataVar: 'YQ_CP26', payK: 1.35, presetPay: 1000, luxTax: true };   // 中職：2026 新球員庫（cpbl_data.js）；直接開打每隊挑約 1000 萬的 26 人
   if (lg === 'tw') { window.YQ_LEAGUE = TW; if (typeof document !== 'undefined' && document.write && !window.YQ_TW) document.write('<script src="tw_data.js"><\/script>'); }   // 只有選夢幻聯盟時才載入球員池
 })();
 /* 快速比賽（新手用）：六隊用 2026 中職新球員庫（cpbl_data.js 的各隊名單），不管薪水，各隊挑最強的 26 人 */
