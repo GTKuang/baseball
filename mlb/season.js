@@ -2,7 +2,8 @@
 (function (root) {
 'use strict';
 const E = root.YQ || (typeof require !== 'undefined' ? require('./engine.js') : null);
-const SD = root.YQ_SEASON;
+const LGX = root.YQ_LEAGUE || {}, SD0 = root.YQ_SEASON, LGD = LGX.data || (LGX.dataVar && root[LGX.dataVar]) || null;   // 夢幻聯盟：自己的球員池（tw_data.js）
+const SD = LGD ? Object.assign({}, SD0, LGD) : SD0;   // 夢幻聯盟可以有自己的球員資料
 const POS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
 const INF = { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1 };
 const POS_ZH = E.POS_ZH;
@@ -20,9 +21,10 @@ const RS = Object.assign({ maxF: 99, maxP: 99, maxT: 28, minF: 10, minP: 7, tgtF
 const MAXF = RS.maxF, MAXP = RS.maxP, MAXT = RS.maxT, MINF = RS.minF, MINP = RS.minP;   // MAXT：總人數上限（中職 28、MLB 26，照一軍名額）
 const rosFull = (L, t, k) => (k === 'F' ? cntK(L, t, 'F') >= MAXF : cntK(L, t, 'P') >= MAXP) || L.teams[t].roster.length >= MAXT;
 const TGTF = RS.tgtF || MAXF, TGTP = RS.tgtP || MAXP;   // 電腦組隊的目標人數（中職 野手 15、投手 10；MLB 野手 16、投手 12）
-const START_CASH = 1000;
-const capOf = year => (LG.cap0 || 800) + (LG.capStep || 50) * (year - 1);   // 季中的月薪上限（MLB 版從 900 起）
-const DRAFT_ROOM = 100;   // 開季選秀時上限少 $10M，開季後放寬
+const PAYK = LG.payK || 1;   // 夢幻聯盟球員薪水比較高：薪資上限、門票收入、開局資金一起放大
+const START_CASH = Math.round(1000 * PAYK);
+const capOf = year => Math.round(((LG.cap0 || 800) + (LG.capStep || 50) * (year - 1)) * (LG.cap0 ? 1 : PAYK));   // 季中的月薪上限（MLB 版從 900 起）
+const DRAFT_ROOM = Math.round(100 * PAYK);   // 開季選秀時上限少 $10M，開季後放寬
 const DIFF_N = ['Normal', 'Hard', 'Hell'];
 const smartT = (L, t) => (L.diff || 0) >= 1 && t !== L.human;   // 困難以上：電腦變聰明
 const offPen = (L, t) => smartT(L, t) ? 40 : (LG.offPen0 || 6);   // 排守位：守不熟的扣分（模擬測過，困難以上用 40，勝率約 +8%）
@@ -33,9 +35,22 @@ const NO_CHEER = !!LG.noCheer;   // MLB 版沒有啦啦隊
 const CHEER_COST = 50;   // 請啦啦隊一場的費用（萬）
 const PAY = { hout: 3, tout: 1.5, dive: 1, hold: 1.8, xwin: 3, home: 17, away: 12, single: 0.5, xbh: 0.85, hr: 1.8, run: 0.55, k: 1.2, dp: 2.5, sb: 1.5, qs: 6, leadhr: 3, p123: 1, walkoff: 5, gslam: 4, multi3: 0.7, multihr: 2, cg: 4, sho: 8, save: 2, cs: 2, comeback: 5 };   // 2026/12/05 進攻 ×0.7、防守加碼（hold＝零失分局）
 Object.assign(PAY, LG.pay || {});   // MLB 版可以調整門票收入
+if (PAYK !== 1) for (const k in PAY) PAY[k] = Math.round(PAY[k] * PAYK * 100) / 100;
 const BONUS = { half: 50, year: 100, champ: 200, runner: 80 };
 const TRAIN_F = { sk: 'Contact', pw: 'Power', sp: 'Speed', ar: 'Arm', rng: 'Range' };
-const TRAIN_P = { ctl: 'Control', vel: 'Stuff', ssta: 'Stamina' };
+const TRAIN_P = { ctl: 'Control', vel: 'Stuff', k: 'K', ssta: 'Stamina' };
+/* 練三振：三振區 +1 格，從最大的守備區扣 1 格（退步就反過來），其他區段依序平移；三振區 1–35 格 */
+const K_MAX = 35, TB_ORDER = ['K', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'BB'];
+function kShift(p, d) {
+  const tb = p.tb, size = z => tb[z][1] - tb[z][0] + 1, k = size('K');
+  if (k + d > K_MAX || k + d < 1) return 0;
+  const zs = TB_ORDER.slice(1, -1).filter(z => tb[z] && size(z) > 2).sort((a, b) => size(b) - size(a));
+  if (!zs.length) return 0;
+  const sz = {}; for (const z of TB_ORDER) sz[z] = size(z);
+  sz.K += d; sz[zs[0]] -= d;
+  let at = 1; const nt = {}; for (const z of TB_ORDER) { nt[z] = [at, at + sz[z] - 1]; at += sz[z]; }
+  p.tb = nt; return d;
+}
 const TIER = { 0: null, 5: [0.25, 0.15], 10: [0.35, 0.08] };   // [進步, 退步]
 
 /* ---------- 亂數 ---------- */
@@ -51,13 +66,26 @@ function gauss(L, m, sd) { let u = 0; for (let i = 0; i < 6; i++) u += rnd(L); r
 /* ---------- 分數、星級、薪水 ---------- */
 const isF = p => p.kind === 'F';
 function dvOf(p) { return ((p.hi - p.lo) - (INF[p.pos[0]] ? 64 : 59)) / 6; }
-function fScore(p) { return Math.round(((p.sk + p.pw) + p.sp * 0.4 + p.ar * 0.2 + dvOf(p) * 4 + 0.8 * Math.max(p.sk, p.pw, p.sp)) * 10) / 10; }
+function fRaw(p) { const sp = p.sp / GS.sp, ar = p.ar / GS.ar; return (p.sk + p.pw) + sp * 0.4 + ar * 0.2 + dvOf(p) * 4 + 0.8 * Math.max(p.sk, p.pw, sp); }
+function fScore(p) { return Math.round((SCN.F[0] * fRaw(p) + SCN.F[1]) * 10) / 10; }
 function pScore(p) {
-  if (p.base) return Math.round((p.base.sc + (p.ctl - p.base.ctl) * p.dctl + (p.vel - p.base.vel) * p.dvel + (p.ssta - p.base.ssta) * 0.44) * 10) / 10;
-  const m = SD.pmodel, c = m.coef, ti = m.types.indexOf(p.ty);
-  return Math.round((c[0] + c[1] * p.ctl + c[2] * p.vel + c[3] * p.sta + (ti > 0 ? c[3 + ti] : 0)) * 10) / 10;
+  if (p.base) return Math.round((p.base.sc + (p.ctl - p.base.ctl) * p.dctl + (p.vel - p.base.vel) * p.dvel + (p.ssta - p.base.ssta) * 0.44 + (p.tb.K[1] - (p.base.k == null ? p.tb.K[1] : p.base.k)) * 0.6) * 10) / 10;   // 三振區每多 1 格約 +0.6
+  return Math.round((SCN.P[0] * pRaw(p) + SCN.P[1]) * 10) / 10;
 }
+function pRaw(p) { const m = SD.pmodel, c = m.coef, ti = m.types.indexOf(p.ty); return c[0] + c[1] * p.ctl + c[2] * p.vel + c[3] * p.sta + (ti > 0 ? c[3 + ti] : 0); }
 function scoreOf(p) { return isF(p) ? fScore(p) : pScore(p); }
+/* 夢幻聯盟的球員池刻度不同（技巧、力量、控球、球威比較高，跑速、肩力是另一套刻度）：
+   GS：各能力平均值是中職球員的幾倍（評價時跑速、肩力先除回來；新秀、洋將產生時乘上去）
+   SCN：評價線性對齊到中職球員的分布（平均、標準差），星級、薪水對照、電腦判斷都能沿用 */
+const GS = { sk: 1, pw: 1, sp: 1, ar: 1, ctl: 1, vel: 1 }, SCN = { F: [1, 0], P: [1, 0] };
+if (LGD) {
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => { const m = avg(a); return Math.sqrt(avg(a.map(x => (x - m) ** 2))); };
+  for (const k of ['sk', 'pw', 'sp', 'ar']) GS[k] = avg(LGD.fielders.map(f => f[k])) / avg(SD0.fielders.map(f => f[k]));
+  for (const k of ['ctl', 'vel']) GS[k] = avg(LGD.pitchers.map(f => f[k])) / avg(SD0.pitchers.map(f => f[k]));
+  const fit = (raw, ref) => { const a = sd(ref) / sd(raw); return [a, avg(ref) - a * avg(raw)]; };
+  SCN.F = fit(LGD.fielders.map(f => fRaw(Object.assign({ kind: 'F' }, f))), SD0.fielders.map(f => f.sc));
+  SCN.P = fit(LGD.pitchers.map(p => pRaw(p)), SD0.pitchers.map(p => p.sc));
+}
 function starOf(p, sc) {
   const th = isF(p) ? SD.fth : SD.pth; let s = 1;
   for (let k = 2; k <= 5; k++) if (sc >= th[k]) s = k;
@@ -80,24 +108,77 @@ function newLeague(opt) {
     pl: {}, own: {}, sal: {}, sta: {}, free: [], teams: [], sched: [], log: [], news: [], hist: [],
     stats: {}, rec: null, playoff: null, draft: null, champ: {}, over: null, rookieNo: 0
   };
-  for (const f of SD.fielders) L.pl[f.id] = E.starCap(Object.assign({ kind: 'F' }, JSON.parse(JSON.stringify(f))));
-  for (const p of SD.pitchers) {
+  for (const f of SD.fielders) { const q = Object.assign({ kind: 'F' }, JSON.parse(JSON.stringify(f)));
+    if (LGD) { q.sc = fScore(q); q.st = starOf(q, q.sc); q.dv = Math.round(dvOf(q)); }   // 夢幻聯盟：能力照 Excel 原值（不壓頂），評價、星級依球員池換算
+    L.pl[q.id] = LGD ? q : E.starCap(q); }
+  for (let p of SD.pitchers) {
     const q = Object.assign({ kind: 'P' }, JSON.parse(JSON.stringify(p)));
+    if (LGD) { q.sc = pScore(q); q.st = starOf(q, q.sc); q.dctl = SD.pmodel.coef[1] * SCN.P[0]; q.dvel = SD.pmodel.coef[2] * SCN.P[0]; p = Object.assign({}, p, { sc: q.sc }); }
     if (q.role !== 'SP') q.ssta = relBump(q.ssta); q.ssta = Math.min(STA_MAX, q.ssta);
-    q.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: q.ssta }; q.mx = q.ssta; L.pl[q.id] = q;
+    q.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: q.ssta, k: (q.tb || p.tb).K[1] }; q.mx = q.ssta; L.pl[q.id] = q;
   }
   for (const id in L.pl) { L.sal[id] = L.pl[id].sal; L.free.push(id); }
   ageFix(L);
   for (let t = 0; t < NT; t++) L.teams.push({ name: opt.names[t], human: t === (opt.human || 0), cash: START_CASH, roster: [], lu: null, rot: [], rotI: 0, train: {}, raise: {}, tier: {} });
   mgmtFix(L);
   apply(L);
-  startDraft(L, 'main');
+  if (LG.preset) presetRosters(L);   // 夢幻聯盟：照名單直接分隊開季
+  else startDraft(L, 'main');
   return L;
+}
+/* 夢幻聯盟開季名單：LG.rosters 有就照名單；沒有就把球員依能力 S 型平均分給各隊（捕手、先發投手先分，確保每隊都有） */
+function presetRosters(L) {
+  const give = (t, id) => { const T = L.teams[t]; T.roster.push(id); L.own[id] = t; const i = L.free.indexOf(id); if (i >= 0) L.free.splice(i, 1); };
+  if (LG.rosters) LG.rosters.forEach((ids, t) => ids.forEach(id => { if (L.pl[id] && L.own[id] == null) give(t, id); }));
+  else {
+    const by = f => L.free.filter(id => f(L.pl[id])).sort((a, b) => L.pl[b].sc - L.pl[a].sc || (a < b ? -1 : 1));
+    let k = 0; const snake = ids => ids.forEach(id => { const r = Math.floor(k / NT), i = k % NT; give(r % 2 ? NT - 1 - i : i, id); k++; });   // S 型順序接續上一段，不會每段都由同一隊先拿
+    snake(by(p => p.kind === 'F' && p.pos[0] === 'C'));
+    snake(by(p => p.kind === 'F'));
+    snake(by(p => p.kind === 'P' && p.role === 'SP'));
+    snake(by(p => p.kind === 'P'));
+  }
+  for (let t = 0; t < NT; t++) { autoLineup(L, t); autoRotation(L, t); }
+  L.started = true; startSeason(L);
+  addNews(L, `${LG.title || 'League'} begins!${NT} teams take the field with their opening rosters, monthly payroll cap ${$M(curCap(L))}`, 'half');
 }
 /* 把聯盟裡的球員數值寫進比賽引擎的球員表（同一個物件，介面也看得到） */
 function apply(L) {
   const PL = E.PLmap();
-  for (const id in L.pl) PL[id] = Object.assign(PL[id] || {}, L.pl[id]);
+  for (const id in L.pl) {
+    const q = PL[id] = Object.assign(PL[id] || {}, L.pl[id]); delete q.fsta;
+    const f = L.form && L.form[id]; if (f && f.lv !== 3) formFx(q, f.lv - 3);   // 球員狀況只加在比賽用的數值上（球員頁面看的是原始數值）
+  }
+}
+/* ---------- 球員狀況（手感，只在季賽）：1 低潮 … 3 普通 … 5 火燙 ----------
+   開季都在第 3 級、方向朝第 5 級；每場比賽後全隊各判定一次：
+   第 2–4 級：50% 不變、30% 沿方向前進一級、20% 掉頭（這場先不動）；往下走的球員這場沒上場，掉頭機率提高到 40%
+   第 1、5 級：方向自動朝中間，30% 不變、70% 往中間移一級 */
+const FORM_N = ['', 'Ice cold', 'Cold', 'Normal', 'Hot', 'On fire'], FORM_I = ['', '🥶', '😟', '😐', '😊', '🔥'];
+const formOf = (L, id) => (L.form && L.form[id]) || { lv: 3, dir: 1 };
+function formFx(q, d) {   // d = 等級 − 3（−2…+2）
+  if (q.kind === 'F') {
+    q.sk = Math.max(0, q.sk + 3 * d); q.pw = Math.max(0, q.pw + 2 * d); q.ar = Math.max(0, q.ar + d); q.sp = Math.max(0, q.sp + d);
+    q.lo = Math.max(1, q.lo - d); q.hi = Math.min(99, q.hi + d);
+  } else {
+    q.ctl = Math.max(0, q.ctl + 3 * d); q.vel = Math.max(0, q.vel + 2 * d); q.fsta = d;
+    const tb = q.tb, sz = {}; for (const z of TB_ORDER) sz[z] = tb[z][1] - tb[z][0] + 1;
+    const k = Math.max(1 - sz.K, Math.min(d, sz.BB - 1)); sz.K += k; sz.BB -= k;   // 三振區增減的格數用四壞區補
+    let at = 1; const nt = {}; for (const z of TB_ORDER) { nt[z] = [at, at + sz[z] - 1]; at += sz[z]; } q.tb = nt;
+  }
+}
+function formStep(L, id, rested) {
+  const f = Object.assign({}, formOf(L, id)), r = rnd(L);
+  if (f.lv === 1 || f.lv === 5) { f.dir = f.lv === 1 ? 1 : -1; if (r < 0.7) f.lv += f.dir; }
+  else { const flip = rested && f.dir < 0 ? 0.4 : 0.2; if (r < flip) f.dir = -f.dir; else if (r < flip + 0.3) f.lv += f.dir; }
+  (L.form = L.form || {})[id] = f;
+}
+function formGame(L, s) {   // 一場比賽結束：兩隊全隊判定，沒上場的人算休息
+  s.season.teams.forEach((t, i) => {
+    const played = new Set(Object.keys(s.box.bat[i] || {}).concat(Object.keys(s.box.pit[i] || {})).map(String));
+    for (const id of L.teams[t].roster) formStep(L, id, !played.has(String(id)));
+  });
+  apply(L);
 }
 const P = (L, id) => L.pl[id];
 const payroll = (L, t) => L.teams[t].roster.reduce((a, id) => a + L.sal[id], 0);
@@ -238,14 +319,15 @@ function batVal(p, smart) { return smart ? p.sk + p.pw * 1.75 + p.sp * 0.1 : p.s
 function autoLineup(L, t) {
   const T = L.teams[t], bats = T.roster.filter(id => L.pl[id].kind === 'F'), sm = smartT(L, t);
   const field = {}, used = new Set();
-  const val = (id, pos) => { const p = L.pl[id], [lo, hi] = E.fieldRange(p, pos); return batVal(p, sm) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : offPen(L, t)); };
+  const PP = id => sm && L.form ? (E.PLmap()[id] || L.pl[id]) : L.pl[id];   // 困難以上：電腦排打線會參考球員狀況
+  const val = (id, pos) => { const p = PP(id), [lo, hi] = E.fieldRange(p, pos); return batVal(p, sm) + (hi - lo) * 0.45 - (p.pos.includes(pos) ? 0 : offPen(L, t)); };
   for (const pos of ['C', 'SS', 'CF', '2B', '3B', 'RF', 'LF', '1B']) {
     let c = bats.filter(id => !used.has(id) && (pos !== 'C' || L.pl[id].pos.includes('C')));
     if (!c.length) c = bats.filter(id => !used.has(id));
     c.sort((a, b) => val(b, pos) - val(a, pos));
     if (c[0]) { field[pos] = c[0]; used.add(c[0]); }
   }
-  const rest = bats.filter(id => !used.has(id)).sort((a, b) => batVal(L.pl[b], sm) - batVal(L.pl[a], sm));
+  const rest = bats.filter(id => !used.has(id)).sort((a, b) => batVal(PP(b), sm) - batVal(PP(a), sm));
   field.DH = rest[0];
   T.lu = { field, order: E.battingOrder(E.SLOTS.map(k => field[k]).filter(Boolean)) };
 }
@@ -360,6 +442,7 @@ function monthOf(day) { return LG.m0 + Math.min(LG.months - 1, Math.floor(day / 
 function emptyRec() { return Array.from({ length: NT }, () => ({ w: 0, l: 0, rs: 0, ra: 0, h2h: Array(NT).fill(0) })); }
 function startSeason(L) {
   L.phase = 'regular'; L.day = 0; makeSchedule(L);
+  L.form = {}; apply(L);   // 新球季：每個人的狀況重設回普通、朝火燙方向
   L.teams.forEach(T => { for (const k in (T.sub || {})) T.sub[k].until = 0; }); subTick(L);   // 新球季：還在訂閱的情蒐小組重新開始一期
   L.rec = { h1: emptyRec(), h2: emptyRec(), year: emptyRec() };
   L.stats = {}; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
@@ -414,7 +497,7 @@ function buildGame(L, g, humanSlots) {
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2 * staCost(L, t, id, false));
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= staCost(L, t, id, false));
     const nextSP = T.rot[(T.rot.indexOf(sp) + 1) % Math.max(1, T.rot.length)];
-    const spPen = ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發），每位打者多 1 點
+    const spPen = ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發）
     pen = pen.concat(spPen); (s.season.spPen = s.season.spPen || []).push(...spPen);
     s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id) && !injured(L, id)),
       pen, usedP: [sp], pitcher: sp, bf: 0, li: 0, removed: [], picks: [] };
@@ -499,6 +582,7 @@ function revenueOf(s, i) {
 }
 /* 比賽結束：記錄戰績、收入、體力、個人成績 */
 function recordGame(L, s) {
+  formGame(L, s);
   const g = s.season, [a, h] = g.teams, sc = s.score, w = s.result.winner, win = g.teams[w], lose = g.teams[1 - w];
   const rev = [revenueOf(s, 0), revenueOf(s, 1)];
   g.teams.forEach((t, i) => { for (const k in rev[i].parts) { if (k === 'cheerCost') finAdd(L, t, 'o', 'cheer', -rev[i].parts[k]); else finAdd(L, t, 'i', PART_CAT[k] || 'bat', rev[i].parts[k]); } const fc = L.teams[t].fcur; fc.g++; if (s.result.winner === i) fc.w++; });
@@ -516,7 +600,7 @@ function recordGame(L, s) {
     T0.rotI = (T0.rotI + 1) % Math.max(1, T0.rot.length); T1.rotI = (T1.rotI + 1) % Math.max(1, T1.rot.length);
   } else if (g.kind === 'po') playoffResult(L, s, w);
   else if (g.kind === 'tb') tiebreakResult(L, s, w);
-  // 投手體力：先發每位打者 1 點、後援 3 點，角色不符 +1，專注投球 +3
+  // 投手體力：這場先發每位打者 1 點、後援 3 點，專注投球 +3；記下這場的角色（決定之後怎麼恢復）
   g.used = g.used || [];
   g.teams.forEach((t, i) => {
     const st = s.teams[i];
@@ -524,7 +608,7 @@ function recordGame(L, s) {
       if (E.isPP(pid)) return;
       const bx = s.box.pit[i][pid] || { bf: 0 }, bf = bx.bf - (bx.ibb || 0);   // 故意四壞不扣季賽體力
       L.sta[pid] = Math.max(0, L.sta[pid] - bf * staCost(L, t, pid, j === 0) - FOCUS_STA * (bx.focus || 0) - 2 * (bx.grind || 0));   // 干擾投手：每次多扣 2 點
-      L.rest[pid] = 0; g.used.push(pid);
+      L.rest[pid] = 0; (L.role = L.role || {})[pid] = j === 0 ? 'S' : 'R'; g.used.push(pid);
     });
     const wp = (s.wpts && s.wpts[i]) || {};   // 牛棚熱身花掉的體力（不管有沒有上場）
     for (const id in wp) if (L.sta[id] != null) L.sta[id] = Math.max(0, L.sta[id] - wp[id]);
@@ -585,7 +669,7 @@ function dayGames(L) { return todaysGames(L); }
 function humanGame(L) { return todaysGames(L).find(g => g.a === L.human || g.h === L.human); }
 const AID = LG.aid || [200, 100];   // 聯盟補助：每月最後一名、倒數第二名
 const SHARE = LG.share || 0.2;         // 收入分享比例
-function sharePay(L) {      // 把聯盟基金平均分給六隊
+function sharePay(L) {      // 把聯盟基金平均分給各隊
   const amt = r1((L.pool || 0) / NT); if (amt <= 0) return;
   for (let t = 0; t < NT; t++) { const T = L.teams[t]; T.cash = r1(T.cash + amt); finAdd(L, t, 'i', 'shareIn', amt); }
   L.pool = 0; addNews(L, `Revenue sharing: the league fund is split evenly, ${$M(Math.round(amt))} per team`);
@@ -616,7 +700,7 @@ function playDay(L, manualState) {
     const s = simGame(buildGame(L, g));
     out.push(recordGame(L, s)); used.push(...s.season.used);
   }
-  // 沒上場的投手恢復 10 點
+  // 沒上場的投手恢復：上一場先發 8、10、12…，上一場後援 14
   for (const id in L.sta) if (L.own[id] != null && !used.includes(id)) {
     L.rest[id] = (L.rest[id] || 0) + 1;
     if (injured(L, id)) continue;   // 受傷休養中的投手體力不恢復
@@ -645,7 +729,8 @@ function endDay(L, out, ph) {
     if (L.over) return out;
     clinchCheck(L);
     if (L.day === HALF && !DIVS) halfEnd(L, 'h1');
-    if (monthOf(L.day) !== monthOf(L.day - 1) && L.phase !== 'over') leagueAid(L);
+    if (monthOf(L.day) !== monthOf(L.day - 1) && L.phase !== 'over') { leagueAid(L); ageDecline(L); }
+    else if (L.day === DAYS && L.phase !== 'over') ageDecline(L);   // 最後一個月在例行賽結束時結算
     maybeMidDraft(L);
     if (L.day === DAYS) { if (DIVS) startPlayoffMLB(L); else { halfEnd(L, 'h2'); if (L.phase === 'regular') startPlayoff(L); } }
   } else if (ph === 'playoff') { L.day++; subTick(L); if (L.day % WEEK === 0 && L.phase === 'playoff') weekEnd(L); }
@@ -677,18 +762,20 @@ function train(L, t, skip) {
   const T = L.teams[t];
   for (const id of T.roster) {
     if (skip && skip.has(id)) continue;   // 這週有特訓的人不擲一般訓練
+    if ((T.eqA && (T.eqA.frz || []).includes(id))) continue;   // 時光凍結艙：能力不變
     const p = L.pl[id], tier = TIER[5];   // 訓練不再看調薪，進退步只看年齡
     if (!tier) continue;
     const a = T.train[id] || (p.kind === 'F' ? 'sk' : 'ctl');
-    let cur = a === 'rng' ? (p.hi - p.lo) / 2 : a === 'ssta' ? p.mx : p[a];
-    const hellUp = hellT(L, t) ? 0.06 : 0;   // 地獄：電腦球員訓練進步機會較高
-    const pot = p.pot && p.pot >= L.year;   // 新秀潛力：進步機會高、退步少，偶爾一次 +2
-    const [up, down] = ageRates(p.age || 28, tier[0] ? Math.max(0.05, tier[0] - 0.03 * Math.floor(Math.max(0, cur) / 10)) + (pot ? 0.15 : 0) + hellUp : 0, tier[1] * (pot ? 0.5 : 1));
+    let cur = a === 'rng' ? (p.hi - p.lo) / 2 : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] : p[a];
+    const hellUp = hellT(L, t) ? 0.03 : 0;   // 地獄：電腦球員訓練進步機會較高
+    const pot = p.pot && p.pot >= L.year;   // 新秀潛力：進步機會 ×1.5，偶爾一次 +2
+    const [up, down] = ageRates(p.age || 28, trainUp(L, p, a, cur) * (pot ? 1.5 : 1) + hellUp, 0);
     const r = rnd(L); let d = r < up ? (pot && rnd(L) < 0.15 ? 2 : 1) : r < up + down ? -1 : 0;
     if (d > 0 && (a === 'sk' || a === 'pw') && p.kind === 'F' && (p.sk + p.pw >= GROW_TOP || p[a] >= (a === 'pw' ? GROW_PW : GROW_SK))) d = 0;   // 頂級打者：技巧＋力量到頂就不再長
     if (!d) continue;
     if (a === 'rng') {
       if (rnd(L) < 0.5) p.lo = Math.max(4, Math.min(p.hi - 40, p.lo - d)); else p.hi = Math.min(95, Math.max(p.lo + 40, p.hi + d));
+    } else if (a === 'k') { if (!kShift(p, d)) continue;
     } else if (a === 'ssta') { if (d > 0 && p.mx >= STA_MAX) continue; p.mx = Math.max(6, Math.min(STA_MAX, p.mx + d)); L.sta[id] = Math.min(p.mx, L.sta[id] + Math.max(0, d)); }
     else p[a] = Math.max(0, p[a] + d);
     p.grow = (p.grow || 0) + d;
@@ -833,8 +920,10 @@ const FAC = {   // 全隊設施
 const EQ = {   // 一套給一位球員；可以買很多套；有指派球員才扣營運費
   spa: { n: 'Recovery pod', price: 150, week: 10, who: 'P', desc: 'Assigned pitcher recovers +13 stamina on rest days (normally +10)' },
   gym: { n: 'Weight room', price: 200, week: 10, who: 'A', desc: 'Assigned player has a 35% chance each month of +1: Power for hitters, Stuff for pitchers' },
-  bat: { n: 'Pitching machine', price: 150, week: 10, who: 'F', desc: 'Assigned hitter has a 35% chance each month of Contact +1' }
+  bat: { n: 'Pitching machine', price: 150, week: 10, who: 'F', desc: 'Assigned hitter has a 35% chance each month of Contact +1' },
+  frz: { n: 'Chrono Freeze Pod', price: 250, week: 6, who: 'A', desc: 'The assigned player\'s ratings are frozen: no decline and no improvement, at any age (weight-room and special-training gains don\'t apply while he\'s frozen)' }
 };
+const isFrz = (L, id) => L.teams.some(T => T.eqA && (T.eqA.frz || []).includes(id) && T.roster.includes(id));   // 時光凍結艙：能力不會變動
 const BOOST_CAP = 12;   // 每位球員每一項，靠重訓和特訓累計最多 +12
 const FOREIGN_MAX = LG.intl ? 99 : 5;  // 每隊洋將上限（MLB 版是國際簽約，沒有名額限制）
 const FOREIGN = ['Tarik Skubal', '威能帝', '喬登', '勝騎士', '坎南', '鈴木駿輔', '銳力獅', '鋼龍', '布雷克', '艾速特', '魔爾曼', '艾菩樂', '梅賽鍶', '羅戈', '德保拉', '魔力藍', '威鳳山', '魔神龍', '悍里歐', '菲力士', '獅帝芬', '瑪帝斯', '威戈神', '後勁', '髙塩將樹', '麥斯威尼', '黎克', '伍鐸', '阿部雄大', '道威聖', '魔鷹', '邦力多'];
@@ -1061,15 +1150,18 @@ const FIN_OUT = { salF: 'Position player salaries', salP: 'Pitcher salaries', co
 const PART_CAT = { hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
 const r1 = v => Math.round(v * 10) / 10;
 /* ---------- 投手體力（季賽） ----------
-   先發出賽每位打者 1 點、後援 3 點；輪值投手去後援、或牛棚投手去先發，每位打者多 1 點；專注投球每位打者多 3 點。
-   恢復看設定：輪值投手休第 1 天 +8、第 2 天 +10、第 3 天 +12…；牛棚投手每天 +10。 */
-const STA_MAX = 35, STA_SP = 1, STA_RP = 3, STA_MIS = 1, FOCUS_STA = 3, FOCUS_UP = 2;
+   投手不分先發、後援，看怎麼用（2026/12/08）：
+   這場先發：每位打者 1 點；這場後援：每位打者 3 點；專注投球每位打者再多 3 點。
+   恢復看「上一場出賽的角色」：上一場先發 → 休息第 1 天 +8、第 2 天 +10、第 3 天 +12…（有上場就中斷重算）；上一場後援 → 每天 +14。 */
+const STA_MAX = 35, STA_SP = 1, STA_RP = 3, STA_MIS = 0, FOCUS_STA = 3, FOCUS_UP = 2;
 const relBump = v => Math.max(v, Math.min(STA_MAX, Math.round(20 + (v - 12) * 0.75)));   // 牛棚投手原本 12～20 → 20～26
-function staCost(L, t, id, started) { const sp = L.teams[t].rot.includes(id); return (started ? STA_SP : STA_RP) + (started !== sp ? STA_MIS : 0); }
-function staRecover(L, id) { const T = L.teams[L.own[id]], r = L.rest[id] || 1; return T.rot.includes(id) ? 8 + 2 * (r - 1) : RP_REC; }
-const RP_REC = 12;   // 牛棚每天恢復（10 的話牛棚體力跟不上，模擬下疲勞打席會變兩倍）
+function staCost(L, t, id, started) { return started ? STA_SP : STA_RP; }
+const lastRole = (L, id) => (L.role && L.role[id]) || (L.own[id] != null && L.teams[L.own[id]].rot.includes(id) ? 'S' : 'R');   // 還沒出賽過：輪值裡的當先發
+function staRecover(L, id) { const r = L.rest[id] || 1; return lastRole(L, id) === 'S' ? 8 + 2 * (r - 1) : RP_REC; }
+const staNext = (L, id) => { const r = (L.rest[id] || 0) + 1; return lastRole(L, id) === 'S' ? 8 + 2 * (r - 1) : RP_REC; };   // 明天沒上場的話會回幾點
+const RP_REC = 14;   // 上一場後援：每天恢復 14
 /* 輪值進出：季中改過之後要等一週（4 場）才能再改 */
-function rotLock(L, t, id) { const T = L.teams[t], d = T.rotT && T.rotT[id]; if (d == null || !(L.phase === 'regular' || L.phase === 'playoff' || L.phase === 'tiebreak')) return 0; return Math.max(0, d + WEEK - L.day); }
+function rotLock(L, t, id) { return 0; }   // 體力恢復改看上一場角色，輪值隨時可以改
 function rotSet(L, t, id, on) {
   const T = L.teams[t]; if (rotLock(L, t, id)) return false;
   if (on) { if (T.rot.includes(id) || T.rot.length >= 7) return false; T.rot.push(id); }
@@ -1099,22 +1191,60 @@ function estAge(p) {   // 沒有真實年齡資料：依球員編號估一個固
 const REAL_AGE = {"Shohei Ohtani":32,"Freddie Freeman":31,"Mookie Betts":28,"Julio Rodríguez":26,"魔鷹":34,"張育成":30,"威克":34,"張政禹":26,"陳文杰":28,"Ketel Marte":28,"蘇智傑":31,"王順和":24,"潘傑楷":32,"曾頌恩":26,"宋晟睿":23,"Bobby Witt Jr.":25,"張祐銘":29,"張仁瑋":23,"林政華":24,"林澤彬":27,"Aaron Judge":30,"José Ramírez":25,"陳聖平":25,"張士綸":21,"陳重羽":30,"林子偉":32,"曾子祐":22,"邱智呈":25,"朱迦恩":25,"王威晨":34,"朱育賢":34,"梁家榮":31,"林岳谷":24,"拿莫.伊漾":27,"王念好":21,"藍寅倫":36,"馬傑森":24,"張肇元":28,"林子豪":24,"吳念庭":33,"廖永詮":20,"道威聖":31,"孔念恩":22,"王博玄":26,"申皓瑋":28,"高聖恩":25,"永田颯太郎":25,"李宗賢":32,"Juan Soto":32,"黃韋盛":27,"岳政華":25,"葉子霆":28,"劉俊緯":21,"張皓崴":21,"周佳樂":26,"王正棠":30,"許庭綸":20,"岳東華":30,"張志豪":39,"陳俊秀":37,"何品室融":20,"林志綱":27,"廖健富":27,"林書逸":33,"紀慶然":24,"陳子豪":30,"林祖傑":35,"曾昱磬":23,"童堉誠":26,"李勛傑":21,"宋柏翰":20,"林培緯":22,"林瑞鈞":25,"張偉聖":28,"王苡丞":23,"董子恩":23,"詹子賢":32,"李丞齡":25,"劉時豪":35,"吉力吉撈.鞏冠":32,"高宇杰":28,"湯家豪":26,"戴培峰":26,"顏郁軒":26,"林泓弦":20,"池恩齊":22,"成晉":27,"石翔宇":29,"許哲晏":28,"李聖裕":29,"劉貴元":24,"邱文佑":18,"張洺瑀":27,"田子杰":22,"陳鏞基":42,"歐晉":29,"林泓育":40,"郭阜林":35,"林承飛":29,"黃鈞麟":22,"張翔":23,"許書誠":18,"李展毅":23,"許賀捷":23,"葉保弟":27,"余德龍":38,"陳佳樂":22,"張閔勛":31,"劉子杰":23,"Cal Raleigh":21,"曾冠傑":20,"杜禹鋒":21,"董順傑":22,"嚴宏鈞":29,"游承勳":19,"張趙紘":20,"鍾玉成":23,"林智平":39,"瑪仕革斯．俄霸律尼":29,"張育豪":19,"陳真":27,"辛元旭":27,"張進德":33,"高捷":23,"高國麟":33,"邦力多":30,"林岱安":34,"劉俊豪":24,"蔡佳諺":23,"陳柏凱":18,"許基宏":33,"林吳晉瑋":24,"徐紹予":20,"楊祥禾":23,"王政順":29,"徐博瑋":25,"陳統恩":24,"郭永維":38,"董秉軒":28,"杜家明":30,"朱盟":19,"顏清浤":25,"黃劼希":22,"林家鋐":24,"黃秉揚":23,"吳柏萱":22,"陳致嘉":24,"陳世嘉":23,"顏采丞":22,"林靖凱":25,"何恆佑":24,"黃靖哲":18,"林佳緯":21,"陳重廷":30,"柯育民":28,"余羿賢":22,"吳柏賢":19,"林辰勳":24,"曾聖安":20,"林孝程":26,"張祐嘉":23,"黃柏豪":29,"蔣少宏":28,"陳思仲":25,"姚冠瑋":30,"張奕":32,"廖任磊":32,"李振昌":39,"王維中":34,"陳冠宇":35,"王躍霖":35,"陳韻文":30,"胡智爲":32,"黃子鵬":32,"郭俊麟":34,"張景淯":26,"曾仁和":31,"黃暐傑":32,"布雷克":31,"林禹叡":22,"冉皓燐":24,"周委宏":23,"鄭鈞澤":18,"陳九登":21,"胡孟智":20,"邱勝宥":24,"豊暐":26,"毛英傑":23,"Tarik Skubal":33,"曾峻岳":24,"威能帝":32,"喬登":27,"勝騎士":31,"坎南":37,"鈴木駿輔":28,"李欣穎":25,"銳力獅":29,"鋼龍":36,"艾速特":33,"呂彥青":30,"艾菩樂":33,"梅賽鍶":32,"羅戈":29,"王偉軒":28,"德保拉":38,"林詔恩":22,"周彥農":21,"陳克羿":26,"鍾允華":22,"魔力藍":33,"威鳳山":36,"魔神龍":29,"林凱威":30,"悍里歐":28,"蘇俊璋":27,"林子崴":24,"黃群":23,"許峻暘":28,"菲力士":36,"劉予承":24,"獅帝芬":32,"陳仕朋":28,"曾家輝":23,"瑪帝斯":27,"鄭浩均":28,"余謙":25,"江忠城":36,"李超":26,"陳柏清":27,"李軍":20,"李吳永勤":28,"陳禹勳":37,"髙塩將樹":37,"李建勳":29,"鄭澔":24,"陳品宏":21,"王志煊":24,"陳冠偉":29,"陳冠穎":22,"林子昱":32,"韋宏亮":20,"王浩原":30,"莊昕諺":25,"江國豪":28,"趙璟榮":28,"李其峰":28,"郭郁政":28,"王柏傑":21,"陳正毅":26,"陳琥":28,"邱駿威":23,"游竣宥":22,"曾品洋":27,"江承諺":31,"吳俊偉":27,"楊強森":23,"王伯洋":26,"石梓霖":21,"邱浩鈞":35,"呂偉晟":26,"劉家翔":22,"賴胤豪":21,"伍鐸":39,"伍立辰":24,"廖乙忠":30,"張瑞麟":34,"黃竣彥":32,"李東洺":26,"魏碩成":29,"許育銘":27,"辛俊昇":22,"陳宇宏":25,"王凱程":34,"蔡齊哲":30,"呂詠臻":27,"舒治浩":21,"高偉強":26,"吳承諭":29,"施子謙":31,"謝榮豪":35,"李柏毓":20,"王鏡銘":40,"鄧朝駿":24,"盧冠宇":24,"賴鴻誠":38,"王定穎":30,"張宥謙":19,"林鋅杰":27,"曹祐齊":23,"林栚呈":26,"伍祐城":22};   // 2026 球季的真實年齡（中職官網生日為主，另參考 Baseball-Reference、維基百科）；查不到的用估計值
 function ageFix(L) {
   const upd = L.ageV !== 2;   // 舊存檔：把估計年齡換成真實年齡（依目前季數補上）
-  for (const id in L.pl) { const p = L.pl[id]; const real = p.rookie == null && !String(p.id).startsWith('SX') && REAL_AGE[p.n];
+  for (const id in L.pl) { const p = L.pl[id]; const real = !LGD && p.rookie == null && !String(p.id).startsWith('SX') && REAL_AGE[p.n];   // 夢幻聯盟的年齡照 Excel
     if (real && (p.age == null || upd)) p.age = real + (L.year - 1);
     else if (p.age == null) p.age = p.rookie != null || p.tag === 'Rookie' ? 20 : estAge(p); }
   L.ageV = 2;
 }
 /* 依年齡調整訓練的進步、退步機率 */
-function ageRates(age, up, down) {
-  if (age <= 24) return [up, 0];                          // 25 歲以下不會退步
-  if (age <= 30) return [up, down];                       // 25–30：進步比退步多
-  if (age <= 35) return [up * 0.45, Math.max(down * 1.6, 0.22)];   // 31–35：退步比進步多
-  return [0, 0.28 + 0.04 * (age - 36)];                   // 36 以上：不進步，越老退越多
+function ageRates(age, up, down) {   // 訓練只看進步（2026/12/08 起退步改成每月老化，見 ageDecline）
+  if (age <= 30) return [up, 0];                          // 30 歲以下：正常進步
+  if (age <= 35) return [up * 0.5, 0];                    // 31–35：進步機會減半
+  return [0, 0];                                          // 36 以上：不會再進步
+}
+/* 訓練進步機會看「這項能力在聯盟裡的等級」：跟同類球員（野手或投手，含自由球員）比，數值越高越難再進步。
+   後 25%：每週 20%；25–50%：12%；50–75%：7%；75–90%：3.5%；前 10%：1.5%。用排名分級，中職、夢幻聯盟、MLB 的刻度不同也能通用，整個聯盟變強時門檻也會跟著變高。 */
+const TRAIN_UP = [[0.25, 0.20], [0.5, 0.12], [0.75, 0.07], [0.9, 0.035], [1.01, 0.015]];
+const trVal = (p, a) => a === 'rng' ? (p.hi - p.lo) / 2 : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] - p.tb.K[0] + 1 : p[a];
+let TR_CACHE = null;
+function trainLevel(L, p, a, v) {   // 0＝最低、1＝最高：同類球員裡比這個數值低的比例
+  if (!TR_CACHE || TR_CACHE.L !== L || TR_CACHE.day !== L.day || TR_CACHE.year !== L.year) TR_CACHE = { L, day: L.day, year: L.year, m: {} };
+  const key = p.kind + a;
+  let arr = TR_CACHE.m[key];
+  if (!arr) { arr = TR_CACHE.m[key] = []; for (const id in L.pl) { const q = L.pl[id]; if (q.kind === p.kind && (L.own[id] != null || L.free.includes(id))) { const x = trVal(q, a); if (x != null) arr.push(x); } } arr.sort((x, y) => x - y); }
+  if (!arr.length) return 0.5;
+  let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < v) lo = mid + 1; else hi = mid; }
+  return lo / arr.length;
+}
+function trainUp(L, p, a, v) { const lv = trainLevel(L, p, a, v); for (const [lim, r] of TRAIN_UP) if (lv < lim) return r; return 0.015; }
+/* ---------- 每月老化（2026/12/08） ----------
+   25 歲以下不退步；26–35 歲每個月每項能力有 4% 機會 −1；36 歲 5%、37 歲 6%，之後每老一歲再 +1%。
+   野手：技巧、力量、跑速、肩膀、守備範圍；投手：控球、球威、體力上限、三振區。時光凍結艙的球員不會老化。 */
+const agePct = age => age <= 25 ? 0 : age <= 35 ? 0.04 : 0.05 + 0.01 * (age - 36);   // 26–35：4%，36：5%，37：6%…
+function ageDecline(L) {
+  const frz = new Set(); for (const T of L.teams) for (const id of ((T.eqA && T.eqA.frz) || [])) frz.add(id);
+  const mine = [];
+  for (const id in L.pl) {
+    const p = L.pl[id], pr = agePct(p.age || 28); if (!pr || frz.has(id) || (L.own[id] == null && !L.free.includes(id))) continue;
+    let n = 0;
+    const roll = () => rnd(L) < pr;
+    if (p.kind === 'F') {
+      for (const a of ['sk', 'pw', 'sp', 'ar']) if (p[a] > 0 && roll()) { p[a]--; n++; }
+      if (roll() && p.hi - p.lo > 40) { if (rnd(L) < 0.5) p.lo++; else p.hi--; n++; }
+    } else {
+      for (const a of ['ctl', 'vel']) if (p[a] > 0 && roll()) { p[a]--; n++; }
+      if (roll() && p.mx > 6) { p.mx--; if (L.sta[id] > p.mx) L.sta[id] = p.mx; n++; }
+      if (roll() && kShift(p, -1)) n++;
+    }
+    if (n) { p.grow = (p.grow || 0) - n; if (L.own[id] === L.human) mine.push(`${p.n} −${n}`); }
+  }
+  apply(L);
+  if (mine.length) addNews(L, `End-of-month aging: ${mine.join(', ')}`);
 }
 function mgmtFix(L) {   // 舊存檔補欄位
   ageFix(L);
   for (const id in L.pl) if (L.pl[id].kind === 'F' && !L.pl[id].cap) { E.starCap(L.pl[id]); L.capNews = 1; }   // 頂級打者壓縮（舊存檔、新秀、洋將都只壓一次）
-  for (const id in L.pl) if (FOREIGN.includes(L.pl[id].n)) L.pl[id].fr = 1;
+  if (!LGD) for (const id in L.pl) if (FOREIGN.includes(L.pl[id].n)) L.pl[id].fr = 1;   // 夢幻聯盟的洋將照 Excel 的球員身分
   L.rest = L.rest || {};
   if ((L.staV || 0) < 2) {   // 新體力制度：牛棚投手體力上限提高到 20 以上，全部最多 35
     for (const id in L.pl) { const p = L.pl[id]; if (p.kind !== 'P') continue;
@@ -1207,6 +1337,7 @@ function setSpecial(L, t, kind, ids) {
 /* 把成長加到球員身上（重訓、特訓共用），回傳實際加了幾點 */
 const GROW_TOP = 60, GROW_PW = 36, GROW_SK = 40;   // 野手靠訓練：技巧＋力量最多 60、力量最多 36、技巧最多 40（避免明星練到太誇張）
 function boost(L, id, attr, d) {
+  if (isFrz(L, id)) return 0;   // 凍結中：特訓、重訓都不會變動
   const p = L.pl[id]; p.bst = p.bst || {};
   const room = BOOST_CAP - (p.bst[attr] || 0); d = Math.min(d, room); if (d <= 0) return 0;
   if ((attr === 'sk' || attr === 'pw') && p.kind === 'F') { d = Math.min(d, GROW_TOP - p.sk - p.pw, (attr === 'pw' ? GROW_PW : GROW_SK) - p[attr]); if (d <= 0) return 0; }   // 技巧＋力量最多練到 GROW_TOP
@@ -1269,6 +1400,9 @@ function cpuMgmt(L, t) {   // 電腦球隊：有錢就蓋設備、請教練，�
     T.eqA.spa = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => (L.pl[b].mx >= 21) - (L.pl[a].mx >= 21) || L.pl[b].sc - L.pl[a].sc).slice(0, T.eq.spa || 0);
     T.eqA.gym = T.roster.filter(id => (L.pl[id].age || 28) <= 30).sort((a, b) => young(b) - young(a)).slice(0, T.eq.gym || 0);
     T.eqA.bat = T.roster.filter(id => L.pl[id].kind === 'F' && (L.pl[id].age || 28) <= 30 && !T.eqA.gym.includes(id)).sort((a, b) => young(b) - young(a)).slice(0, T.eq.bat || 0);
+    const vets = T.roster.filter(id => (L.pl[id].age || 28) >= 33).sort((a, b) => L.pl[b].sc - L.pl[a].sc);   // 時光凍結艙：很有錢才買一台給最強的老將
+    if (T.cash > 2000 && !(T.eq.frz || 0) && vets.length && L.pl[vets[0]].sc >= 85 && rnd(L) < 0.1) buyEq(L, t, 'frz');   // 評分 85 以上約是前 10% 的球員
+    T.eqA.frz = vets.slice(0, T.eq.frz || 0);
     const kind = ['pit', 'bat', 'fld', 'run', 'con'][ri(L, 5)];
     if (!T.coach[kind] && rnd(L) < 0.3) {
       const c = COACHES.filter(c => c.kind === kind && coachTaken(L, c.id) < 0 && c.pay * 20 < T.cash).sort((a, b) => b.st - a.st)[0];
@@ -1315,7 +1449,7 @@ function genForeign(L, kind, pos, style, yr, i) {
     if (style === 'sk') p.sk = clip(p.sk + 8, 4, 48); if (style === 'pw') p.pw = clip(p.pw + 10, 4, 55);
     if (style === 'sp') p.sp = clip(p.sp + 18, 3, 55); if (style === 'rng') dv = clip(dv + 2.5, -1, 4);
     const inf = INF[pos0]; p.lo = Math.max(4, (inf ? 6 : 10) - 2 * dv + 3); p.hi = Math.min(94, (inf ? 76 : 75) + 4 * dv - 3); p.dv = dv;
-    return p;
+    return gsScale(p);
   }
   const start = pos === 'SP';
   const ty = style === 'k' ? (rnd(L) < 0.5 ? 'K King' : 'Power') : style === 'ctl' ? (rnd(L) < 0.5 ? 'Control' : 'Sinkerball') : 'Average';
@@ -1324,11 +1458,16 @@ function genForeign(L, kind, pos, style, yr, i) {
     ctl: Math.max(1, Math.round(clip(gauss(L, 17, 6), 4, 36) * 0.6) + A[3] + (style === 'ctl' ? 3 : 0)), vel: Math.max(1, Math.round(clip(gauss(L, 23, 7), 8, 42) * 0.5) + A[4]),
     th: rnd(L) < 0.3 ? 'L' : 'R', fr: 1, age: 24 + ri(L, 10), tag: 'Intl' };
   p.tb = makeTable(L, ty); p.mx = p.ssta = Math.min(STA_MAX, start ? 24 + ri(L, 8) + (style === 'sta' ? 6 : 0) : 20 + ri(L, 4) + (style === 'sta' ? 4 : 0));
+  return gsScale(p);
+}
+function gsScale(p) {   // 夢幻聯盟：新秀、洋將的能力依球員池刻度放大
+  if (!LGD) return p;
+  for (const k of p.kind === 'F' ? ['sk', 'pw', 'sp', 'ar'] : ['ctl', 'vel']) p[k] = Math.max(1, Math.round(p[k] * GS[k]));
   return p;
 }
 function rateP(p) {   // 依數值算分數、星級、月薪
   if (p.kind === 'F') p.sc = fScore(p);
-  else { delete p.base; p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta }; p.dctl = 1.07; p.dvel = 2.67; }
+  else { delete p.base; p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta, k: p.tb.K[1] }; p.dctl = 1.07; p.dvel = 2.67; }
   p.st = starOf(p, p.sc); p.sal = salOf(p, p.sc); p.val = p.sal; return p;
 }
 function scoutTick(L) {   // 每天檢查：球探回來了沒
@@ -1475,6 +1614,7 @@ function startPlayoffMLB(L) {
   addNews(L, `${L.teams[yr[0]].name} finish with the best record in baseball! Bonus ${$M(BONUS.year)}`, 'good');
   const divW = DIVS.map((D, d) => { const t = divOrder(L, d)[0]; L.teams[t].cash += BONUS.half; finAdd(L, t, 'i', 'bonus', BONUS.half); addNews(L, `${L.teams[t].name} win the ${D.n} title! Bonus ${$M(BONUS.half)}`, 'good'); return t; });
   L.champ.divs = divW;
+  if (LG.po6) return startPlayoff6(L, divW, yr);
   const ser = [], seeds = {};
   (LG.lgN || ['League 1', 'League 2']).forEach((nm, lg) => {
     const dw = divW.filter(t => lgOf(t) === lg).sort((a, b) => yr.indexOf(a) - yr.indexOf(b)), wc = wcOrder(L, lg)[0];
@@ -1484,9 +1624,33 @@ function startPlayoffMLB(L) {
   });
   L.phase = 'playoff'; L.playoff = { mlb: true, seeds, ser, done: false };
 }
+/* 夢幻聯盟：單一聯盟 6 隊。4 個分區冠軍依戰績排第 1–4 種子，外卡 2 隊是第 5、6 種子。
+   第 1、2 種子輪空；外卡賽 3 對 6、4 對 5（三戰兩勝）→ 四強：第 1 種子對剩下種子較低的、第 2 種子對另一隊（五戰三勝）→ 台灣大賽（七戰四勝） */
+function startPlayoff6(L, divW, yr) {
+  const dw = divW.slice().sort((a, b) => yr.indexOf(a) - yr.indexOf(b)), wc = wcOrder(L, 0).slice(0, 2);
+  const seed = dw.concat(wc);   // seed[0] = 第 1 種子
+  const ser = [{ id: 'wcA', lg: 0, r: 1, hi: seed[2], lo: seed[5], w: [0, 0], need: PO_NEED[0], games: [] }, { id: 'wcB', lg: 0, r: 1, hi: seed[3], lo: seed[4], w: [0, 0], need: PO_NEED[0], games: [] }];
+  L.phase = 'playoff'; L.playoff = { mlb: true, six: true, seed, seeds: { 0: seed }, ser, done: false };
+  addNews(L, `Wild cards: ${wc.map(t => L.teams[t].name).join(', ')} grab the last two playoff spots`, 'half');
+  addNews(L, ` playoffs: ${L.teams[seed[0]].name}, ${L.teams[seed[1]].name} get byes; Wild Card Series ${L.teams[seed[2]].name} vs ${L.teams[seed[5]].name}, ${L.teams[seed[3]].name} vs ${L.teams[seed[4]].name} (${PO_NEED[0] * 2 - 1} games, first to ${PO_NEED[0]} wins)`, 'half');
+}
+function po6Next(L, S, win) {
+  const P = L.playoff, sd = t => P.seed.indexOf(t);
+  if (S.r === 1) {
+    const r1 = P.ser.filter(x => x.r === 1); if (r1.some(x => serWin(x) == null)) return;
+    const [lo1, lo2] = r1.map(serWin).sort((a, b) => sd(b) - sd(a));   // lo1：種子較低（數字較大）的勝隊
+    P.ser.push({ id: 'sfA', lg: 0, r: 2, hi: P.seed[0], lo: lo1, w: [0, 0], need: PO_NEED[1], games: [] }, { id: 'sfB', lg: 0, r: 2, hi: P.seed[1], lo: lo2, w: [0, 0], need: PO_NEED[1], games: [] });
+    addNews(L, `Semifinals: ${L.teams[P.seed[0]].name} vs ${L.teams[lo1].name}, ${L.teams[P.seed[1]].name} vs ${L.teams[lo2].name} (${PO_NEED[1] * 2 - 1} games, first to ${PO_NEED[1]} wins)`, 'half');
+  } else if (S.r === 2) {
+    const r2 = P.ser.filter(x => x.r === 2); if (r2.some(x => serWin(x) == null)) return;
+    const [hi, lo] = r2.map(serWin).sort((a, b) => sd(a) - sd(b));
+    P.ser.push({ id: 'ts', lg: -1, r: 3, hi, lo, w: [0, 0], need: PO_NEED[2], games: [] });
+    addNews(L, `Taiwan Series: ${L.teams[hi].name} vs ${L.teams[lo].name} (${PO_NEED[2] * 2 - 1} games, first to ${PO_NEED[2]} wins)`, 'half');
+  }
+}
 const serWin = S => S.w[0] >= S.need ? S.hi : S.w[1] >= S.need ? S.lo : null;
 function mlbGames(L) { const P = L.playoff; if (!P || P.done) return []; return P.ser.filter(S => serWin(S) == null).map(S => ({ a: S.lo, h: S.hi, kind: 'po', sid: S.id })); }
-function poName(L, S) { const nm = (LG.lgN || [])[S.lg] || ''; return S.r === 1 ? `${nm} Wild Card Series` : S.r === 2 ? `${nm} Championship Series` : 'World Series'; }
+function poName(L, S) { if (L.playoff && L.playoff.six) return S.r === 1 ? 'Wild Card Series' : S.r === 2 ? 'Semifinal' : 'Taiwan Series'; const nm = (LG.lgN || [])[S.lg] || ''; return S.r === 1 ? `${nm} Wild Card Series` : S.r === 2 ? `${nm} Championship Series` : 'World Series'; }
 function mlbResult(L, s, w) {
   const P = L.playoff, t = s.season.teams[w], [a, h] = s.season.teams;
   const S = P.ser.find(x => serWin(x) == null && ((x.hi === h && x.lo === a) || (x.hi === a && x.lo === h))); if (!S) return;
@@ -1494,7 +1658,8 @@ function mlbResult(L, s, w) {
   const win = serWin(S); if (win == null) return;
   const lose = win === S.hi ? S.lo : S.hi;
   addNews(L, `${L.teams[win].name} win the ${poName(L, S)} ${Math.max(...S.w)}-${Math.min(...S.w)}${S.r < 3 ? ' and advance!' : ''}`, 'good');
-  if (S.r === 1) P.ser.push({ id: 'cs' + S.lg, lg: S.lg, r: 2, hi: P.seeds[S.lg][0], lo: win, w: [0, 0], need: PO_NEED[1], games: [] });
+  if (P.six && S.r < 3) po6Next(L, S, win);
+  else if (S.r === 1) P.ser.push({ id: 'cs' + S.lg, lg: S.lg, r: 2, hi: P.seeds[S.lg][0], lo: win, w: [0, 0], need: PO_NEED[1], games: [] });
   else if (S.r === 2) {
     const other = P.ser.find(x => x.r === 2 && x.lg !== S.lg);
     if (other && serWin(other) != null) { const x = win, y = serWin(other), yr = standingsOrder(L, 'year'), [hi, lo] = yr.indexOf(x) < yr.indexOf(y) ? [x, y] : [y, x];
@@ -1502,7 +1667,7 @@ function mlbResult(L, s, w) {
   } else {
     P.done = true; P.champ = win; P.runner = lose;
     L.teams[win].cash += BONUS.champ; L.teams[lose].cash += BONUS.runner; finAdd(L, win, 'i', 'bonus', BONUS.champ); finAdd(L, lose, 'i', 'bonus', BONUS.runner);
-    addNews(L, `🏆 ${L.teams[win].name} win the Season ${L.year} World Series!`, 'good');
+    addNews(L, `🏆 ${L.teams[win].name} win the Season ${L.year}${poName(L, S)} champions!`, 'good');
     L.hist.push({ year: L.year, champ: win, runner: lose, divs: L.champ.divs, best: L.champ.year, rec: L.rec.year.map(r => [r.w, r.l]) });
     startOffseason(L);
   }
@@ -1533,8 +1698,12 @@ function playoffResult(L, s, w) {
 
 /* ---------- 季末個人獎項（例行賽成績） ---------- */
 const AWARD = { mvp: 30, cy: 30, title: 10, nine: 5, glove: 5, roy: 10 };
-/* ---------- 依表現調薪（每年季末自動計算，單年最多 ±25%） ---------- */
-const RAISE_MAX = 0.25, SAL_MAX = 200, SAL_MIN = 10;
+/* ---------- 依表現調薪（每年季末自動計算，單年最多 ±25%） ----------
+   2026/12/08：個人月薪上限＝下一季球隊月薪上限的 15%（跟著聯盟上限長；已經超過的人不減薪，但不能再加）；
+   加薪打折看年齡：31–35 歲 ×0.7、36 歲以上 ×0.5（減薪照常）。 */
+const RAISE_MAX = 0.25, SAL_MAX = 200, SAL_MIN = 10, SAL_CAP_PCT = LG.oldSal ? 0 : 0.15;   // MLB 版（oldSal）維持舊規則：個人最高 200、加薪不看年齡
+const salMax = L => SAL_CAP_PCT ? Math.round(capOf(L.year + 1) * SAL_CAP_PCT) : SAL_MAX;   // 個人月薪上限（下一季）
+const raiseAgeK = age => LG.oldSal ? 1 : age >= 36 ? 0.5 : age >= 31 ? 0.7 : 1;
 function perfRaises(L) {
   const G = Math.max(1, ...L.rec.year.map(r => r.w + r.l));
   const st = id => L.stats[id] || {};
@@ -1574,9 +1743,14 @@ function perfRaises(L) {
       else if ((x.outs || 0) >= 0.15 * G) add(0, ''); else add(-5, 'too few games');
     }
     for (const a of aw[id] || []) { const k = AWP[a.k] != null ? a.k : 'title'; add(AWP[k] != null ? AWP[k] : 5, a.label); }
-    const lim = Math.round(RAISE_MAX * 100), cut = Math.max(-lim, Math.min(lim, pct));
+    const ak = raiseAgeK(p.age || 28);
+    if (pct > 0 && ak < 1) { const v = Math.round(pct * ak); why.push(`Age ${p.age}: raise scaled to ${Math.round(ak * 100)}% (${pct}% → ${v}%)`); pct = v; }
+    const lim = Math.round(RAISE_MAX * 100); let cut = Math.max(-lim, Math.min(lim, pct));
     if (cut !== pct) why.push(`One-year raise cap ${cut > 0 ? '+' : ''}${cut}%`);
-    const old = L.sal[id], to = Math.max(SAL_MIN, Math.min(SAL_MAX, Math.round(old * (1 + cut / 100)) + (cut > 0 && old * cut / 100 < 2 ? 1 : 0)));
+    const old = L.sal[id], mx = salMax(L);
+    let to = Math.max(SAL_MIN, Math.round(old * (1 + cut / 100)) + (cut > 0 && old * cut / 100 < 2 ? 1 : 0));
+    if (!SAL_CAP_PCT) to = Math.min(SAL_MAX, to);   // 舊規則：直接壓在 200
+    else if (cut > 0 && to > mx) { to = Math.max(old, mx); why.push(`Player salary limit ${$M(mx)}`); cut = Math.round((to / old - 1) * 100); }
     res[id] = { from: old, to, pct: cut, why };
   }
   return res;
@@ -1678,7 +1852,7 @@ function makeRookies(L, kind) {
       sp: clip(gauss(L, 18, 9), 2, 46), ar: clip(gauss(L, 20, 6), 6, 36), b: rnd(L) < 0.4 ? 'L' : 'R', rookie: yr, pot, age: 20, tag: 'Rookie' };
     const inf = INF[pos0];
     p.lo = Math.max(4, (inf ? 6 : 10) - 2 * dv + 3); p.hi = Math.min(94, (inf ? 76 : 75) + 4 * dv - 3); p.dv = dv;
-    p.sc = fScore(p); p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
+    gsScale(p); p.sc = fScore(p); p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
     L.pl[p.id] = p; L.sal[p.id] = p.sal; L.free.push(p.id); ids.push(p.id);
   }
   const TY = ['Average', 'Average', 'Power', 'Groundball', 'Flyball', 'Control', 'Finesse', 'Wild Fire', 'K King', 'Sinkerball'];
@@ -1688,7 +1862,7 @@ function makeRookies(L, kind) {
       ctl: Math.max(1, Math.round(clip(gauss(L, 16, 6), 4, 34) * 0.6) + A[3] + tl), vel: Math.max(1, Math.round(clip(gauss(L, 22, 6), 8, 40) * 0.5) + A[4] + tl),
       th: rnd(L) < 0.3 ? 'L' : 'R', rookie: yr, pot, age: 20, tag: 'Rookie' };
     p.tb = makeTable(L, ty); p.mx = p.ssta = start ? 22 + ri(L, 8) : 20 + ri(L, 4);
-    p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta }; p.dctl = 1.07; p.dvel = 2.67;
+    gsScale(p); p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta, k: p.tb.K[1] }; p.dctl = 1.07; p.dvel = 2.67;
     p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
     L.pl[p.id] = p; L.sal[p.id] = p.sal; L.free.push(p.id); ids.push(p.id);
   }
@@ -1747,11 +1921,11 @@ function startNext(L) {
 }
 
 const api = {
-  injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
+  injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, SAL_CAP_PCT, salMax, raiseAgeK, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, DRAFT_ROOM, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
-  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, staCost, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
-  LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, TGTF, TGTP, PAY, BONUS, TRAIN_F, TRAIN_P, TEAM_NAMES, START_CASH
+  tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
+  LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, TGTF, TGTP, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

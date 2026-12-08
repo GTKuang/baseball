@@ -284,6 +284,32 @@ function halfBanner(title, sub, color, secs) {
   clearTimeout(halfTimer); halfTimer = setTimeout(() => el.classList.remove('on'), secs * 1000);
   try { Snd.whistle && Snd.whistle(); } catch (e) { }
 }
+/* 救護車：受傷時從左邊開進來、停一下、再開出去，紅藍燈閃爍＋警笛 */
+let ambTimer = null;
+function ambSVG() {
+  return `<svg viewBox="0 0 220 110" class="ambcar" aria-hidden="true">
+  <rect x="8" y="30" width="140" height="58" rx="8" fill="#f7f7f2" stroke="#c9c9c0" stroke-width="2"/>
+  <path d="M148 46 h34 l26 22 v20 h-60 z" fill="#f7f7f2" stroke="#c9c9c0" stroke-width="2"/>
+  <path d="M154 51 h24 l18 16 h-42 z" fill="#9fd3f0" stroke="#7ab" stroke-width="1.5"/>
+  <rect x="8" y="64" width="200" height="8" fill="#d8262f"/>
+  <rect x="56" y="38" width="14" height="38" fill="#d8262f"/><rect x="44" y="50" width="38" height="14" fill="#d8262f"/>
+  <rect x="100" y="40" width="34" height="20" rx="3" fill="#9fd3f0" stroke="#7ab" stroke-width="1.5"/>
+  <rect x="200" y="74" width="10" height="8" rx="2" fill="#ffe07a"/>
+  <rect class="ambl r" x="30" y="20" width="22" height="11" rx="4" fill="#ff3b3b"/><rect class="ambl b" x="56" y="20" width="22" height="11" rx="4" fill="#3b7bff"/>
+  <circle cx="44" cy="90" r="14" fill="#2b2b2b"/><circle cx="44" cy="90" r="6" fill="#999"/>
+  <circle cx="172" cy="90" r="14" fill="#2b2b2b"/><circle cx="172" cy="90" r="6" fill="#999"/>
+</svg>`;
+}
+function ambulance(title, sub, secs) {
+  let el = document.getElementById('ambov');
+  if (!el) { document.body.insertAdjacentHTML('beforeend', `<div id="ambov"><div class="ambtx"><b class="ambt"></b><span class="ambs"></span></div><div class="ambroad">${ambSVG()}</div></div>`); el = document.getElementById('ambov'); }
+  if (!el || !el.querySelector('.ambt')) return;
+  el.querySelector('.ambt').textContent = '🚑 ' + title; el.querySelector('.ambs').textContent = sub || '';
+  el.style.setProperty('--as', secs + 's');
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(ambTimer); ambTimer = setTimeout(() => el.classList.remove('on'), secs * 1000);
+  try { Snd.siren && Snd.siren(secs); } catch (e) { }
+}
 let flipTimer = null;
 function batFlip(e, T, total) {
   let el = document.getElementById('batflip');
@@ -419,6 +445,13 @@ const Snd = {
     const og = this.genv(t, 0.001, 0.4, 0.06); o.connect(og); this.out(og, 0.6); o.start(t); o.stop(t + 0.12);
     const b = c.createOscillator(); b.frequency.setValueAtTime(180, t); b.frequency.exponentialRampToValueAtTime(70, t + 0.12);
     const bg = this.genv(t, 0.001, 0.35, 0.12); b.connect(bg); this.out(bg, 0.4); b.start(t); b.stop(t + 0.2);
+  },
+  siren(secs) {   // 救護車警笛：兩個音調交替
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), end = t + Math.max(0.8, secs - 0.2);
+    o.type = 'sawtooth'; for (let x = t, i = 0; x < end; x += 0.38, i++) o.frequency.setValueAtTime(i % 2 ? 740 : 960, x);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2200;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.4); g.gain.setValueAtTime(0.06, end - 0.5); g.gain.exponentialRampToValueAtTime(0.0001, end);
+    o.connect(f).connect(g).connect(this.dst); o.start(t); o.stop(end + 0.05);
   },
   whistle() {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
@@ -580,5 +613,5 @@ function play(e, T) {
   return Math.round(L.end * T * 1000);
 }
 
-root.YQA = { panel, ballSVG, play, stop, cheer, umpire, batFlip, dpAnim, halfBanner, Snd, timeline };
+root.YQA = { panel, ballSVG, play, stop, cheer, umpire, batFlip, dpAnim, halfBanner, ambulance, Snd, timeline };
 })(window);

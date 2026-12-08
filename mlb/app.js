@@ -7,8 +7,10 @@ const app = document.getElementById('app');
 const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const stars = n => '★'.repeat(n);
 const pct = p => p == null ? '' : Math.round(p * 100) + '%';
-const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
-const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+const KMAP = (window.YQ_LEAGUE && window.YQ_LEAGUE.keys) || {}, km = k => KMAP[k] || k;   // 夢幻聯盟的季賽存檔用另一組名稱
+const ld = k => { try { return JSON.parse(localStorage.getItem(km(k))); } catch (e) { return null; } };
+const sv = (k, v) => { try { localStorage.setItem(km(k), JSON.stringify(v)); } catch (e) { } };
+const LGID = window.YQ_LGID || '', LGS = window.YQ_LGS || [];
 
 const G = {
   view: 'home', s: null, seen: 0, busy: false, cur: null, rolling: false,
@@ -112,7 +114,7 @@ function pinfoModal(m) {
 function prow(p, o) {
   const ag = p.age != null && (G.view === 'season' || p.rookie != null) ? `${p.age} yrs · ` : '';
   const tg = tmTag(p) ? esc(tmTag(p)) + '・' : '';
-  const meta = ag + (p.kind === 'P' ? `${tg}${p.th === 'L' ? 'LHP' : 'RHP'}・${esc(p.role)}・${esc(p.ty)}` : `${tg}${p.b === 'L' ? 'Bats L' : 'Bats R'}・${p.pos.join('/')}`);
+  const meta = ag + (p.kind === 'P' ? `${tg}${p.th === 'L' ? 'LHP' : 'RHP'}・${esc(p.ty)}` : `${tg}${p.b === 'L' ? 'Bats L' : p.b === 'S' ? 'Bats S' : 'Bats R'}・${p.pos.join('/')}`);
   return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b class="pn" data-act="pinfo" data-v="${p.id}">${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
   <div class="st">${statChips(p, o.sta)}</div>${o.ex ? `<div class="ex">${o.ex}</div>` : ''}
   <div class="sd">${o.price ? `<span class="pr">${o.price}</span>` : ''}${o.btn ? `<span class="bt">${o.btn}</span>` : ''}</div></div>`;
@@ -131,9 +133,10 @@ function vHome() {
   <p class="mute">Draft your team from 500 players of the 2026 MLB season. The first die decides where the ball goes; the second decides whether the fielder gets it.</p>
   <div class="menu">
     ${saved ? `<button class="go" data-act="resume">Resume last game<span>${esc(saved.names[0])} vs ${esc(saved.names[1])}</span></button>` : ''}
-    <button class="${saved ? '' : 'go'}" data-act="levels">Challenge<span>Five rounds against the computer, unlocked through Stage ${Math.min(5, g.unlocked + 1)}</span></button>
+    ${QUICK.length ? `<button class="${saved ? '' : 'go'}" data-act="quick">Quick game<span>New here? Pick a team and play right away, no draft, with tips as you go</span></button>` : ''}
+    <button class="${saved || QUICK.length ? '' : 'go'}" data-act="levels">Challenge<span>Five rounds against the computer, unlocked through Stage ${Math.min(5, g.unlocked + 1)}</span></button>
     <button data-act="setup-pvp">Two players<span>Take turns on the same device</span></button>
-    <button data-act="season">Season<span>${G.L ? `Continue: ${esc(G.L.teams[G.L.human].name)}・Season ${G.L.year}${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : 'Draft and run a club for a whole season: 12 teams, payroll, gate, training, playoffs'}</span></button>
+    <button data-act="season">Season<span>${LGID === 'tw' ? 'Dream Taiwan League · ' : ''}${G.L ? `Continue: ${esc(G.L.teams[G.L.human].name)}・Season ${G.L.year}${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? 'Run one of 12 teams in four divisions for a full season: payroll, gate revenue, training, playoffs' : 'Draft and run a club for a whole season: 12 teams, payroll, gate, training, playoffs'}</span></button>
     <button data-act="setup-three">Three-way game<span>Three teams at once: one player vs two computers, or two players vs one computer</span></button>
     <button data-act="rules">Rules<span>How the dice, baserunning and draft work</span></button>
     <button data-act="backup">Back up saves<span>Export and import your progress to play on another device</span></button>
@@ -156,6 +159,15 @@ const UPDATES = [
   ['2026/12/05', 'New in games: hit and run (no double play, runners take an extra base on a hit), bear down (Control and Stuff +2 for one batter at a stamina cost), replay challenges, diving catches and the ghost runner in extra innings (regular season only)'],
   ['2026/12/05', 'Defense pays too: scoreless innings, runners thrown out at home or on the bases, diving catches, strikeouts, double plays and quality starts all earn gate revenue, about as much as offense. Game revenue grows every season along with the average league payroll'],
   ['2026/12/05', 'Pick the club you want to run when you start a season, keep its name or give it your own; you can rename it later under Front office → Difficulty & tactics'],
+  ['2026/12/08', 'New training and aging rules for season mode: training can only raise a rating or leave it unchanged, and the higher a rating ranks in the league the harder it is to raise (20% a week in the bottom quarter, only 1.5% in the top 10%); chances are halved from 31 to 35 and there are no gains from 36 on. Declines now come from monthly aging: players 25 and under never decline; from 26 to 35 each rating has a 4% chance to drop by 1 every month, 5% at 36, 6% at 37 and 1% more for every year after that. Players in the Chrono Freeze Pod do not age. Pitchers are no longer labeled starters or relievers'],
+  ['2026/12/08', 'New season stamina rule: pitchers are no longer fixed starters or relievers. Starting costs 1 stamina per batter and relieving 3; recovery follows his last appearance: after a start +8 on the first day off, +10 on the second, +12 on the third and so on, after a relief outing +14 a day. The rotation can be changed at any time, and the roster page shows each pitcher with his last role and how much he will recover'],
+  ['2026/12/08', 'New pitching change window: one line per pitcher with stamina, control, stuff, zones and warm-up status wrapped to fit, so everything and every button is visible without side scrolling on computers and phones'],
+  ['2026/12/08', 'Simpler buttons: sacrifice bunt, squeeze and bunt for a hit now have one button each and automatically bunt toward the side with the best odds; the button shows where the ball goes and who fields it'],
+  ['2026/12/08', 'When a player gets hurt, an ambulance drives onto the field with its lights flashing and siren wailing'],
+  ['2026/12/08', 'Season mode adds player form: every player has five levels, 🥶 Ice cold, 😟 Cold, 😐 Normal, 😊 Hot and 🔥 On fire. Everyone starts the season at Normal and trending up. After every game each player rolls once: 50% no change, 30% one step in his current direction, 20% the trend turns around; players at Ice cold or On fire head back toward the middle. A slumping player who sits out a game is more likely to turn it around. Form changes ratings in games only (an On fire hitter gets Contact +6 and Power +4; an Ice cold pitcher loses 6 Control and 2 squares of his strikeout zone) and shows only on the game screens'],
+  ['2026/12/08', 'New equipment, the Chrono Freeze Pod: $25M each and $0.6M a week while assigned. The assigned player keeps his ratings exactly where they are, with no decline and no improvement at any age, so a veteran star can stay at his peak. Rich computer clubs buy one for their best veteran too'],
+  ['2026/12/08', 'Fix: when a draft follows the end of an inning, the game no longer jumps straight to the draft; you see the last out, then tap Go to the draft'],
+  ['2026/12/08', 'Season mode pitchers can now train K: each success adds one square to the strikeout zone (up to 35)'],
   ['2026/12/05', 'The ballpark now has organ music and crowd claps']];
 function updatesCard() {
   const row = u => `<li><span class="mute num">${u[0]}</span> ${esc(u[1])}</li>`;
@@ -202,6 +214,45 @@ function vSetup() {
   <p class="mute">Each side rolls a die before the game; the higher roll chooses to bat first or last. The team batting first picks first in every draft.</p>
   ${poolPicker()}<button class="go" type="submit">Start</button></form></div>`;
 }
+/* ---------- 快速比賽（新手用）：挑一隊，名單已經組好，對電腦打一場，不選秀，有教學提示 ---------- */
+const QUICK = window.YQ_QUICK || [];
+function quickTeam(q) {
+  const D = window.YQ_DATA || { fielders: [], pitchers: [] };
+  return { f: q.f || D.fielders.filter(x => x.tm === q.tm).map(x => x.id), p: q.p || D.pitchers.filter(x => x.tm === q.tm).map(x => x.id) };
+}
+function vQuick() {
+  const cards = QUICK.map((q, i) => { const r = quickTeam(q), top3 = r.f.concat(r.p).filter(id => PL[id]).sort((a, b) => PL[b].st - PL[a].st || PL[b].sc - PL[a].sc).slice(0, 3);
+    return `<button class="card lv" data-act="qstart" data-v="${i}"><b>${esc(q.name)}</b><span class="mute">${r.f.length} position players · ${r.p.length} pitchers</span>${q.desc ? `<span>${esc(q.desc)}</span>` : ''}<span class="mute sm">Key players: ${top3.map(id => `${esc(PL[id].n)} ${stars(PL[id].st)}`).join(', ')}</span></button>`; }).join('');
+  return `${top(true)}<h2>Quick game</h2><p class="mute">New to the game? Start here! Pick a team with its roster already set and play one game against the computer (no draft at all). Tips during the game explain what each button does. Your opponent is drawn at random from the other teams.</p>
+  <div class="levels">${cards}</div>
+  <p class="mute sm" style="margin-top:12px">Once you know how it works, try Challenge mode for the full draft, or Season mode to run a club for a whole season.</p>`;
+}
+function startQuick(i) {
+  const others = QUICK.map((_, k) => k).filter(k => k !== i), j = others[Math.floor(Math.random() * others.length)];
+  track('start-quick');
+  G.s = E.newGame({ mode: 'cpu', level: 0, names: [QUICK[i].name, QUICK[j].name], seed: (Math.random() * 2 ** 31) | 0, quick: [quickTeam(QUICK[i]), quickTeam(QUICK[j])] });
+  G.seen = 0; G.cur = null; G.recorded = false; G.lu = null; G.modal = null; G.paused = false; G.tips = ld('yqm_tips') !== false;
+  E.coinRoll(G.s); G.view = 'coin'; render(); pump();
+}
+/* 教學提示：依目前要做的決定說明規則（快速比賽才顯示，可以關掉） */
+function quickTip(s, P) {
+  if (!s.quick || (G.tips == null ? ld('yqm_tips') === false : G.tips === false)) return '';
+  let t = '';
+  if (!P) return '';
+  const opts = (P.options || []).map(o => o.a);
+  if (P.type === 'offense' && s.human[P.team]) {
+    t = '<b>Batting</b>: press "Swing" to roll two dice. <b>The first die</b> (+ batter contact, − pitcher control) decides where the ball goes: a strikeout, a walk, or toward one of the fielders. <b>The second die</b> (+ batter power, − pitcher stuff) is compared with that fielder\'s range: inside the range is an out; below it is an infield hit or a bloop single; above it is a hit, and 100 or more to the outfield is a home run.';
+    if (s.bases.some(Boolean)) t += '<br>With runners on base you can call plays: steal, bunt, hit and run… check the success rate under each button. Every baserunning play is a duel: runner\'s die + speed vs fielder\'s die + arm, and a tie goes to the fielder.';
+    else if (opts.includes('power')) t += '<br>"Swing hard": contact −15, power +10. More strikeouts, but balls in play are more likely to go for extra bases.';
+  } else if (P.type === 'offense') t = '<b>Defense</b>: the computer is batting now. Your pitcher uses stamina for every batter he faces; once it runs out his control and stuff keep dropping, so use "Change pitcher" to bring in a reliever. Press "Pitch to the next batter" when you are ready.';
+  else if (['go_def', 'bunt_def', 'dsteal_def'].includes(P.type)) t = '<b>Throwing</b>: wherever you throw, the runner there duels the fielder: runner\'s die + speed vs fielder\'s die + arm, and a tie goes to the fielder. Throwing to first is the safest; going after the lead runner is riskier.';
+  else if (['go_run', 'tag', 'extra', 'batter3'].includes(P.type)) t = '<b>Baserunning</b>: taking an extra base means a duel with the fielder (runner\'s die + speed vs fielder\'s die + arm). Win and he is safe, lose and he is out. The buttons show the rough odds.';
+  else if (P.type === 'dive') t = '<b>Diving</b>: the ball is just past the fielder\'s range. A dive is a dice duel with the batter: catch it and it is an out, miss and a single may become extra bases, and the fielder then rolls for injury.';
+  else if (P.type === 'injsub') t = '<b>Injury sub</b>: pick a position player from the bench to replace him. Players who list this position defend it best.';
+  if (!t) return '';
+  return `<div class="qtip">💡 ${t}<button class="sm" data-act="tipsoff">Hide tips</button></div>`;
+}
+
 function vRules() {
   return `${top(true)}<div class="card"><h2>Rules</h2>
   <h3>Hitting: two 100-sided dice</h3>
@@ -212,7 +263,7 @@ function vRules() {
   <h3>Tactics</h3><p>Steal second, steal third, double steal with runners on first and third (the defense chooses to tag at second, throw home or not throw; with no throw the runner from first takes second without a stolen base), sacrifice bunt, squeeze, bunt for a hit, sac fly, and sending the lead runner for an extra base after a hit. A ground ball with a runner on first can be turned into a double play: first the throw to second against the runner (Arm +70 for the second baseman or shortstop, +50 for the first or third baseman; a miss means a fielder's choice with everyone safe), then the relay to first against the batter (Arm +20, runner +5 for a left-handed batter who is closer to first). With a runner on third, the offense first decides whether he breaks for home (forced with the bases loaded); if he goes, the defense can throw home, and the fielder loses 1 Arm for every point the second die is away from 50.</p>
   <h3>Catcher</h3><p>If the catcher isn't a natural catcher, the pitcher loses 5 Control.</p>
   <h3>Injuries</h3><p>A diving fielder rolls an injury die (see Diving below). Also: about one walk in ten is a hit by pitch, with a 10% injury chance for the batter; steals carry a 1% injury chance and plays at the plate 1.5%, for the runner and for the tagging fielder (shortstop on steals of second, third baseman on steals of third, catcher at the plate); a pitcher in the red (3 or fewer stamina points left: 3 batters for a starter, 1 for a reliever) has a 0.2% injury chance per batter, and an overworked pitcher 1% per batter, and is removed right away. A player who has to keep playing hurt (no one to replace him) loses 5 Contact, Power and Speed as a hitter, or 3 Control and Stuff as a pitcher. Injured players miss 1–6 games (1 game 35%, 2 games 25%, 3 games 17%, 4 games 11%, 5 games 7%, 6 games 5%), and injured pitchers don't recover stamina. In season mode a position player who starts more than 10 straight games gets +1% injury chance for each extra game (up to 8%); auto-rest can handle this for you, and a sports medicine team cuts one game off every injury.</p>
-  <h3>Season mode</h3><p>12 teams in two leagues, the American League and the National League, each with an East and a West division of three teams. Teams build their rosters in a snake draft from about 700 real 2026 MLB players (400 position players and 300 pitchers). Rosters are limited to 26 players, with at least 13 position players (including a catcher) and 9 pitchers; the rest of the spots are up to you. The hard payroll cap is $80M during the opening draft, $90M once the season starts, and goes up $10M every year. Clubs start with $100M in cash and pay a quarter of the monthly payroll every week (5 games); a club whose cash goes negative is out of business. Every game earns gate revenue from your team's play, and defense counts as much as offense. Offense: hits, extra-base hits, home runs, a home run in a player's first at-bat, runs and steals. Defense: scoreless innings, strikeouts, double plays, 1-2-3 innings, quality starts (6+ innings, 3 or fewer runs), runners thrown out at home $0.3M, runners thrown out on the bases $0.15M and diving catches $0.1M. Special bonuses: walk-off $0.5M, grand slam $0.4M, 3-hit game $0.07M per player, multi-homer game $0.2M, complete game $0.4M, shutout $0.8M, save $0.2M, caught stealing $0.2M each, comeback from 4+ runs down $0.5M, extra-inning win $0.3M. Season awards also pay the player's club (MVP and Cy Young $3M each, each stat title $1M, All-MLB and Gold Glove $0.5M each, Rookie of the Year $1M). Base gate is $1.5M at home and $0.9M on the road, win or lose. From Season 3 on, all game revenue grows in step with the league's average payroll (10% higher than at the start of Season 2 means 10% more revenue). The season is 132 games, all three-game series, five games a week: 7 series against each division rival, 4 against each other team in the league and 3 against each team in the other league. Each league sends its two division winners and one wild card to the playoffs: the division winner with the better record gets a bye, and the other hosts the wild card in a best-of-3 Wild Card Series; then a best-of-5 League Championship Series and a best-of-7 World Series. Ties in the standings are broken by head-to-head record, then run differential. Pitcher stamina: −1 per batter as a starter and −3 per batter in relief, with an extra −1 per batter when a rotation pitcher relieves or a bullpen arm starts. Recovery: rotation pitchers get +8 on the first day of rest, +10 on the second, +12 on the third and so on; bullpen pitchers get +12 a day; the maximum is 35. Bear down: on defense you can have the pitcher bear down for one batter, Control and Stuff +2 at a cost of 3 extra stamina. Bullpen warm-up: ordering a warm-up costs 1 stamina and the pitcher is ready after 2 plate appearances; he stays ready for 5 more plate appearances (then another 1 stamina every 5). A pitcher who enters cold loses 5 Control and Stuff for his first 2 batters; pitching changes at the start of an inning and injury replacements are exempt. Once a pitcher's remaining stamina runs out during a game, fatigue costs him 10 per batter. When trailing by 6 or more, a position player can pitch: Control and Stuff −8, unlimited stamina, and no season stamina used. Grind: before an at-bat the batter can try to wear the pitcher down; he loses 10 Contact and 10 Power for that at-bat, and the pitcher spends 2 extra stamina (3 batters' worth in the game; 3 points of season stamina for a starter, 4 for a reliever). Diving: when an infield ball is up to 5 points above the fielder's range, or an outfield ball up to 5 points below or above it, the defense can dive; both sides roll, the hitting side adds 10 for every point beyond the range, and the hitting side wins on a higher roll (a tie is a catch). After an infield dive the fielder still has to beat the batter with his Arm on the throw to first; a diving catch in the outfield lets a runner on third score without a duel; a missed outfield dive turns a double into a triple. A diving fielder then rolls for injury: 1–70 fine, 71–90 leaves the game, 91–95 leaves and misses 1 game, 96–99 misses 2 games, 100 misses 3 games. Every week each player's training item is rolled and may improve or decline. You can add at most one player per day (free agent, international signing or trade). Age: 24 and under never decline, 25–30 improve more than they decline, 31–35 decline more than they improve, 36 and up only decline; everyone ages a year each season. Revenue sharing: 20% of every gate goes into a league fund that is split evenly among all teams each month. The rookie draft is held once a year at midseason (40 rookies, worst first-half record picks first every round, up to 3 per team); undrafted rookies leave, and rookies improve more easily in their first year. League aid: each month the three teams with the worst records get $20M, $15M and $10M. Trades: you can propose one trade a week to one team, up to 3 players a side plus up to $30M in cash; after the trade both teams must meet the roster minimums and the payroll cap and have a catcher. No trades from August 1 through the end of the playoffs; trades open again during the offseason salary phase. After each season salaries adjust automatically based on performance (up to ±25% a year); a team over the cap must release or trade players.</p>
+  <h3>Season mode</h3><p>12 teams in two leagues, the American League and the National League, each with an East and a West division of three teams. Teams build their rosters in a snake draft from about 700 real 2026 MLB players (400 position players and 300 pitchers). Rosters are limited to 26 players, with at least 13 position players (including a catcher) and 9 pitchers; the rest of the spots are up to you. The hard payroll cap is $80M during the opening draft, $90M once the season starts, and goes up $10M every year. Clubs start with $100M in cash and pay a quarter of the monthly payroll every week (5 games); a club whose cash goes negative is out of business. Every game earns gate revenue from your team's play, and defense counts as much as offense. Offense: hits, extra-base hits, home runs, a home run in a player's first at-bat, runs and steals. Defense: scoreless innings, strikeouts, double plays, 1-2-3 innings, quality starts (6+ innings, 3 or fewer runs), runners thrown out at home $0.3M, runners thrown out on the bases $0.15M and diving catches $0.1M. Special bonuses: walk-off $0.5M, grand slam $0.4M, 3-hit game $0.07M per player, multi-homer game $0.2M, complete game $0.4M, shutout $0.8M, save $0.2M, caught stealing $0.2M each, comeback from 4+ runs down $0.5M, extra-inning win $0.3M. Season awards also pay the player's club (MVP and Cy Young $3M each, each stat title $1M, All-MLB and Gold Glove $0.5M each, Rookie of the Year $1M). Base gate is $1.5M at home and $0.9M on the road, win or lose. From Season 3 on, all game revenue grows in step with the league's average payroll (10% higher than at the start of Season 2 means 10% more revenue). The season is 132 games, all three-game series, five games a week: 7 series against each division rival, 4 against each other team in the league and 3 against each team in the other league. Each league sends its two division winners and one wild card to the playoffs: the division winner with the better record gets a bye, and the other hosts the wild card in a best-of-3 Wild Card Series; then a best-of-5 League Championship Series and a best-of-7 World Series. Ties in the standings are broken by head-to-head record, then run differential. Pitcher stamina: there are no fixed starters or relievers, it depends on how you use them. −1 per batter when he starts the game and −3 per batter in relief. Recovery depends on his role in his last appearance: after a start he gets +8 on the first day of rest, +10 on the second, +12 on the third and so on (pitching again resets it); after a relief outing he gets +14 a day; the maximum is 35. Bear down: on defense you can have the pitcher bear down for one batter, Control and Stuff +2 at a cost of 3 extra stamina. Bullpen warm-up: ordering a warm-up costs 1 stamina and the pitcher is ready after 2 plate appearances; he stays ready for 5 more plate appearances (then another 1 stamina every 5). A pitcher who enters cold loses 5 Control and Stuff for his first 2 batters; pitching changes at the start of an inning and injury replacements are exempt. Once a pitcher's remaining stamina runs out during a game, fatigue costs him 10 per batter. When trailing by 6 or more, a position player can pitch: Control and Stuff −8, unlimited stamina, and no season stamina used. Grind: before an at-bat the batter can try to wear the pitcher down; he loses 10 Contact and 10 Power for that at-bat, and the pitcher spends 2 extra stamina (3 batters' worth in the game; 3 points of season stamina for a starter, 4 for a reliever). Diving: when an infield ball is up to 5 points above the fielder's range, or an outfield ball up to 5 points below or above it, the defense can dive; both sides roll, the hitting side adds 10 for every point beyond the range, and the hitting side wins on a higher roll (a tie is a catch). After an infield dive the fielder still has to beat the batter with his Arm on the throw to first; a diving catch in the outfield lets a runner on third score without a duel; a missed outfield dive turns a double into a triple. A diving fielder then rolls for injury: 1–70 fine, 71–90 leaves the game, 91–95 leaves and misses 1 game, 96–99 misses 2 games, 100 misses 3 games. Every week each player's training item is rolled and may improve (training never lowers a rating). You can add at most one player per day (free agent, international signing or trade). Age: the chance of a training gain depends on how that rating ranks in the league (20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90%, 1.5% in the top 10%), halved from 31 to 35, and there are no gains from 36 on. Declines come from monthly aging instead: 25 and under never decline; from 26 to 35 each rating has a 4% chance to drop by 1 every month, 5% at 36, 6% at 37 and 1% more for every year after that (hitters: Contact, Power, Speed, Arm and Range; pitchers: Control, Stuff, stamina maximum and strikeout zone); everyone ages a year each season. Revenue sharing: 20% of every gate goes into a league fund that is split evenly among all teams each month. The rookie draft is held once a year at midseason (40 rookies, worst first-half record picks first every round, up to 3 per team); undrafted rookies leave, and rookies improve more easily in their first year. League aid: each month the three teams with the worst records get $20M, $15M and $10M. Trades: you can propose one trade a week to one team, up to 3 players a side plus up to $30M in cash; after the trade both teams must meet the roster minimums and the payroll cap and have a catcher. No trades from August 1 through the end of the playoffs; trades open again during the offseason salary phase. After each season salaries adjust automatically based on performance (up to ±25% a year${S.SAL_CAP_PCT ? '; raises are scaled to 70% for ages 31–35 and 50% from 36 on; a player\'s salary is limited to 15% of next season\'s team payroll cap, and players already above it keep their pay but get no raise' : ''}); a team over the cap must release or trade players.</p>
   <h3>Replay challenges</h3><p>After any baserunning duel (steals, throws home, tag plays, the relay to first on a double play and so on), if the two rolls were within 10 points, the losing side can challenge. Each team has 2 challenges per game and keeps them when it wins. On a challenge both sides reroll one die with no Speed or Arm added; the original winner adds his original margin (for example 50 vs 70 gives the original winner +20), the challenger overturns the call with a higher roll, and a tie stands.</p>
   <h3>Hit and run</h3><p>With a runner on first and second base open you can call the hit and run (even with two outs): the runner breaks with the pitch, and the batter loses 2 Contact and 4 Power. An infield ground ball can't be turned into a double play (the runner is safe at second); on a single the runner goes to third, and on a double he scores. The risk: on a strikeout the runner has to beat the catcher on a steal of second, and on a caught fly ball to the outfield he has to beat the outfielder back to first (runner −20); either way, losing means a double play. It pays off more with a fast runner and a batter who isn't a slugger.</p>
   <h3>Power swing</h3><p>Before an at-bat you can call a power swing: Contact −15 and Power +10 for that at-bat. More strikeouts and fewer walks, but more extra-base hits when you make contact. A good gamble with two outs and nobody on, or when you need a big hit.</p>
@@ -227,12 +278,13 @@ function vRules() {
 /* ---------- 擲骰決定先後攻 ---------- */
 function vCoin() {
   const s = G.s, c = s.coin, P = s.pending, w = P ? P.team : c.winner, hum = s.human[w];
-  const SL = s.n === 3 ? ['Top (bats first, picks first in the opening draft)', 'Mid', 'Bottom (bats last)'] : ['Away (picks first in drafts)', 'Home (last at-bat, walk-off chance)'];
+  const SL = s.n === 3 ? ['Top (bats first, picks first in the opening draft)', 'Mid', 'Bottom (bats last)'] : [s.quick ? 'Visitors (bat first)' : 'Away (picks first in drafts)', 'Home (last at-bat, walk-off chance)'];
   const taken = (c.slots || []).map((t, i) => t == null ? '' : `<div>${SL[i].split(' (')[0]}: <b>${esc(s.names[t])}</b></div>`).join('');
   return `${top(true)}<div class="card" style="max-width:680px"><h2>Roll for ${s.n === 3 ? 'batting order' : 'home and away'}</h2>
   <div class="row" style="gap:24px;margin:10px 0 16px">${E.TEAMS(s).map(t => `<div><div class="mute">${esc(s.names[t])}</div><span class="die ${t === c.rank[0] ? '' : 'r'}">${c.rolls[t]}</span></div>`).join('')}</div>
   ${taken ? `<div style="margin-bottom:10px">${taken}</div>` : ''}
-  <p><b>${esc(s.names[w])}</b> chooses ${s.n === 3 ? 'batting order' : 'to bat first or last'}. ${s.n === 3 ? 'The draft snakes, the top team picks first in the opening draft, and the next team leads off each later draft.' : 'The team batting first picks first in every draft.'}</p>
+  <p><b>${esc(s.names[w])}</b> chooses ${s.n === 3 ? 'batting order' : 'to bat first or last'}. ${s.n === 3 ? 'The draft snakes, the top team picks first in the opening draft, and the next team leads off each later draft.' : s.quick ? '' : 'The team batting first picks first in every draft.'}</p>
+  ${s.quick && hum && (G.tips == null ? ld('yqm_tips') !== false : G.tips !== false) ? '<div class="qtip">💡 <b>Home or away</b>: each team rolls a 100-sided die and the higher roll chooses. The visitors bat first; the home team bats last and can walk it off in the bottom of the 9th. Either choice is fine for a beginner.</div>' : ''}
   ${P && hum ? `<div class="acts">${P.free.map(i => `<button class="${i === 0 ? 'go' : ''}" data-act="coin" data-v="${i}">${SL[i]}</button>`).join('')}</div>` : `<p class="mute">The computer is deciding…</p>`}</div>`;
 }
 
@@ -343,7 +395,7 @@ function staBar(label, rem, max, zone) {
   const f = max > 0 ? Math.max(0, Math.min(1, rem / max)) : 0, cls = zone != null ? (zone >= 2 ? 'sred' : zone === 1 ? 'syel' : '') : f < 0.3 ? 'sred' : f < 0.5 ? 'syel' : '';
   return `<div class="bar ${cls}"><span>${label}</span><u><i style="width:${Math.round(f * 100)}%"></i></u><span class="num">${Math.max(0, rem)}</span></div>`;
 }
-function bar(label, v) { return `<div class="bar"><span>${label}</span><u><i style="width:${Math.max(0, Math.min(100, v * 2))}%"></i></u><span class="num">${v}</span></div>`; }
+function bar(label, v, mx) { return `<div class="bar"><span>${label}</span><u><i style="width:${Math.max(0, Math.min(100, v * 100 / (mx || 50)))}%"></i></u><span class="num">${v}</span></div>`; }
 const T = () => fast() ? 0.35 : 1;
 function diceView() { return window.YQA.panel(G.cur, G.animNow, T()); }
 function logText(e) {
@@ -364,16 +416,17 @@ function actionsView() {
   const s = G.s, P = s.pending;
   if (s.rev && !G.busy && G.seen >= (s.rev.evn || s.evn)) return reviewView(s);
   if (s.phase === 'final' && !G.busy && G.seen >= s.evn) return `<div class="prompt">Game over: ${esc(s.names[s.result.winner])} win</div><div class="acts"><button class="go" data-act="showfinal">See the result</button></div>`;
+  if (s.phase === 'draft' && !G.busy && G.seen >= s.evn) return `<div class="prompt">Half-inning over! Up next: the draft before Inning ${s.inning}</div><div class="acts"><button class="go" data-act="todraft">Go to the draft</button></div>`;
   if (!P || G.busy) return `<p class="mute">${G.busy ? '…' : ''}</p>`;
   const who = esc(s.names[P.team]);
   if (P.type === 'offense' && !s.human[P.team] && s.human[E.defT(s)] && !G.pitchReady) {
     const d = E.defT(s);
-    return `<div class="prompt">${esc(s.names[d])} on defense: now's the time to change pitchers or adjust the defense. Pitch when ready.</div><div class="acts"><button class="go" data-act="pitchgo">Pitch to the next batter: ${esc(PL[E.curBatter(s)].n)}</button>${E.focusOK(s, d) ? `<button data-act="pfocus">🎯 Bear down<small>Control, Stuff +${E.FOCUS_UP} · costs ${E.FOCUS_STA} extra stamina for this batter</small></button>` : ''}<button data-act="ibb">Intentional walk<small>Walk ${esc(PL[E.curBatter(s)].n)}</small></button></div>${alignCtl(s, d)}`;
+    return `${quickTip(s, P)}<div class="prompt">${esc(s.names[d])} on defense: now's the time to change pitchers or adjust the defense. Pitch when ready.</div><div class="acts"><button class="go" data-act="pitchgo">Pitch to the next batter: ${esc(PL[E.curBatter(s)].n)}</button>${E.focusOK(s, d) ? `<button data-act="pfocus">🎯 Bear down<small>Control, Stuff +${E.FOCUS_UP} · costs ${E.FOCUS_STA} extra stamina for this batter</small></button>` : ''}<button data-act="ibb">Intentional walk<small>Walk ${esc(PL[E.curBatter(s)].n)}</small></button></div>${alignCtl(s, d)}`;
   }
   if (!s.human[P.team]) return `<p class="mute">${who} (computer) is thinking…</p>`;
   const lab = { offense: `${who} batting: choose your play for this at-bat`, dsteal_def: `${who} on defense: double steal, how do you handle it?`, bunt_def: `${who} on defense: the bunt is in range, where do you throw?`, go_def: `${who} on defense: infield ground ball, where do you throw?`, go_run: `${who} batting: infield ground ball! Send the runner from third?`, tag: `${who}: caught in the outfield, tag up?`, extra: `${who}: base hit! Send the lead runner for an extra base?`, batter3: `${who}: over the right fielder's head, does the batter go for third?`, dive: `${who} on defense: hard-hit ball, dive for it?` , injsub: `${who}: ${P.inj} is hurt and leaves the game; pick a bench player to replace him${P.pos}` }[P.type] || '';
   const btn = o => `<button class="${o.a === 'bat' || o.a === true || o.a === 'first' ? 'go' : ''}" data-act="do" data-v='${esc(JSON.stringify(o.a))}'>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.p != null ? `<small>${o.bunt && o.bunt !== 'bunthit' ? 'Bunt out of range' : 'Success'} about ${pct(o.p)}</small>` : ''}</button>`;
-  return `<div class="prompt">${lab}</div><div class="acts">${P.options.map(btn).join('')}</div>`;
+  return `${quickTip(s, P)}<div class="prompt">${lab}</div><div class="acts">${P.options.map(btn).join('')}</div>`;
 }
 function manageBtns() {
   const s = G.s; if (!E.canManage(s) || G.busy) return '';
@@ -402,7 +455,7 @@ function today(s, t, id, lab) {
 function onDeck(s, t, shift) {
   const T = s.teams[t];
   const row = (k, lab) => { const id = T.order[(T.li + k + (shift || 0) + 18) % 9], p = PL[id], x = s.box.bat[t] && s.box.bat[t][id];
-    return `<div class="od"><span class="mute">${lab}</span><b>${esc(p.n)}<small class="mute">${p.b === 'L' ? ' L' : ' R'}</small></b><span class="odst"><span><i>Con</i>${p.sk}</span><span><i>Pow</i>${p.pw}</span><span><i>Spd</i>${p.sp}</span><span class="mute">${x && (x.ab || x.bb) ? `${x.h}/${x.ab}` : '—'}</span></span></div>`; };
+    return `<div class="od"><span class="mute">${lab}</span><b>${esc(p.n)}<small class="mute">${p.b === 'L' ? ' L' : p.b === 'S' ? ' S' : ' R'}</small></b><span class="odst"><span><i>Con</i>${p.sk}</span><span><i>Pow</i>${p.pw}</span><span><i>Spd</i>${p.sp}</span><span class="mute">${x && (x.ab || x.bb) ? `${x.h}/${x.ab}` : '—'}</span></span></div>`; };
   return `<div class="ondeck">${row(1, 'On deck')}${row(2, 'In the hole')}</div>`;
 }
 function alignTag(s, d) {
@@ -423,14 +476,14 @@ function lineupView(s, o, d, btId, pt, bfShow, tired) {
   const posOf = id => { const k = Object.keys(O.field).find(k => O.field[k] === id); return k ? ZH[k] : ''; };
   const rows = O.order.map((id, i) => { const p = PL[id], x = s.box.bat[o] && s.box.bat[o][id], on = i === cur, nx = i === (cur + 1) % 9;
     const tdy = x && (x.ab || x.bb) ? `${x.h}/${x.ab}${x.hr ? `・${x.hr} HR` : ''}${x.bb ? `・${x.bb}BB` : ''}` : '—';
-    return `<div class="lur ${on ? 'lon' : ''}"><span class="lno">${i + 1}</span><b class="lnm">${esc(p.n)}<small class="mute"> ${p.b === 'L' ? 'LF' : 'RF'}・${posOf(id)}</small></b><span class="lst"><i>Con</i>${p.sk}<i>Pow</i>${p.pw}<i>Spd</i>${p.sp}</span><span class="ltd">${on ? '<em class="lcur">At bat</em>' : nx ? '<em class="mute">On deck</em>' : ''} ${tdy}</span></div>`; }).join('');
+    return `<div class="lur ${on ? 'lon' : ''}"><span class="lno">${i + 1}</span><b class="lnm">${esc(p.n)}${fIc(s, id)}<small class="mute"> ${p.b === 'L' ? 'L' : p.b === 'S' ? 'S' : 'R'}・${posOf(id)}</small></b><span class="lst"><i>Con</i>${p.sk}<i>Pow</i>${p.pw}<i>Spd</i>${p.sp}</span><span class="ltd">${on ? '<em class="lcur">At bat</em>' : nx ? '<em class="mute">On deck</em>' : ''} ${tdy}</span></div>`; }).join('');
   return `<div class="card lucard ${tcls(s, o)}"><h3>${esc(s.names[o])} lineup</h3><div class="lulist">${rows}</div></div>
   <div class="card lucard ${tcls(s, d)}"><h3>${esc(s.names[d])} pitcher: ${esc(pt.n)}</h3><p class="mute" style="margin:0">${esc(pt.ty)}・${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : `Faced ${bfShow}/${pt.sta} batters`}${tired} · K 1–${pt.tb.K[1]} · BB ${pt.tb.BB[0]}–100 · IF ${zInf(pt.tb)} · OF ${zOf(pt.tb)}</p>${zoneStrip(pt.tb)}</div>`;
 }
 function vPlay() {
   const s = G.s;
   /* 畫面還在播上一個半局的最後動作時，用那個半局結束當下的樣子顯示（引擎已經先換局了） */
-  const pe = s.ev.find(e => e.n > G.seen && e.k === 'end' && e.snap), sn = pe && G.seen >= 0 ? pe.snap : null;
+  const pe = s.ev.find(e => e.n > G.seen && e.k === 'end' && e.snap) || (s.phase === 'draft' ? [...s.ev].reverse().find(e => e.k === 'end' && e.snap) : null), sn = pe && G.seen >= 0 ? pe.snap : null;   // 等待進入局間選秀：顯示剛結束那半局
   const o = sn ? sn.off : E.offT(s), d = sn ? sn.def : E.defT(s), O = s.teams[o], Dt = s.teams[d];
   const btId = sn ? sn.bt : E.curBatter(s), bt = PL[btId], pt = PL[sn ? sn.p : Dt.pitcher];
   const [ctl, vel, over] = sn ? [Math.max(1, pt.ctl - 10 * Math.min(1, sn.over)), Math.max(1, pt.vel - 10 * Math.min(1, sn.over)), sn.over] : E.fatigue(s, d);
@@ -451,8 +504,8 @@ function vPlay() {
   <div class="a-sb sbug">${s.order.map(t => `<span class="tchip ${tcls(s, t)} ${o === t ? 'off' : ''}">${esc(s.names[t])} <b class="num">${s.score[t]}</b></span>`).join('')}<span class="inn">${innLab.replace(' ', '')}</span>${outs}</div>
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab} · Outs ${outs}${alignTag(s, d)}</div></div>
-  <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)} <small class="mute">${bt.b === 'L' ? 'Bats L' : 'Bats R'}</small></div>${bar('Contact', bt.sk)}${bar('Power', bt.pw)}${bar('Speed', bt.sp)}</div>
-    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}${pt.role === 'Hitters' ? '' : staBar('Stamina', pt.sta - bfShow, pt.sta, E.staZone(s, d))}<div class="st">${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : `${bfShow}/${pt.sta} batters`}${tired}${badC}</div></div></div>
+  <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? 'Bats L' : bt.b === 'S' ? 'Bats S' : 'Bats R'}</small></div>${bar('Contact', bt.sk)}${bar('Power', bt.pw)}${bar('Speed', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
+    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}${pt.role === 'Hitters' ? '' : staBar('Stamina', pt.sta - bfShow, pt.sta, E.staZone(s, d))}<div class="st">${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : `${bfShow}/${pt.sta} batters`}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} batting</span>${diceView()}</div>
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
@@ -494,7 +547,7 @@ function bugModal() {
   <div class="row" style="margin-top:12px"><a class="btn go" href="${esc(bugMailto(info))}" target="_blank" rel="noopener">Send by email</a><button data-act="bugcopy">Copy info</button><button data-act="close">Close</button></div></div></div>`;
 }
 /* ---------- 存檔備份：匯出／匯入（換電腦接著玩） ---------- */
-const BK_APP = 'yq-cpbl', BK_KEYS = ['yqm2_season', 'yqm2_save', 'yqm_prog', 'yqm_prog_sg', 'yqm_libs', 'yqm_name', 'yqm_speed', 'yqm_snd'];
+const BK_APP = 'yq-cpbl', BK_KEYS = ['yqm2_season', 'yqm2_save', 'yqm_prog', 'yqm_prog_sg', 'yqm_libs', 'yqm_name', 'yqm_speed', 'yqm_snd', 'yqm_tw_season', 'yqm_lg'];
 const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function bkMake() {
@@ -522,6 +575,7 @@ async function bkImport(code) {
   try {
     const o = await bkRead(code);
     for (const k of BK_KEYS) { if (o.data[k] != null) localStorage.setItem(k, o.data[k]); else localStorage.removeItem(k); }
+    if ((o.data.yq_lg ? JSON.parse(o.data.yq_lg) : 'cpbl') !== (LGID || 'cpbl') && LGS.length) { location.reload(); return; }   // 匯入的存檔用的是另一個聯盟：重新載入
     G.L = loadL(); G.L0 = null; G.modal = null; G.view = 'home';
     toast(`Imported the save from ${new Date(o.at).toLocaleString()}`);
   } catch (e) { G.bk = Object.assign(G.bk || {}, { err: 'Import failed: ' + (e.message || e) }); render(); }
@@ -554,11 +608,13 @@ function modalView() {
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}: pitching change</h2>
     <p class="mute">Now pitching: ${esc(PL[T.pitcher].n)}, faced ${Math.round(T.bf)}/${PL[T.pitcher].sta} batters. A pitcher who comes out can't return.</p>
     ${wm ? `<p class="mute sm">🔥 Warm-up: costs 1 stamina, ready after ${E.WARM_NEED} plate appearances; stays ready for ${E.WARM_KEEP} plate appearances, then another 1 stamina every ${E.WARM_KEEP} until he enters or sits down. A pitcher who enters before he's warm costs one batter of Control and Stuff −${E.COLD_PEN} per missing plate appearance (a cold pitcher: ${E.WARM_NEED} batters). ${top ? '<b>It\'s the start of an inning, so no warm-up is needed.</b>' : ''}Up to ${E.WARM_MAX}.</p>` : ''}
-    <div class="scroll"><table class="t"><thead><tr><th class="l">Pitcher</th><th class="l">Type</th><th>Sta</th><th>Ctl</th><th>Stf</th><th>K zone</th><th>BB zone</th><th>IF</th><th>OF</th>${wm ? '<th>Warm-up</th>' : ''}<th></th></tr></thead><tbody>
-    ${T.pen.map(id => { const p = PL[id], w = wm ? E.warmState(s, m.t, id) : null;
-      const wcell = !wm ? '' : `<td>${w.st === 'ready' ? `<span class="pos">✅ ready (${w.left} PA until the next point)</span>` : w.st === 'warming' ? `🔥 warming (${w.need} PA to go)` : `<span class="mute">❄️ cold</span>`} ${w.st === 'cold' ? `<button data-act="pwarm" data-v="${id}" ${nW >= E.WARM_MAX ? 'disabled' : ''}>Warm up</button>` : `<button data-act="psit" data-v="${id}">Sit down</button>`}</td>`;
-      return `<tr><td class="l"><span class="stars">${stars(p.st)}</span> ${esc(p.n)}</td><td class="l">${esc(p.ty)}</td><td>${p.sta}</td><td>${p.ctl}</td><td>${p.vel}</td><td>1–${p.tb.K[1]}</td><td>${p.tb.BB[0]}–100</td><td>${zInf(p.tb)}</td><td>${zOf(p.tb)}</td>${wcell}<td><button class="go" data-act="dopitch" data-v="${id}">Bring in${wm && !top && w.st !== 'ready' ? `<small>first ${w.st === 'warming' ? w.need : E.WARM_NEED} batters −${E.COLD_PEN}</small>` : ''}</button></td></tr>`; }).join('')}
-    </tbody></table></div><p style="margin-top:12px"><button data-act="close">Cancel</button></p></div></div>`;
+    <div class="penl">${T.pen.map(id => { const p = PL[id], w = wm ? E.warmState(s, m.t, id) : null;   // 每位投手一列，資料自動換行，不用左右捲動
+      const wst = !wm ? '' : w.st === 'ready' ? `<span class="pos">✅ ready (${w.left} PA until the next point)</span>` : w.st === 'warming' ? `<span>🔥 warming (${w.need} PA to go)</span>` : `<span class="mute">❄️ cold</span>`;
+      const wbtn = !wm ? '' : w.st === 'cold' ? `<button data-act="pwarm" data-v="${id}" ${nW >= E.WARM_MAX ? 'disabled' : ''}>Warm up</button>` : `<button data-act="psit" data-v="${id}">Sit down</button>`;
+      return `<div class="penr"><div class="peni"><div><span class="stars">${stars(p.st)}</span> <b>${esc(p.n)}</b>${fIc(s, id, 1)} <span class="mute">${esc(p.ty)}</span> ${wst}</div>
+        <div class="pens"><span>Sta <b>${p.sta}</b></span><span>Ctl <b>${p.ctl}</b></span><span>Stf <b>${p.vel}</b></span><span>K 1–${p.tb.K[1]}</span><span>BB ${p.tb.BB[0]}–100</span><span>IF ${zInf(p.tb)}</span><span>OF ${zOf(p.tb)}</span></div></div>
+        <div class="penb">${wbtn}<button class="go" data-act="dopitch" data-v="${id}">Bring in${wm && !top && w.st !== 'ready' ? `<small>first ${w.st === 'warming' ? w.need : E.WARM_NEED} batters −${E.COLD_PEN}</small>` : ''}</button></div></div>`; }).join('')}</div>
+    <p style="margin-top:12px"><button data-act="close">Cancel</button></p></div></div>`;
   }
   if (m.kind === 'pp') {
     const fs = T.bench.filter(id => PL[id].kind === 'F');
@@ -580,7 +636,7 @@ function modalView() {
   return `<div class="modal" role="dialog" aria-modal="true"><div class="card subcard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(s.names[m.t])}: subs · positions</h2><button class="go" data-act="close">Done</button></div>
   <p class="mute" style="margin:6px 0 10px;font-size:14px">Drag a bench player onto a player on the field to substitute (pinch hitter, pinch runner or defensive sub); drag two players on the field onto each other to swap positions. On a phone, press and hold a player before dragging (a plain swipe scrolls the page), or tap once and then tap the target. Players who come out can't return. Numbers are Con/Pow/Spd/Arm; red means an unfamiliar position.</p>
   <div class="subgrid"><div class="subfield">${fieldSVG({})}${T.order.map(chip).join('')}</div>
-  <div class="bench"><h3>Bench</h3>${bench.length ? bench.map(id => { const p = PL[id]; return `<div class="chip b${G.sel === 'b' + id ? ' sel' : ''}" data-act="bsel" data-v="${id}" data-drag="b${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)}</b><span>${p.pos.join('/')}</span><span class="mute">${p.sk}/${p.pw}/${p.sp}/${p.ar}</span></div>`; }).join('') : '<p class="mute">No position players on the bench. Hitters you draft show up here.</p>'}</div></div>
+  <div class="bench"><h3>Bench</h3>${bench.length ? bench.map(id => { const p = PL[id]; return `<div class="chip b${G.sel === 'b' + id ? ' sel' : ''}" data-act="bsel" data-v="${id}" data-drag="b${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)}${fIc(G.s, id)}</b><span>${p.pos.join('/')}</span><span class="mute">${p.sk}/${p.pw}/${p.sp}/${p.ar}</span></div>`; }).join('') : '<p class="mute">No position players on the bench. Hitters you draft show up here.</p>'}</div></div>
   </div></div>`;
 }
 
@@ -619,6 +675,11 @@ function vFinal() {
   if (G.s.season) return vSFinal();
   const s = G.s, r = s.result, n = E.news(s), w = r.winner;
   const cpu = s.mode === 'cpu', won = cpu && w === 0, nextLv = s.level + 1, three = s.mode === 'three';
+  if (s.quick) return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings}-inning mercy rule</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? `${esc(s.names[0])} win!` : `So close: ${esc(s.names[w])} win`}</h1>
+  ${lineScore(s)}
+  <div class="row" style="margin:14px 0"><button class="go" data-act="quick">Another quick game</button><button data-act="levels">Challenge mode: add the draft</button><button data-act="home">Home</button>${G.tips === false ? '<button data-act="tipson">Turn tips back on</button>' : ''}</div>
+  <article class="news"><div class="by">Dice Skipper News · ${new Date().toLocaleDateString('en-US')}</div><h2>${esc(n.head)}</h2>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}</article>
+  <h2 style="margin-top:20px">Box score</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
   const podium = three ? `<div class="podium">${r.rank.map((t, i) => `<div class="pd ${tcls(s, t)}"><span class="mute">#${i + 1}${s.human[t] ? ' · player' : ' · computer'}</span><b>${esc(s.names[t])}</b><span class="num">${r.score[t]} runs</span></div>`).join('')}</div>` : '';
   return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings}-inning mercy rule</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${cpu ? (won ? `${lvName(s.level, isSG(s))} cleared!` : `${lvName(s.level, isSG(s))}: loss`) : three ? `Three-way winner: ${esc(s.names[w])}` : `${esc(s.names[w])} win`}</h1>
   ${podium}${lineScore(s)}
@@ -680,6 +741,8 @@ function vAdmin() {
 /* ---------- 季賽模式 ---------- */
 const S = window.YQS;
 const TRAIN_OPT = k => k === 'F' ? S.TRAIN_F : S.TRAIN_P;
+/* 球員狀況圖示：只在季賽的比賽畫面顯示（球員頁面不顯示） */
+const fIc = (s, id, full) => { if (!s || !s.season || !G.L || !S.formOf) return ''; const f = S.formOf(G.L, id); if (f.lv === 3 && !full) return ''; return ` <span class="form f${f.lv}" title="Form: ${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}${full ? `<small>${S.FORM_N[f.lv]}</small>` : ''}</span>`; };
 const money = x => $M(Math.round(x));
 function saveL() { if (G.L) sv('yqm2_season', G.L); }
 function loadL() { const L = ld('yqm2_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yqm2_season', L); return L; } return null; }
@@ -720,8 +783,9 @@ function saveCard() {
 }
 function seasonTop() {
   const L = G.L, T = myT(), t = L.human, cap = S.curCap(L), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
-  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span></div>
-  <div class="row"><span>Cash <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>Payroll <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / cap ${$M(cap)}</span><span class="mute">Weekly pay ${money(pay / 4)}</span>${R ? `<span>Record <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
+  const oth = LGS.find(x => x.id !== LGID);   // 中職版：可以直接切到另一個聯盟，兩邊進度都保留
+  return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span>${oth ? ` <button class="sm lgsw" data-act="slg" data-v="${oth.id}" title="Your progress here is kept">🔁 Switch to ${esc(oth.title)}</button>` : ''}</div>
+  <div class="row"><span>Cash <b class="money${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span><span>Payroll <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / cap ${$M(cap)}</span><span class="mute">Weekly pay ${money(pay / 4)}</span>${R ? `<span>Record <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' && cashZone(T.cash) ? `<div class="card warnc ${cashZone(T.cash) === 2 ? 'danger' : ''}">${cashZone(T.cash) === 2 ? `⚠️ <b>Cash danger: only ${money(T.cash)}</b> left. If cash goes negative, you're out of business! Consider cutting coaches or releasing high-salary players, and make a manual save.` : `⚠️ <b>Cash running low: ${money(T.cash)}</b>. Watch your weekly payroll and upkeep (about ${money(S.payroll(L, t) / 4 + S.upkeep(L, t))} a week).`}</div>` : ''}
   ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', 'Overview'], ['roster', 'Roster & training'], ['market', 'Player market'], ['stats', 'Standings & stats'], ['mgmt', 'Front office']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
@@ -741,21 +805,29 @@ function vSeason() {
 }
 function vSeasonSetup() {
   const pickT = Math.min(S.NT - 1, +ld('yqm_steam') || 0);
+  const tw = LGID === 'tw';
+  const TWP = { f: ((window.YQ_TW || {}).fielders || []).length, p: ((window.YQ_TW || {}).pitchers || []).length };   // 夢幻聯盟球員池人數
+  const lgPick = LGS.length ? `<p><label>Choose a league</label></p><div class="steam" role="radiogroup" aria-label="Choose a league">${LGS.map(x => `<label class="dchip"><input type="radio" name="slg" value="${x.id}" data-act="slg" data-v="${x.id}"${x.id === LGID ? ' checked' : ''}> <b>${esc(x.title)}</b> <span class="mute sm">${esc(x.sub)}</span></label>`).join(' ')}</div>
+  <p class="mute sm">Each league keeps its own season save, so switching never overwrites the other one.</p>` : '';
   return `${top(true)}<div class="card" style="max-width:640px"><h2>Season mode</h2>
-  <form id="seasonForm"><p><label>Choose the club you'll run</label></p>
+  <form id="seasonForm">${lgPick}<p><label>Choose the club you'll run</label></p>
   <div class="steam" role="radiogroup" aria-label="Choose a club">${S.TEAM_NAMES.map((n, i) => `<label class="dchip"><input type="radio" name="steam" value="${i}"${i === pickT ? ' checked' : ''}> ${esc(n)}${S.DIVS ? ` <span class="mute sm">${esc(S.DIVS[S.divOf(i)].n)}</span>` : ''}</label>`).join(' ')}</div>
   <p><label for="sn0">Team name (leave blank to keep the club's name; you can also rename it later under Front office → Difficulty & tactics)</label><br><input id="sn0" maxlength="16" value="" placeholder="Blank = keep the chosen club's name"></p>
   <p><label>Difficulty</label><br>${S.DIFF_N.map((n, i) => `<label class="dchip"><input type="radio" name="sdiff" value="${i}" ${i === (+ld('yqm_diff') || 0) ? 'checked' : ''}> ${n}</label>`).join(' ')}</p>
   <p class="mute sm">${DIFF_DESC.join('<br>')}</p>
-  <ul class="mute" style="line-height:1.8">
+  <ul class="mute" style="line-height:1.8">${tw ? `
+    <li>12 teams in the North (Taipei, Taoyuan, Hsinchu), Central (Yunlin, Taichung, Changhua), South (Tainan, Kaohsiung, Pingtung) and East (Yilan, Hualien, Taitung) divisions. The player pool holds ${TWP.f + TWP.p} (hitters ${TWP.f}, pitchers ${TWP.p}), and the 12 teams draft in turns at the start (you can auto-draft in one click); everyone left over becomes a free agent. Rosters are limited to ${S.MAXT} players, with at least ${S.MINF}, pitchers ${S.MINP} pitchers.</li>
+    <li>${S.DAYS} games, all three-game series: ${S.LG.pc.div * S.LG.series} games against each division rival and ${S.LG.pc.lg * S.LG.series} games.</li>
+    <li>Six teams make the playoffs: four division winners and two wild cards. The two best division winners get byes; seed 3 plays seed 6 and seed 4 plays seed 5 in the Wild Card Series (best of 3), then the semifinals (best of 5) and the Taiwan Series (best of 7).</li>
+    <li>Stars earn more, so the monthly payroll cap (${$M(S.capOf(1) - S.DRAFT_ROOM)} during the draft, ${$M(S.capOf(1))} after the season starts), gate revenue and starting cash (${$M(S.START_CASH)}) are all higher than in the CPBL. Salaries are paid every week (4 games), and you are out if your cash goes negative. Training, raises, trades, free agents and the rookie draft work as in the CPBL season.</li>` : `
     <li>12 teams in the AL and NL (East and West divisions of three) snake-draft from about 700 real 2026 MLB players. Rosters are limited to ${S.MAXT} players, with at least ${S.MINF} position players and ${S.MINP} pitchers. The payroll cap is $80M during the draft and $90M once the season starts (+$10M each year); add talent through free agents, international signings and trades.</li>
     <li>Starting cash ${$M(S.START_CASH)}, payroll paid every week (5 games); every game earns gate revenue from offense (hits, home runs, runs, steals) and defense (scoreless innings, strikeouts, double plays, runners thrown out at home, quality starts), which count equally; more at home, win or lose, and revenue grows each season with the league's average payroll. Go negative and you're out.</li>
     <li>${S.DAYS} games, all three-game series, ${S.HALF} before the midseason rookie draft. Two division winners and one wild card per league make the playoffs: Wild Card Series (best of 3), LCS (best of 5) and World Series (best of 7).</li>
-    <li>Manage any game yourself or simulate it, a week or a month at a time. Pitcher stamina: −1 per batter as a starter and −3 in relief (−1 more out of role, −3 more when bearing down); rotation pitchers recover +8 on the first day off, +10 on the second, +12 on the third…, bullpen arms +12 a day.</li>
-    <li>Give every player a training focus; a weekly roll can raise or lower it, with young players improving more and veterans declining more. Salaries adjust automatically after each season based on performance (up to ±25% a year).</li>
+    <li>Manage any game yourself or simulate it, a week or a month at a time. Pitcher stamina: −1 per batter when starting and −3 in relief (−3 more when bearing down); recovery depends on his last appearance: after a start +8 on the first day off, +10 on the second, +12 on the third…, after a relief outing +14 a day.</li>
+    <li>Give every player a training focus; a weekly roll can raise it, and the higher a rating ranks in the league the harder it is to raise. From 26 on players age every month, and older players decline more. Salaries adjust automatically after each season based on performance (up to ±25% a year${S.SAL_CAP_PCT ? `, smaller raises from 31 on, and each player is limited to a share of the team cap: ${Math.round(S.SAL_CAP_PCT * 100)}%` : ''}).</li>`}
   </ul>
   ${G.L0 ? `<p class="tired">You already have a season in progress; starting a new one will overwrite it.</p>` : ''}
-  <div class="row"><button class="go" type="submit">Start the draft</button>${G.L0 && G.L0.phase !== 'over' ? '<button type="button" data-act="scancel">Cancel, back to my season</button>' : ''}</div></form></div>`;
+  <div class="row"><button class="go" type="submit">${S.LG.preset ? 'Start the season' : 'Start the draft'}</button>${G.L0 && G.L0.phase !== 'over' ? '<button type="button" data-act="scancel">Cancel, back to my season</button>' : ''}</div></form></div>`;
 }
 /* 選秀 */
 function sPoolTable(ids, act, can, extra) {
@@ -803,10 +875,8 @@ function myRosterCard(showRelease) {
   ${L.phase === 'draft' && L.draft.kind === 'main' ? draftBudget(L, t) : ''}
   ${(() => { const fs = T.roster.filter(id => L.pl[id].kind === 'F'), ps = T.roster.filter(id => L.pl[id].kind === 'P');
     const cnt = E.POS.map(q => [q, fs.filter(id => L.pl[id].pos.includes(q)).length]), miss = cnt.filter(([, c]) => !c).map(([q]) => ZH[q]);
-    const sp = ps.filter(id => L.pl[id].role === 'SP').length;
     return `<div class="poscov">${cnt.map(([q, c]) => `<span class="${c ? (c === 1 ? 'one' : '') : 'none'}">${ZH[q]} ${c}</span>`).join('')}</div>
-    <p class="${miss.length ? 'tired' : 'mute'}" style="margin:4px 0">${miss.length ? `No one at: ${miss.join(', ')}` : 'Every position is covered'}</p>
-    <p class="mute" style="margin:0 0 6px">Pitchers: starters ${sp} · relievers ${ps.length - sp}</p>`; })()}
+    <p class="${miss.length ? 'tired' : 'mute'}" style="margin:4px 0">${miss.length ? `No one at: ${miss.join(', ')}` : 'Every position is covered'}</p>`; })()}
   ${ids.length ? ids.map(id => `<div class="row" style="justify-content:space-between;padding:2px 0"><span><span class="stars">${stars(L.pl[id].st)}</span> ${esc(L.pl[id].n)} <span class="mute">${L.pl[id].kind === 'P' ? esc(L.pl[id].ty) : L.pl[id].pos.join('/')}</span></span><span><span class="num mute">${$M(L.sal[id])}</span>${showRelease ? ` <button class="sm" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` : ''}</span></div>`).join('') : '<span class="mute">No picks yet</span>'}</div>`;
 }
 function vSDraft() {
@@ -828,7 +898,7 @@ function vSDraft() {
 function runCpuDraft() {
   const L = G.L; let k = 0;
   while (L.phase === 'draft' && (L.draft.turn !== L.human || L.draft.done[L.human]) && k++ < 2000) S.cpuDraftStep(L);
-  if (L.phase !== 'draft') { G.sv = 'hub'; toast(L.phase === 'regular' ? (L.midDraft === L.year && L.day >= S.HALF ? 'Midseason rookie draft done, the second half begins' : 'Draft complete! Season 1 begins') : 'Rookie draft complete'); }
+  if (L.phase !== 'draft') { G.sv = 'hub'; toast(L.phase === 'regular' ? (L.midDraft === L.year && L.day >= S.HALF ? 'Midseason rookie draft done, the second half begins' : !L.draft ? `${S.LG.title || ''} season 1 is under way!` : 'Draft complete! Season 1 begins') : 'Rookie draft complete'); }
   saveL(); render();
 }
 /* 總覽 */
@@ -850,14 +920,21 @@ function divTables() {
   const div = S.DIVS.map((D, d) => { const ord = S.divOrder(L, d), M = L.phase === 'regular' ? S.divMagic(L, d) : null, won = L.champ && L.champ.divs ? L.champ.divs[d] : null;
     const mg = M ? (M.clinched ? ` <span class="tag clinch">🎉 ${TN(M.t)} clinched</span>` : M.m <= 20 ? ` <span class="tag">Magic number <b>${M.m}</b></span>` : '') : '';
     return `<div class="card"><h3>${esc(D.n)}${mg}</h3><table class="t">${head}<tbody>${ord.map(t => row(t, ord[0], (won === t || (M && M.clinched && M.t === t)) ? ' 🏆' : '')).join('')}</tbody></table></div>`; });
+  const nWC = S.LG.po6 ? 2 : 1;   // 夢幻聯盟取 2 隊外卡
   const wc = lgN.map((nm, lg) => { const ord = S.wcOrder(L, lg);
-    return `<div class="card"><h3>${esc(nm)} wild card (1 team)</h3><table class="t">${head}<tbody>${ord.map((t, i) => row(t, ord[0], i === 0 ? ' <span class="tag">WC</span>' : '')).join('')}</tbody></table></div>`; });
+    return `<div class="card"><h3>${esc(S.LG.po6 ? '' : nm)}Wild card (top ${nWC})</h3><table class="t">${head}<tbody>${ord.map((t, i) => row(t, ord[nWC - 1], i < nWC ? ' <span class="tag">WC</span>' : '')).join('')}</tbody></table></div>`; });
+  if (lgN.length === 1) return `<div style="display:grid;gap:12px;align-content:start">${div[0]}${div[1]}${wc[0]}</div><div style="display:grid;gap:12px;align-content:start">${div.slice(2).join('')}</div>`;   // 單一聯盟：左欄北、中區＋外卡，右欄南、東區
   return [0, 1].map(lg => `<div style="display:grid;gap:12px;align-content:start">${S.DIVS.map((D, d) => D.lg === lg ? div[d] : '').join('')}${wc[lg] || ''}</div>`).join('');
 }
 function poCardMLB() {
   const L = G.L, P = L.playoff; if (!P || !P.mlb) return '';
   const lgN = S.LG.lgN || [];
   const line = x => `<p>${esc(S.poName(L, x))} (${x.need * 2 - 1} games, first to ${x.need} wins): ${TN(x.hi)} <b class="num">${x.w[0]}</b> : <b class="num">${x.w[1]}</b> ${TN(x.lo)}${S.serWin(x) != null ? ` <span class="tag">${TN(S.serWin(x))} advance</span>` : ''}</p>`;
+  if (P.six) {
+    const bye = P.ser.some(x => x.r === 2) ? '' : `<p class="mute">${TN(P.seed[0])} (seed 1) and ${TN(P.seed[1])} (seed 2) get byes and wait in the semifinals for the wild card winners</p>`;
+    const sd = `<p class="mute sm">Seeds: ${P.seed.map((t, i) => `${i + 1}. ${TN(t)}`).join(' · ')}</p>`;
+    return `<div class="card"><h3>Playoffs</h3>${sd}${P.ser.map(line).join('')}${bye}${P.done ? `<p class="money">🏆 Taiwan Series champion: ${TN(P.champ)}</p>` : ''}</div>`;
+  }
   const bye = lgN.map((nm, lg) => P.ser.some(x => x.lg === lg && x.r === 2) ? '' : `<p class="mute">${esc(nm)}: ${TN(P.seeds[lg][0])} has a bye, waiting for the Wild Card Series winner</p>`).join('');
   return `<div class="card"><h3>Playoffs</h3>${P.ser.map(line).join('')}${bye}${P.done ? `<p class="money">🏆 World Series champions: ${TN(P.champ)}</p>` : ''}</div>`;
 }
@@ -1020,7 +1097,7 @@ function statBrief(id) {
   if (!st) return 'No games this season';
   return p.kind === 'P' ? (st.outs ? `${st.w || 0} W · ERA ${(st.r * 27 / st.outs).toFixed(2)}` : 'No games this season') : (st.ab ? `AVG ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} HR` : 'No games this season');
 }
-const pRole = p => { const L = G.L, t = L && L.own ? L.own[p.id] : null; if (t != null) return L.teams[t].rot.includes(p.id) ? 'SP' : 'Bullpen'; return p.role === 'SP' ? 'SP' : 'RP'; };
+const pRole = p => { const L = G.L, t = L && L.own ? L.own[p.id] : null; if (t != null) return L.teams[t].rot.includes(p.id) ? 'SP' : 'Bullpen'; return 'pitchers'; };   // 投手不分先發、後援（看怎麼用）
 const roleOf = p => (p.age != null ? p.age + ' yrs · ' : '') + (p.kind === 'P' ? pRole(p) : p.pos.join('/'));
 /* ---------- 交易：各隊球員一覽（薪資、能力、本季成績，可排序，可直接加入交易） ---------- */
 function playerBrowser() {
@@ -1167,10 +1244,11 @@ function vTactic() {
 function vSMgmt() {
   const L = G.L, me = L.human, T = myT(), up = S.upkeep(L, me), pay = S.payroll(L, me) / 4;
   const eqCard = Object.entries(S.EQ).map(([k, e]) => {
-    const n = (T.eq || {})[k] || 0, as = ((T.eqA || {})[k] || []), cands = T.roster.filter(id => e.who === 'A' || L.pl[id].kind === e.who).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
+    const n = (T.eq || {})[k] || 0, as = ((T.eqA || {})[k] || []), cands = T.roster.filter(id => e.who === 'A' || L.pl[id].kind === e.who).sort((a, b) => k === 'frz' ? (L.pl[b].age || 0) - (L.pl[a].age || 0) || L.pl[b].sc - L.pl[a].sc : L.pl[b].sc - L.pl[a].sc);   // 凍結艙：老將排前面
     const sel = i => `<select data-eq="${k}" data-i="${i}"><option value="">(empty, no upkeep)</option>${cands.map(id => `<option value="${id}" ${as[i] === id ? 'selected' : ''}>${esc(L.pl[id].n)}・${L.pl[id].age != null ? L.pl[id].age + ' yrs · ' : ''}${L.pl[id].kind === 'P' ? 'pitchers' : L.pl[id].pos.join('/')}</option>`).join('')}</select>`;
     return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${e.n}</h3><span class="tag">${n} · in use ${as.length}</span></div>
     <p class="mute">${e.desc}. Each one <b>${$M(e.price)}</b>; upkeep <b>${$M(e.week)}</b> a week for each one assigned to a player.</p>
+    ${k === 'frz' ? (() => { const busy = as.filter(id => ((T.eqA || {}).gym || []).includes(id) || ((T.eqA || {}).bat || []).includes(id) || Object.values(T.spx || {}).some(x => (x || []).includes(id))); return busy.length ? `<p class="tired sm">⚠️ ${busy.map(id => esc(L.pl[id].n)).join(', ')} is also using the weight room, the batting machine or special training, which does nothing while he's frozen; give that spot to someone else.</p>` : ''; })() : ''}
     ${n ? `<div style="display:grid;gap:6px">${Array.from({ length: n }, (_, i) => sel(i)).join('')}</div>` : ''}
     <div class="row" style="margin-top:8px"><button class="go" data-act="seq" data-v="${k}:buy" ${T.cash < e.price ? 'disabled' : ''}>Buy one (${$M(e.price)})</button>${n ? `<button data-act="seq" data-v="${k}:drop">${G.eqAsk === k ? 'Remove one? (no refund)' : 'Remove one'}</button>` : ''}</div></div>`; }).join('');
   const facCard = (k, f) => {
@@ -1307,15 +1385,15 @@ function vSRoster() {
   const pRows = Ps.sort((a, b) => (rot.includes(b) - rot.includes(a)) || rot.indexOf(a) - rot.indexOf(b) || L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (s0.r * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
     return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: ' ' + tierTxt(id), price: `${$M(L.sal[id])}`,
-      ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">#${ri + 1} SP</span>` : '<span class="tag">Bullpen</span>'}${S.rotLock(L, t, id) ? `<span class="mute"> (${S.rotLock(L, t, id)} more games before his role can change)</span>` : ''}<span>${s0 ? `${s0.w || 0}-${s0.l || 0}${s0.sv ? `・${s0.sv} SV` : ''}${s0.hd ? `・${s0.hd} holds` : ''} · ERA ${era}` : '—'}</span><span>Growth ${grow(p) || '0'}</span><label>Training ${tr(id, 'P')}</label>`,
+      ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">#${ri + 1} SP</span>` : '<span class="tag">Bullpen</span>'}<span class="mute">${L.role && L.role[id] ? `Last outing ${L.role[id] === 'S' ? 'SP' : 'RP'}・` : ''}rest +${S.staNext(L, id)}</span><span>${s0 ? `${s0.w || 0}-${s0.l || 0}${s0.sv ? `・${s0.sv} SV` : ''}${s0.hd ? `・${s0.hd} holds` : ''} · ERA ${era}` : '—'}</span><span>Growth ${grow(p) || '0'}</span><label>Training ${tr(id, 'P')}</label>`,
       btn: `${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="Move up in rotation">↑</button><button class="ghost" data-act="srotout" data-v="${id}">Out of rotation</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">Into rotation</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
   }).join('');
   const ok = S.lineupOK(L, t);
   return `${luEditor(L, t, ok)}
-  <div class="grid2"><div class="card"><h3>About training</h3><p class="mute">Every week each player rolls once for his training focus: +1, no change or −1, and higher ratings are harder to raise. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
-  <p class="mute"><b>Pitcher roles and stamina</b>: pitchers in the rotation are starters, everyone else is in the bullpen. After a midseason role change (into or out of the rotation), a pitcher has to wait a week (5 games) before changing again.<br>
-  · Starting: −${S.STA_SP} per batter; relieving: −${S.STA_RP} per batter. A starter pitching in relief or a reliever starting costs ${S.STA_MIS} more per batter. Bearing down costs another ${S.FOCUS_STA} per batter.<br>
-  · Recovery: starters get +8 on the first day of rest, +10 on the second, +12 on the third, more the longer they rest; relievers get +12 every day. No recovery on a day he pitched. Stamina maxes out at ${S.STA_MAX}.<br>
+  <div class="grid2"><div class="card"><h3>About training</h3><p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
+  <p class="mute"><b>Pitcher stamina</b>: there are no fixed starters or relievers, it depends on how you use them. The rotation only sets the order of starters and can be changed at any time.<br>
+  · Starting this game: −${S.STA_SP} per batter; in relief this game: −${S.STA_RP} more per batter. Bearing down costs another ${S.FOCUS_STA} per batter.<br>
+  · Recovery depends on <b>his role in his last appearance</b>: after a start, +8 on the first day of rest, +10 on the second, +12 on the third and so on, reset if he pitches in between; after a relief outing, +14 a day. No recovery on a day he pitches. Maximum stamina ${S.STA_MAX}.<br>
   · The rotation goes in order; anyone without enough stamina (below 20, or 3+ below his max) is skipped.</p></div></div>
   <p class="mute" style="margin:12px 0 0">Roster ${F.length + Ps.length} / limit ${S.MAXT} (at least ${S.MINF} position players and ${S.MINP} pitchers)</p>
   <h3 style="margin-top:16px">Hitters (${F.length}${LIM('F')})</h3><div class="plist">${fRows}</div>
@@ -1403,7 +1481,7 @@ function vSOff() {
     }).join('');
     const lg = Object.entries(R).filter(([id, r]) => r.to > r.from && L.pl[id]).sort((a, b) => (b[1].to - b[1].from) - (a[1].to - a[1].from)).slice(0, 6)
       .map(([id, r]) => `<div class="mute sm">${esc(L.pl[id].n)} (${L.own[id] != null ? TN(L.own[id]) : 'Free agent'})${r.from} → ${$M(r.to)}</div>`).join('');
-    return `${head}${awCard}<div class="card"><h2>Performance-based salaries</h2><p class="mute">Every player's salary adjusts automatically based on this season (up to ±${Math.round(S.RAISE_MAX * 100)}% a year): hitters by OPS rank among qualified players, plus home runs and steals; starters by ERA rank, plus wins and strikeouts; relievers by ERA, saves and holds; award winners get an extra raise. Poor seasons or too few games mean a pay cut. Training no longer affects salaries.</p>
+    return `${head}${awCard}<div class="card"><h2>Performance-based salaries</h2><p class="mute">Every player's salary adjusts automatically based on this season (up to ±${Math.round(S.RAISE_MAX * 100)}% a year): hitters by OPS rank among qualified players, plus home runs and steals; starters by ERA rank, plus wins and strikeouts; relievers by ERA, saves and holds; award winners get an extra raise. Poor seasons or too few games mean a pay cut. ${S.SAL_CAP_PCT ? `Raises are scaled to 70% for ages 31–35 and 50% from 36 on (pay cuts are not). A player's salary is limited to ${Math.round(S.SAL_CAP_PCT * 100)}% of next season's team payroll cap (now ${$M(S.salMax(L))}); players already above it keep their pay but get no raise. ` : ''}Training no longer affects salaries.</p>
     <p>Payroll after raises: <b class="num ${pay > cap ? 'tired' : ''}">${$M(pay)}</b> / next season's cap ${$M(cap)}${pay > cap ? ` <b class="neg">Over by ${$M(pay - cap)}; release or trade players before continuing</b>` : ''}</p>
     ${lg ? `<div class="card"><h3 style="margin-top:0">Biggest raises in the league</h3>${lg}</div>` : ''}
     <div class="plist">${rows}</div>
@@ -1464,6 +1542,7 @@ function seasonBack() {
 function seasonClick(a, v) {
   const L = G.L, t = L && L.human, T = L && L.teams[t];
   switch (a) {
+    case 'slg': if (v && v !== LGID) { if (G.L) saveL(); sv('yqm_lg', v); sv('yqm_goseason', true); location.reload(); } return true;   // 換聯盟：重新載入網頁
     case 'season': G.L = G.L || loadL(); G.L0 = G.L; G.view = 'season'; G.sv = 'hub'; if (G.L && G.L.phase === 'draft') runCpuDraft(); else render(); return true;
     case 'snew': G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true;
     case 'srestart': {
@@ -1572,8 +1651,8 @@ function render() {
   const s = G.s;
   const v = G.view;
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
-    html = (s.phase === 'final' && G.finalShown !== s ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();
-  } else html = ({ home: vHome, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+    html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
+  } else html = ({ home: vHome, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
   app.innerHTML = html + modalView() + (G.toast ? `<div class="toast" role="status">${esc(G.toast)}</div>` : '');
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
@@ -1587,6 +1666,7 @@ function delay(e) {
   if (e.k === 'hl' && e.what === 'dp') { window.YQA.play(e, T()); return f ? 1200 : 2300; }
   if (e.k === 'run' && G.cur && G.cur.k === 'pa' && G.cur.res === 'HR') return f ? 60 : 150;   // 全壘打只播全壘打動畫，不另播得分
   if (e.k === 'run' || e.k === 'hl') { window.YQA.play(e, T()); return f ? 250 : 900; }
+  if (e.k === 'amb' && G.s && PL[e.id]) { const f = fast(), secs = f ? 1.6 : 3.4; window.YQA.ambulance(PL[e.id].n, 'Hurt, leaving the game', secs); return secs * 1000; }   // 救護車動畫
   if (e.k === 'half' && e.off != null && G.s) {
     G.s._vo = e.off; render();
     window.YQA.halfBanner(`${e.hn || ''} ${e.inning}`, `${G.s.names[e.off]} batting`, SLOTHEX[slotOf(G.s, e.off)], f ? 0.7 : 1.6);
@@ -1608,8 +1688,9 @@ function pump() {
     return;
   }
   if (e) G.seen = s.evn;
-  G.view = s.phase === 'final' ? 'final' : s.phase === 'play' ? 'play' : s.phase;
+  G.view = s.phase === 'final' ? 'final' : s.phase === 'play' ? 'play' : (s.phase === 'draft' && G.view === 'play') ? 'play' : s.phase;   // 打完半局要進選秀：停在比賽畫面，等玩家按「進入選秀」
   render(); save();
+  if (s.phase === 'draft' && G.view === 'play') return;
   if (s.rev) {   // 挑戰判決視窗：電腦是被判輸的一方就自己決定，玩家則等按鈕
     if (!s.human[s.rev.loser]) { G.busy = true; setTimeout(() => { G.busy = false; if (G.paused || G.s !== s) return; const r = E.cpuReview(s); if (r && r.flip) G.seen = r.from; pump(); }, fast() ? 300 : 900); }
     return;
@@ -1640,8 +1721,8 @@ function startGame(mode, level, names, humans) {
 async function record() {
   if (G.recorded) return; G.recorded = true;
   const s = G.s;
-  track(`finish-${s.season ? 'season' : s.mode}`);
-  if (s.mode === 'cpu' && s.result.winner === 0) {
+  track(`finish-${s.season ? 'season' : s.quick ? 'quick' : s.mode}`);
+  if (s.mode === 'cpu' && !s.quick && s.result.winner === 0) {
     const g = prog(isSG(s)); g.unlocked = Math.max(g.unlocked, Math.min(4, s.level + 1)); g.won = g.won || []; g.won[s.level] = true; sv(progKey(isSG(s)), g);
   }
   sv('yqm2_save', null); G.saved = null;
@@ -1764,6 +1845,10 @@ app.addEventListener('click', ev => {
     case 'home': window.YQA.stop(); G.paused = true; if (G.s && G.s.season) { G.s = null; G.view = G.L ? 'season' : 'home'; G.sv = 'hub'; G.modal = null; render(); break; } if (G.s && G.s.phase !== 'final') G.saved = G.s; G.view = 'home'; G.modal = null; render(); break;
     case 'resume': G.paused = false; G.s = G.saved; G.seen = G.s.evn; G.cur = null; G.recorded = false; G.view = G.s.phase; render(); pump(); break;
     case 'levels': G.view = 'levels'; render(); break;
+    case 'quick': G.view = 'quick'; render(); break;
+    case 'qstart': startQuick(+v); break;
+    case 'tipsoff': G.tips = false; sv('yqm_tips', false); render(); break;
+    case 'tipson': G.tips = true; sv('yqm_tips', true); toast('Tips are on'); break;
     case 'rules': G.view = 'rules'; render(); break;
     case 'board': G.view = 'board'; subBugs(); render(); break;
     case 'admin': G.view = 'admin'; adminLoad(); break;
@@ -1800,6 +1885,7 @@ app.addEventListener('click', ev => {
     case 'snd': window.YQA.Snd.on = !window.YQA.Snd.on; sv('yqm_snd', window.YQA.Snd.on); if (window.YQA.Snd.on) window.YQA.Snd.unlock(); render(); break;
     case 'sbg': window.YQA.Snd.bgOn = !window.YQA.Snd.bgOn; sv('yqm_bg', window.YQA.Snd.bgOn); if (window.YQA.Snd.bgOn) window.YQA.Snd.unlock(); render(); break;
     case 'speed': G.speed = fast() ? 'normal' : 'fast'; sv('yqm_speed', G.speed); render(); break;
+    case 'todraft': G.view = 'draft'; render(); try { window.scrollTo(0, 0); } catch (e) { } pump(); break;
     case 'showfinal': G.finalShown = s; render(); try { window.scrollTo(0, 0); } catch (e) { } break;
     case 'mpp': G.modal = { kind: 'pp', t: +v }; render(); break;
     case 'dopp': E.posPitch(s, G.modal.t, v); G.seen = s.evn; G.modal = null; render(); save(); break;
@@ -1887,6 +1973,7 @@ window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if
 /* ---------- 啟動 ---------- */
 function start(data) {
   G.L = loadL(); G.sf = { kind: 'F', pos: 'all', sort: 'sc' }; G.sv = 'hub';
+  if (ld('yqm_goseason')) { sv('yqm_goseason', null); if (!(data && data.s)) { G.L0 = G.L; G.view = 'season'; if (G.L && G.L.phase === 'draft') { render(); runCpuDraft(); return; } render(); return; } }   // 剛換完聯盟：直接回到季賽
   if (data && data.s && data.s.season && G.L) S.applyGameSta(data.s);
   if (data && data.s) { G.s = data.s; G.view = data.view || data.s.phase; G.seen = G.s.evn; }
   else { const saved = ld('yqm2_save'); if (saved && saved.phase && saved.phase !== 'final' && saved.v === 3) G.saved = saved; }

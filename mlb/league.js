@@ -6,6 +6,7 @@ window.YQ_LEAGUE = {
   aid: [200, 150, 100], poNoGhost: true, poNeed: [2, 3, 4],
   lgN: ['American League', 'National League'],
   pc: { div: 7, lg: 4, il: 3 },
+  oldSal: true,   // 薪資維持舊規則（個人最高 $20M、加薪不看年齡），之後再調
   capStep: 100,   // payroll cap +$10M per year
   pay: { home: 15, away: 9 }, cpuSafe: 2, share: 0.35, offPen0: 20,   // base gate per game ($2.1M home / $1.5M road) so mid-table clubs don't go broke   // series vs each opponent: same division / same league / other league
   names: ['Boston Minutemen', 'Baltimore Clippers', 'Tampa Tarpons', 'Seattle Lumberjacks', 'Houston Wildcatters', 'Oakland Sea Lions',
