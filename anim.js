@@ -92,7 +92,13 @@ function landing(e, FP) {
     case 'FLY': return { to: e.d2 <= 49 ? lerp(H, P, 0.8) : P, out: true };
     case 'POP': return { to: e.pos === 'C' ? [238, 346] : e.pos === '1B' ? [322, 262] : e.pos === '3B' ? [78, 262] : lerp(H, P, 1.25), out: true };
     case '1B_IF': return { to: lerp(H, P, 0.7), ground: true, throwTo: B1, late: true };
-    case '1B_OVER': return { to: lerp(H, P, 1.8), ground: true };
+    case '1B_OVER': {   // 穿過內野的一壘安打：停在那個方向的外野手前面（二壘安打才會滾到牆邊）
+      if (e.pos === 'C') return { to: lerp(H, P, 1.8), ground: true };
+      const ang = q => Math.atan2(q[0] - H[0], H[1] - q[1]), a0 = ang(P);
+      const of = ['LF', 'CF', 'RF'].map(k => FP[k]).filter(Boolean).sort((x, y) => Math.abs(ang(x) - a0) - Math.abs(ang(y) - a0))[0];
+      if (!of) return { to: lerp(H, P, 1.5), ground: true };
+      const d = Math.hypot(of[0] - H[0], of[1] - H[1]) * 0.8;   // 外野手前方：本壘到外野手距離的八成，方向沿著原本打向的內野手
+      return { to: [H[0] + Math.sin(a0) * d, H[1] - Math.cos(a0) * d], ground: true }; }
     case '1B_OF': return { to: lerp(H, P, 0.72) };
     case '2B_IF': return { to: lerp(H, P, 2.1), ground: true };
     case '2B_OF': return { to: lerp(H, P, 1.28) };

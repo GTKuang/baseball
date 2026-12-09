@@ -52,8 +52,9 @@ const curCap = (L, t) => { const main = L.phase === 'draft' && L.draft && L.draf
 /* 門票收入（萬）：每場依自己球隊的表現計算 */
 const NO_CHEER = !!LG.noCheer;   // MLB 版沒有啦啦隊
 const CHEER_COST = 50;   // 請啦啦隊一場的費用（萬）
-const PAY = { hout: 3, tout: 1.5, dive: 1, hold: 1.8, xwin: 3, home: 17, away: 12, single: 0.5, xbh: 0.85, hr: 1.8, run: 0.55, k: 1.2, dp: 2.5, sb: 1.5, qs: 6, leadhr: 3, p123: 1, walkoff: 5, gslam: 4, multi3: 0.7, multihr: 2, cg: 4, sho: 8, nohit: 20, perfect: 20, cycle: 10, hr3: 4, k10: 3, save: 2, cs: 2, comeback: 5 };   // 2026/12/05 進攻 ×0.7、防守加碼（hold＝零失分局）
+const PAY = { hout: 3, tout: 1.5, dive: 1, hold: 1.8, xwin: 3, home: 17, away: 12, single: 0.5, xbh: 0.85, hr: 1.8, run: 0.55, k: 1.2, dp: 2.5, sb: 1.5, qs: 6, leadhr: 3, p123: 1, walkoff: 5, gslam: 4, multi3: 0.7, multihr: 2, cg: 4, sho: 8, nohit: 20, perfect: 20, cycle: 10, hr3: 4, k10: 3, supp: 4, suppB: 10, save: 2, cs: 2, comeback: 5 };   // 2026/12/05 進攻 ×0.7、防守加碼（hold＝零失分局）
 Object.assign(PAY, LG.pay || {});   // MLB 版可以調整門票收入
+const REV_F = LG.revF || 0.85;   // 2026/12/09 加「壓制失分」讓防守和進攻一樣值錢，整體收入多了約 17%，全部項目乘 0.85 縮回原本水準
 const PAY0 = Object.assign({}, PAY);   // 原始門票單價（useScale 依存檔乘上 PAYK）
 const BONUS = { half: 50, year: 100, champ: 200, runner: 80 };
 const TRAIN_F = { sk: '技巧', pw: '力量', sp: '跑速', ar: '肩膀', rng: '守備範圍' };
@@ -613,12 +614,17 @@ function buildGame(L, g, humanSlots) {
     const nextSP = T.rot.includes(sp) ? T.rot[(T.rot.indexOf(sp) + 1) % Math.max(1, T.rot.length)] : T.rot[T.rotI % Math.max(1, T.rot.length)];   // 明天輪到誰（臨時先發不在輪值裡，輪值照原本順序）
     const spPen = ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發）
     pen = pen.concat(spPen); (s.season.spPen = s.season.spPen || []).push(...spPen);
+    if (s.human[i]) {   // 玩家的球隊：牛棚不設限，健康、體力還有剩的投手都能叫上來（輪值先發、體力沒滿的也可以），自己判斷
+      const extra = ps.filter(id => !pen.includes(id) && L.sta[id] > 0);
+      pen = pen.concat(extra); s.season.spPen.push(...extra.filter(id => T.rot.includes(id)));   // 自動換投（受傷等）時輪值投手還是最後才用
+    }
     s.teams[i] = { money: 0, order: lu.order.slice(), field: Object.assign({}, lu.field), bench: T.roster.filter(id => L.pl[id].kind === 'F' && !nine.includes(id) && !injured(L, id)),
       pen, usedP: [sp], pitcher: sp, bf: 0, li: 0, removed: [], picks: [] };
     for (const id of lu.order.concat(sp)) if (injured(L, id)) E.markHurt(s, id);   // 沒有健康的人可換：帶傷先發
     const cost = s.season.cost = s.season.cost || {};
-    cost[sp] = staCost(L, t, sp, true); s.season.sta[sp] = Math.floor(L.sta[sp] / cost[sp]);
-    for (const id of pen) { cost[id] = staCost(L, t, id, false); s.season.sta[id] = Math.floor(L.sta[id] / cost[id]); }
+    const sta0 = s.season.sta0 = s.season.sta0 || {};   // 原始體力點數（畫面上顯示用；比賽內部仍用「能面對幾人」計算）
+    cost[sp] = staCost(L, t, sp, true); s.season.sta[sp] = Math.floor(L.sta[sp] / cost[sp]); sta0[sp] = L.sta[sp];
+    for (const id of pen) { cost[id] = staCost(L, t, id, false); s.season.sta[id] = Math.floor(L.sta[id] / cost[id]); sta0[id] = L.sta[id]; }
   });
   applyGameSta(s);
   s.ready = [false, false]; s.phase = 'lineup';
@@ -681,20 +687,21 @@ function revenueOf(s, i) {
   const bats = Object.values(s.box.bat[i]), multi3 = bats.filter(x => x.h >= 3).length, multihr = bats.filter(x => x.hr >= 2).length;
   const T = s.teams[i], cg = T.usedP.length === 1 ? 1 : 0, sho = cg && s.score[opp] === 0 ? 1 : 0;
   const FT = E.feats(s).filter(f => f.t === i), fk = k => FT.filter(f => f.k === k).length;   // 特殊紀錄：無安打、完全比賽（再加碼）、完全打擊、單場 3 轟、單場 10 次三振
+  const supp = Math.max(0, PAY0.suppB - s.score[opp]);   // 壓制失分：失分低於 6 分，每少 1 分給一次（2026/12/09：讓少失一分跟多得一分差不多值錢）
   const perfect = fk('perfect'), nohit = fk('nohit') + perfect, cycle = fk('cycle'), hr3 = fk('hr3'), k10 = fk('k10');
   const dec = E.decisions(s), save = win && dec && dec.sv ? 1 : 0;   // 救援成功照職棒記錄規則
   let cs = 0; for (const x of Object.values(s.box.bat[opp])) cs += x.cs || 0;
   const comeback = win && s.maxDef && s.maxDef[i] >= 4 ? 1 : 0, xwin = win && s.result.innings > 9 ? 1 : 0;
   const hout = nn('hout'), tout = nn('tout'), dive = nn('dive'), hold = (s.line[opp] || []).filter(x => x === 0).length;   // 防守收入：本壘觸殺、壘間傳殺、撲接成功、零失分局
-  const parts = { base: (i === 1 ? PAY.home : PAY.away) + (i === 1 && s.season && s.season.seat && s.season.seat[1] ? 8 : 0), single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin, hout: hout * PAY.hout, tout: tout * PAY.tout, dive: dive * PAY.dive, hold: hold * PAY.hold, nohit: nohit * PAY.nohit, perfect: perfect * PAY.perfect, cycle: cycle * PAY.cycle, hr3: hr3 * PAY.hr3, k10: k10 * PAY.k10 };
-  const gm = (s.season && s.season.gm) || 1;   // 收入跟著聯盟平均薪資一起成長
+  const parts = { base: (i === 1 ? PAY.home : PAY.away) + (i === 1 && s.season && s.season.seat && s.season.seat[1] ? 8 : 0), single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin, hout: hout * PAY.hout, tout: tout * PAY.tout, dive: dive * PAY.dive, hold: hold * PAY.hold, supp: supp * PAY.supp, nohit: nohit * PAY.nohit, perfect: perfect * PAY.perfect, cycle: cycle * PAY.cycle, hr3: hr3 * PAY.hr3, k10: k10 * PAY.k10 };
+  const gm = ((s.season && s.season.gm) || 1) * REV_F;   // 收入跟著聯盟平均薪資一起成長；REV_F：加了壓制失分後整體縮回原本水準
   if (gm !== 1) for (const k in parts) parts[k] = Math.round(parts[k] * gm * 10) / 10;
   const gross = Math.round(Object.values(parts).reduce((a, b) => a + b, 0) * 10) / 10;
   // 啦啦隊：這場收入加倍，但要付固定費用；收入超過費用才賺
   const cheer = !!(s.season && s.season.cheer && s.season.cheer[i]);
   if (cheer) { parts.cheer = gross; parts.cheerCost = -CHEER_COST; }
   const total = cheer ? Math.round((gross * 2 - CHEER_COST) * 10) / 10 : gross;
-  return { total, gross, cheer, hout, tout, dive, hold, gm, single, xbh, hr, run, k, dp, sb, qs, leadhr, p123, walkoff, gslam, multi3, multihr, cg, sho, save, cs, comeback, xwin, nohit, perfect, cycle, hr3, k10, home: i === 1, parts };
+  return { total, gross, cheer, hout, tout, dive, hold, gm, single, xbh, hr, run, k, dp, sb, qs, leadhr, p123, walkoff, gslam, multi3, multihr, cg, sho, save, cs, comeback, xwin, supp, nohit, perfect, cycle, hr3, k10, home: i === 1, parts };
 }
 /* 比賽結束：記錄戰績、收入、體力、個人成績 */
 function recordGame(L, s) {
@@ -1297,7 +1304,7 @@ function offerReply(L, yes) {
 /* ---------- 財務帳本：每週結一次帳 ---------- */
 const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金', trade: '交易收到現金', aid: '聯盟補助', diff: '地獄難度加成', shareIn: '收入分享（分配）', luxIn: '豪華稅分配' };
 const FIN_OUT = { salF: '野手薪資', salP: '投手薪資', coach: '教練薪資', fac: '設備維護', build: '設備建置', cheer: '啦啦隊費用', scout: '球探費用', trade: '交易付出現金', share: '收入分享（繳交）', lux: '豪華稅' };
-const PART_CAT = { nohit: 'pit', perfect: 'pit', k10: 'pit', cycle: 'bat', hr3: 'bat', hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
+const PART_CAT = { supp: 'pit', nohit: 'pit', perfect: 'pit', k10: 'pit', cycle: 'bat', hr3: 'bat', hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
 const r1 = v => Math.round(v * 10) / 10;
 /* ---------- 投手體力（季賽） ----------
    投手不分先發、後援，看怎麼用（2026/12/08）：

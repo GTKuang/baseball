@@ -150,6 +150,12 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/09', '季賽親自指揮時，牛棚不再設限：輪值先發、體力沒滿的投手也都能叫上來後援（體力不夠會投不久，自己判斷）'],
+  ['2026/12/09', '換投手視窗改成兩個按鈕：「回到球場」關掉視窗（保留剛才的熱身安排）；「取消」把這次在視窗裡做的熱身、坐下還原'],
+  ['2026/12/09', '季賽比賽中投手的體力改成顯示真正的體力點數：後援投手上場時體力照原本的數字顯示（例如 26/26），每面對一位打者扣 3 點，不再換算成「能投幾人」'],
+  ['2026/12/09', '動畫修正：穿過內野的一壘安打，球會停在外野手前面，不再滾到牆邊；穿過內野的二壘安打才會滾到牆邊'],
+  ['2026/12/09', '戰績頁新增「季後賽種子排名」：各分區第一名照目前戰績排種子，標出誰首輪輪空、誰要打外卡賽，還差幾場能搶到輪空'],
+  ['2026/12/09', '門票收入平衡：新增「壓制失分」（失分少於 10 分，每少 1 分加一筆，完封最多），讓「少失一分」跟「多得一分」差不多值錢，重投手、重防守的球隊不再吃虧；其他項目整體乘 0.85，全聯盟總收入維持原本水準'],
   ['2026/12/09', '財務報表的「聯盟財務比較」移到最上面並加上更多欄位（現金、月薪、豪華稅、本季收入／支出、淨損益、薪資佔收入、每勝花費）；點球隊名稱可以看那一隊的完整財務報表'],
   ['2026/12/09', '「陣容與訓練」拆成兩個分頁：🏏 調整守備打線（打線、野手、訓練說明）和 ⚾ 調整投手戰力（投手、輪值、今天先發、體力說明），不用再滑到很下面找投手；總覽的「換人」會直接開投手分頁'],
   ['2026/12/09', '季賽新增特殊紀錄獎金和報導：無安打比賽 +20、完全比賽再 +20（共 40）、完全打擊 +10、單場三轟 +4、單場 10 次三振 +3（原本就有猛打賞、雙響砲、完投、完封）。賽後報導會寫出這些紀錄，無安打、完全比賽、完全打擊、單場四轟以上也會上聯盟新聞'],
@@ -453,9 +459,10 @@ function midRoster(s, t) {   // 換局選秀：列出這隊所有還能上場的
   const line = (lab, id, stats) => { const p = PL[id]; return `<div class="mrow"><b class="ml">${lab}</b><span class="mn"><span class="stars">${stars(p.st)}</span> ${esc(p.n)} <span class="mute">${p.kind === 'P' ? esc(p.ty) : p.pos.join('/')}</span></span><span class="ms">${stats}</span></div>`; };
   const bat = id => fs('技', PL[id].sk) + fs('力', PL[id].pw) + fs('速', PL[id].sp);
   const pit = (id, left) => fs('體', left) + fs('控', PL[id].ctl) + fs('威', PL[id].vel);
+  const spc = T.pitcher ? staPt(s, T.pitcher, T.bf) : null;
   const field = E.SLOTS.filter(k => T.field[k]).map(k => line(ZH[k], T.field[k], bat(T.field[k]))).join('');
   const bench = T.bench.filter(id => PL[id].kind === 'F').map(id => line('板凳', id, bat(id))).join('');
-  const cur = T.pitcher ? line('投球中', T.pitcher, pit(T.pitcher, `${Math.max(0, Math.round(PL[T.pitcher].sta - T.bf))}/${PL[T.pitcher].sta}`)) : '';
+  const cur = T.pitcher ? line('投球中', T.pitcher, pit(T.pitcher, `${spc.left}/${spc.max}`)) : '';
   const pen = T.pen.map(id => line('牛棚', id, pit(id, PL[id].sta))).join('');
   const SP = { C: [50, 90], '1B': [76, 60], '2B': [63, 42], '3B': [24, 60], SS: [37, 42], LF: [18, 22], CF: [50, 10], RF: [82, 22] };
   const dia = `<div class="subfield mini">${fieldSVG({})}${E.POS.filter(k => T.field[k]).map(k => { const id = T.field[k], p = PL[id], [lo, hi] = E.fieldRange(p, k), warn = !p.pos.includes(k);
@@ -620,6 +627,13 @@ function alignCtl(s, d) {
   ${canIn ? `<span class="mute">內野</span><span class="seg">${b('inf', '0', '正常', !A.inf, '')}${b('inf', '1', '趨前', A.inf, '範圍上下限 −5；滾地球傳本壘 +30')}</span>` : ''}
   <small class="mute">${A.of === 'in' ? '外野趨前：下限 −10、上限 −10，傳回內野 +30' : A.of === 'back' ? '外野後退：下限 +15、上限 +10' : ''}${A.inf ? `${A.of !== 'n' ? '；' : ''}內野趨前：上下限 −5，傳本壘 +30` : ''}</small></div>`;
 }
+/* 季賽投手體力：比賽裡顯示真正的體力點數（先發每位打者 −1、後援 −3），不換算成「能投幾人」 */
+function staPt(s, id, bf) {
+  const S0 = s.season;
+  if (S0 && S0.sta0 && S0.sta0[id] != null) { const c = (S0.cost && S0.cost[id]) || 1, mx = S0.sta0[id]; return { left: Math.max(0, Math.round(mx - bf * c)), max: mx, c }; }
+  return { left: Math.max(0, Math.round(PL[id].sta - bf)), max: PL[id].sta, c: 1 };
+}
+const staNote = sp => sp.c > 1 ? `（後援每位打者 −${sp.c}）` : '';
 function lineupView(s, o, d, btId, pt, bfShow, tired) {
   const O = s.teams[o], cur = O.order.indexOf(btId);
   const posOf = id => { const k = Object.keys(O.field).find(k => O.field[k] === id); return k ? ZH[k] : ''; };
@@ -627,7 +641,7 @@ function lineupView(s, o, d, btId, pt, bfShow, tired) {
     const tdy = x && (x.ab || x.bb) ? `${x.h}/${x.ab}${x.hr ? `・${x.hr}轟` : ''}${x.bb ? `・${x.bb}BB` : ''}` : '—';
     return `<div class="lur ${on ? 'lon' : ''}"><span class="lno">${i + 1}</span><b class="lnm">${esc(p.n)}${fIc(s, id)}<small class="mute"> ${p.b === 'L' ? '左' : p.b === 'S' ? '兩' : '右'}・${posOf(id)}</small></b><span class="lst"><i>技</i>${p.sk}<i>力</i>${p.pw}<i>速</i>${p.sp}</span><span class="ltd">${on ? '<em class="lcur">打擊中</em>' : nx ? '<em class="mute">下一棒</em>' : ''} ${tdy}</span></div>`; }).join('');
   return `<div class="card lucard ${tcls(s, o)}"><h3>${esc(s.names[o])} 打線</h3><div class="lulist">${rows}</div></div>
-  <div class="card lucard ${tcls(s, d)}"><h3>${esc(s.names[d])} 投手：${esc(pt.n)}</h3><p class="mute" style="margin:0">${esc(pt.ty)}・${pt.role === '野手' ? `${bfShow} 人次・體力無限` : `已面對 ${bfShow}/${pt.sta} 人次`}${tired}・三振 1–${pt.tb.K[1]}・四壞 ${pt.tb.BB[0]}–100・內野 ${zInf(pt.tb)} 點・外野 ${zOf(pt.tb)} 點</p>${zoneStrip(pt.tb)}</div>`;
+  <div class="card lucard ${tcls(s, d)}"><h3>${esc(s.names[d])} 投手：${esc(pt.n)}</h3><p class="mute" style="margin:0">${esc(pt.ty)}・${pt.role === '野手' ? `${bfShow} 人次・體力無限` : (() => { const sp = staPt(s, s.teams[d].pitcher, bfShow); return s.season ? `已面對 ${bfShow} 人次・體力 ${sp.left}/${sp.max}${staNote(sp)}` : `已面對 ${bfShow}/${pt.sta} 人次`; })()}${tired}・三振 1–${pt.tb.K[1]}・四壞 ${pt.tb.BB[0]}–100・內野 ${zInf(pt.tb)} 點・外野 ${zOf(pt.tb)} 點</p>${zoneStrip(pt.tb)}</div>`;
 }
 function vPlay() {
   const s = G.s;
@@ -654,7 +668,7 @@ function vPlay() {
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab}・出局${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? '左打' : bt.b === 'S' ? '兩打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
-    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : staBar('體力', pt.sta - bfShow, pt.sta, E.staZone(s, d))}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : `${bfShow}/${pt.sta} 人次`}${tired}${badC}</div></div></div>
+    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('體力', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return s.season ? `${bfShow} 人次・體力 ${sp.left}/${sp.max}${sp.c > 1 ? `・每人 −${sp.c}` : ''}` : `${bfShow}/${pt.sta} 人次`; })()}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} 進攻</span>${diceView()}</div>
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
@@ -755,15 +769,15 @@ function modalView() {
   if (m.kind === 'pitch') {
     const wm = E.warmOK(s), top = !s.hs || s.pa === s.hs.pa, nW = wm ? T.pen.filter(id => E.warmState(s, m.t, id).st !== 'cold').length : 0;
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}：換投手</h2>
-    <p class="mute">現在是 ${esc(PL[T.pitcher].n)}，已面對 ${Math.round(T.bf)}/${PL[T.pitcher].sta} 人次。換下的投手不能再上場。</p>
+    <p class="mute">現在是 ${esc(PL[T.pitcher].n)}，${(() => { const sp = staPt(s, T.pitcher, T.bf); return s.season ? `已面對 ${Math.round(T.bf)} 人次，體力剩 ${sp.left}/${sp.max}${staNote(sp)}` : `已面對 ${Math.round(T.bf)}/${PL[T.pitcher].sta} 人次`; })()}。換下的投手不能再上場。</p>
     ${wm ? `<p class="mute sm">🔥 熱身：下令扣 1 點體力，${E.WARM_NEED} 個打席後熱好；熱好可以待命 ${E.WARM_KEEP} 個打席，之後每 ${E.WARM_KEEP} 個打席自動再扣 1 點，直到上場或叫他坐下。沒熱好就上場，差幾個打席就有幾位打者控球、球威 −${E.COLD_PEN}（冷的投手 ${E.WARM_NEED} 位）。${top ? '<b>現在是局首，換投不用熱身。</b>' : ''}同時最多 ${E.WARM_MAX} 人。</p>` : ''}
     <div class="penl">${T.pen.map(id => { const p = PL[id], w = wm ? E.warmState(s, m.t, id) : null;   // 每位投手一列，資料自動換行，不用左右捲動
       const wst = !wm ? '' : w.st === 'ready' ? `<span class="pos">✅ 熱好（再 ${w.left} 打席續扣）</span>` : w.st === 'warming' ? `<span>🔥 熱身中（差 ${w.need} 打席）</span>` : `<span class="mute">❄️ 冷</span>`;
       const wbtn = !wm ? '' : w.st === 'cold' ? `<button data-act="pwarm" data-v="${id}" ${nW >= E.WARM_MAX ? 'disabled' : ''}>熱身</button>` : `<button data-act="psit" data-v="${id}">坐下</button>`;
       return `<div class="penr"><div class="peni"><div><span class="stars">${stars(p.st)}</span> <b>${esc(p.n)}</b>${fIc(s, id, 1)} <span class="mute">${esc(p.ty)}</span> ${wst}</div>
-        <div class="pens"><span>體力 <b>${p.sta}</b></span><span>控球 <b>${p.ctl}</b></span><span>球威 <b>${p.vel}</b></span><span>三振 1–${p.tb.K[1]}</span><span>四壞 ${p.tb.BB[0]}–100</span><span>內野 ${zInf(p.tb)}</span><span>外野 ${zOf(p.tb)}</span></div></div>
+        <div class="pens"><span>體力 <b>${s.season && s.season.sta0 && s.season.sta0[id] != null ? `${s.season.sta0[id]}` : p.sta}</b>${s.season && s.season.sta0 ? `<small class="mute">（後援每人 −3，約可投 ${p.sta} 人）</small>` : ''}</span><span>控球 <b>${p.ctl}</b></span><span>球威 <b>${p.vel}</b></span><span>三振 1–${p.tb.K[1]}</span><span>四壞 ${p.tb.BB[0]}–100</span><span>內野 ${zInf(p.tb)}</span><span>外野 ${zOf(p.tb)}</span></div></div>
         <div class="penb">${wbtn}<button class="go" data-act="dopitch" data-v="${id}">上場${wm && !top && w.st !== 'ready' ? `<small>前 ${w.st === 'warming' ? w.need : E.WARM_NEED} 人 −${E.COLD_PEN}</small>` : ''}</button></div></div>`; }).join('')}</div>
-    <p style="margin-top:12px"><button data-act="close">取消</button></p></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="go" data-act="close">回到球場</button><button data-act="pcancel" ${m.snap && m.snap.evn !== s.evn ? '' : 'disabled'}>取消</button><span class="mute sm">「取消」會還原這次在視窗裡做的熱身、坐下</span></div></div></div>`;
   }
   if (m.kind === 'pp') {
     const fs = T.bench.filter(id => PL[id].kind === 'F');
@@ -809,7 +823,7 @@ function revCard(s, i) {
   add('首打席全壘打', r.leadhr, P.leadhr, r.parts.leadhr); add('得分', r.run, P.run, r.parts.run); add('盜壘', r.sb, P.sb, r.parts.sb);
   add('三振', r.k, P.k, r.parts.k); add('雙殺', r.dp, P.dp, r.parts.dp); add('三上三下', r.p123, P.p123, r.parts.p123); add('優質先發', null, P.qs, r.parts.qs);
   add('再見', null, 0, r.parts.walkoff); add('滿貫砲', r.gslam, 0, r.parts.gslam); add('猛打賞', r.multi3, 0, r.parts.multi3); add('雙響砲', r.multihr, 0, r.parts.multihr);
-  add('🏆 完全比賽', null, 0, r.parts.perfect); add('🚫 無安打比賽', null, 0, r.parts.nohit); add('🔄 完全打擊', r.cycle, 0, r.parts.cycle); add('單場三轟', r.hr3, 0, r.parts.hr3); add('單場 10 K', r.k10, 0, r.parts.k10);
+  add('壓制失分', r.supp, 0, r.parts.supp); add('🏆 完全比賽', null, 0, r.parts.perfect); add('🚫 無安打比賽', null, 0, r.parts.nohit); add('🔄 完全打擊', r.cycle, 0, r.parts.cycle); add('單場三轟', r.hr3, 0, r.parts.hr3); add('單場 10 K', r.k10, 0, r.parts.k10);
   add('完投', null, 0, r.parts.cg); add('完封', null, 0, r.parts.sho); add('救援成功', null, 0, r.parts.save); add('阻殺盜壘', r.cs, 0, r.parts.cs); add('本壘觸殺', r.hout, P.hout, r.parts.hout); add('壘間傳殺', r.tout, P.tout, r.parts.tout); add('撲接成功', r.dive, P.dive, r.parts.dive); add('零失分局', r.hold, P.hold, r.parts.hold); add('大逆轉', null, 0, r.parts.comeback); add('延長賽勝利', null, 0, r.parts.xwin);
   if (r.cheer) { add('📣 啦啦隊收入加倍', null, 0, r.parts.cheer); add('📣 啦啦隊費用', null, 0, r.parts.cheerCost); }
   return `<div class="card revc"><div class="row" style="justify-content:space-between"><h3 style="margin:0">本場門票收入</h3><b class="money">${r.total} 萬</b></div><div class="revi">${it.join('')}</div></div>`;
@@ -1082,8 +1096,15 @@ function divTables() {
   const nWC = S.LG.po6 ? 2 : 1;   // 夢幻聯盟取 2 隊外卡
   const wc = lgN.map((nm, lg) => { const ord = S.wcOrder(L, lg);
     return `<div class="card"><h3>${esc(S.LG.po6 ? '' : nm)}外卡（取 ${nWC} 隊）</h3><table class="t">${head}<tbody>${ord.map((t, i) => row(t, ord[nWC - 1], i < nWC ? ' <span class="tag">外卡</span>' : '')).join('')}</tbody></table></div>`; });
-  if (lgN.length === 1) return `<div style="display:grid;gap:12px;align-content:start">${div[0]}${div[1]}${wc[0]}</div><div style="display:grid;gap:12px;align-content:start">${div.slice(2).join('')}</div>`;   // 單一聯盟：左欄北、中區＋外卡，右欄南、東區
-  return [0, 1].map(lg => `<div style="display:grid;gap:12px;align-content:start">${S.DIVS.map((D, d) => D.lg === lg ? div[d] : '').join('')}${wc[lg] || ''}</div>`).join('');
+  // 季後賽種子：各分區目前第一名依全季戰績排序，前段的分區冠軍首輪輪空（夢幻聯盟前 2 名、MLB 每聯盟第 1 名），再接外卡
+  const yo = S.standingsOrder(L, 'year'), nBye = S.LG.po6 ? 2 : 1;
+  const seedCard = lg => { const dw = S.DIVS.map((D, d) => D.lg === lg || lgN.length === 1 ? S.divOrder(L, d)[0] : null).filter(t => t != null).sort((a, b) => yo.indexOf(a) - yo.indexOf(b));
+    const wcs = S.wcOrder(L, lg).slice(0, nWC), all = dw.concat(wcs), dn = t => { const d = S.DIVS.findIndex((D, i) => S.divOrder(L, i)[0] === t); return d >= 0 ? S.DIVS[d].n : ''; };
+    const tag = (t, i) => i < nBye ? ' <span class="tag clinch">首輪輪空</span>' : i < dw.length ? ' <span class="tag">打外卡賽</span>' : ' <span class="tag">外卡</span>';
+    return `<div class="card"><h3>${esc(lgN.length > 1 ? lgN[lg] : '')}季後賽種子排名 <span class="mute sm">照目前戰績</span></h3><table class="t"><thead><tr><th>種子</th><th class="l">球隊</th><th class="l">資格</th><th>勝</th><th>敗</th><th>勝率</th><th>${nBye > 1 ? '離輪空' : '離第 1 種子'}</th></tr></thead><tbody>${all.map((t, i) => { const r = R[t], ref = R[all[nBye - 1]], gb = i < nBye ? '—' : ((ref.w - r.w) + (r.l - ref.l)) / 2;
+      return `<tr class="${t === L.human ? 'me' : ''}${i === nBye - 1 ? ' cutline' : ''}"><td>${i + 1}</td><td class="l">${TN(t)}${tag(t, i)}</td><td class="l mute">${i < dw.length ? `${esc(dn(t))}第一` : '外卡'}</td><td>${r.w}</td><td>${r.l}</td><td>${S.pct(r).toFixed(3).replace(/^0/, '')}</td><td>${gb}</td></tr>`; }).join('')}</tbody></table><p class="mute sm">分區冠軍依全季戰績排種子：${nBye > 1 ? `前 ${nBye} 名` : '第 1 名'}首輪輪空，其他分區冠軍和外卡先打外卡賽。「離輪空」是跟最後一個輪空名額差幾場。</p></div>`; };
+  if (lgN.length === 1) return `<div style="display:grid;gap:12px;align-content:start">${div[0]}${div[1]}${wc[0]}</div><div style="display:grid;gap:12px;align-content:start">${div.slice(2).join('')}${seedCard(0)}</div>`;   // 單一聯盟：左欄北、中區＋外卡，右欄南、東區
+  return [0, 1].map(lg => `<div style="display:grid;gap:12px;align-content:start">${S.DIVS.map((D, d) => D.lg === lg ? div[d] : '').join('')}${wc[lg] || ''}${seedCard(lg)}</div>`).join('');
 }
 function poCardMLB() {
   const L = G.L, P = L.playoff; if (!P || !P.mlb) return '';
@@ -2119,7 +2140,14 @@ app.addEventListener('click', ev => {
     case 'showfinal': G.finalShown = s; render(); try { window.scrollTo(0, 0); } catch (e) { } break;
     case 'mpp': G.modal = { kind: 'pp', t: +v }; render(); break;
     case 'dopp': E.posPitch(s, G.modal.t, v); G.seen = s.evn; G.modal = null; render(); save(); break;
-    case 'mpitch': G.modal = { kind: 'pitch', t: +v }; render(); break;
+    case 'mpitch': {   // 打開換投手視窗：先記下牛棚熱身狀態，「取消」可以還原這次在視窗裡做的熱身／坐下
+      const t0 = +v, cp = o => JSON.parse(JSON.stringify(o || {}));
+      G.modal = { kind: 'pitch', t: t0, snap: { warm: cp(s.warm && s.warm[t0]), wpts: cp(s.wpts && s.wpts[t0]), evn: s.evn } }; render(); break; }
+    case 'pcancel': { const m0 = G.modal, sn0 = m0 && m0.snap; if (!sn0) break;
+      const cp = o => JSON.parse(JSON.stringify(o || {}));
+      s.warm = s.warm || {}; s.wpts = s.wpts || {}; s.warm[m0.t] = cp(sn0.warm); s.wpts[m0.t] = cp(sn0.wpts);
+      s.ev = s.ev.filter(e => e.n <= sn0.evn); s.evn = sn0.evn; G.seen = Math.min(G.seen, s.evn);
+      toast('已取消剛才的熱身／坐下'); render(); save(); break; }
     case 'msub': G.modal = { kind: 'sub', t: +v }; G.sel = null; render(); break;
     case 'pinfo': G.modal = { kind: 'pinfo', id: v, back: G.modal }; render(); break;
     case 'pclose': G.modal = G.modal && G.modal.back || null; render(); break;
