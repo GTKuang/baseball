@@ -1189,6 +1189,7 @@ function endHalf(s) {
     const over = Math.max(0, D.bf - PL[D.pitcher].sta);
     var snap = { off: o, def: d, bt: fromPA ? lp.bt : curBatter(s), shift: fromPA ? -1 : 0, p: D.pitcher, bf: D.bf, over, field: Object.assign({}, D.field), bases: s.bases.slice(), outs: s.outs, inning: s.inning, hn: halfName(s) }; }
   emit(s, { k: 'end', snap, text: `End of the ${({ Top: 'top', Bot: 'bottom', Mid: 'middle' })[halfName(s)]} of the ${s.inning}${['th','st','nd','rd'][s.inning % 10 < 4 && (s.inning < 11 || s.inning > 13) ? s.inning % 10 : 0]}, ${scoreText(s)}` });
+  { const W = s.warm && s.warm[defT(s)]; if (W) for (const id in W) if (W[id].need > 0) { W[id].need = 0; W[id].ready = 0; } }   // 半局結束：牛棚還在熱身的人，換場時間就熱好了
   if (s.halfRuns >= 4) s.notes.push({ k: 'big', t: offT(s), inn: s.inning, hn: halfName(s), runs: s.halfRuns });
   const H = halves(s), st = standing(s);
   if (s.half < H.length - 1) {
