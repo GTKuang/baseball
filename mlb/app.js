@@ -148,6 +148,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/08', 'Roster and Training lineup card now shows how to use it at the top: on a phone, tap a player, then tap the target (swap positions, substitute, change batting order); once selected it shows who is picked'],
+  ['2026/12/08', 'Fix: the season draft and market player lists no longer jump back to the top after a warning or a pick; they stay where you were'],
   ['2026/12/08', 'New Team comparison tab under Standings: runs scored and allowed, AVG, OBP, SLG, home runs, steals, ERA, opponent AVG, strikeouts, walks and fielding for every team side by side, best numbers in gold, plus style tags (Power, Speed, Pitching, Defense and more) based on league rank'],
   ['2026/12/08', 'You can now pick the starting pitcher for your next season game: press Start today on the pitcher list in Roster and Training. Any pitcher can start (a bullpen arm makes a spot start and the rotation order is kept); the pick applies to the next game only. The Change button next to Our starter on the overview takes you there'],
   ['2026/12/08', 'Season Roster and Training page now shows player form (🔥😊😐😟🥶) to help set the lineup and rotation; form stays hidden on the trade and market pages, and ratings always show base values'],
@@ -1367,8 +1369,11 @@ function luEditor(L, t, ok) {
   const bench = F.filter(id => !lu.order.includes(id) && !Object.values(lu.field).includes(id)).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
   const bchips = bench.map(id => { const p = L.pl[id], sl = luLine(L, id);
     return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)}${fIcM(id)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} HR · ${sl.abil}</span></div>`; }).join('');
-  const hint = G.lsel ? `<p class="gold sm">Selected ${esc(L.pl[G.lsel.slice(2)].n)}: now tap a position, lineup spot or bench player on the field; tap him again to cancel.</p>` : '';
-  return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Starting lineup</h3><div class="row"><button data-act="slauto">Auto</button></div></div>
+  const hint = '';   // 選取狀態改在卡片最上方的提示列顯示（lutip）
+  const selId = sel ? sel.slice(2) : '', selN = sel && sel[0] !== 'f' && L.pl[selId] ? L.pl[selId].n : sel && sel[0] === 'f' && lu.field[selId] ? L.pl[lu.field[selId]].n : '';
+  const tip = selN ? `<div class="lutip on">✋ Selected: <b>${esc(selN)}</b>. Now tap the position, player or batting slot to swap with (tap the same player to cancel)</div>`
+    : `<div class="lutip">👆 <b>Tap</b> a player to select him, then <b>tap the target</b>: two fielders swap positions, a bench player tapped onto a fielder subs in, tapping a batting slot moves him in the order. On a computer you can also drag.</div>`;
+  return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Starting lineup</h3><div class="row"><button data-act="slauto">Auto</button></div></div>${tip}
   ${ok ? '' : '<p class="tired">The starting nine isn\'t complete: drag a bench player to the open position, or tap Auto.</p>'}
   <p class="mute sm">Drag two players on the field onto each other to swap positions; drag a bench player onto the field or the order to sub him in; drag within the order to move a hitter up or down (he's inserted where you drop him). On a phone, press and hold before dragging, or tap once and then tap the target. Red means an unfamiliar position; numbers are Con/Pow/Spd.</p>${hint}
   <div class="lugrid"><div class="subfield">${fieldSVG({})}${field}</div>
@@ -1432,7 +1437,7 @@ function vSRoster() {
   <p class="mute"><b>Pitcher stamina</b>: there are no fixed starters or relievers, it depends on how you use them. The rotation only sets the order of starters and can be changed at any time.<br>
   · Starting this game: −${S.STA_SP} per batter; in relief this game: −${S.STA_RP} more per batter. Bearing down costs another ${S.FOCUS_STA} per batter.<br>
   · Recovery depends on <b>his role in his last appearance</b>: after a start, +8 on the first day of rest, +10 on the second, +12 on the third and so on, reset if he pitches in between; after a relief outing, +14 a day. No recovery on a day he pitches. Maximum stamina ${S.STA_MAX}.<br>
-  · The rotation goes in order; anyone without enough stamina (below 20, or 3+ below his max) is skipped.</p>
+  · The rotation goes in order; anyone without enough stamina (${S.isNewL(L) ? 'not yet back to 3/4 of his max, e.g. a 45-stamina ace needs 34' : 'below 20, or 3+ below his max'}) is skipped.</p>
   <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div></div>
   <p class="mute" style="margin:12px 0 0">Roster ${F.length + Ps.length} / limit ${S.MAXT} (at least ${S.MINF} position players and ${S.MINP} pitchers)</p>
   <h3 style="margin-top:16px">Hitters (${F.length}${LIM('F')})</h3><div class="plist">${fRows}</div>
@@ -1736,7 +1741,12 @@ function render() {
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
   } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+  // 重畫畫面時保留可捲動區塊（選秀名單、市場、板凳、表格等）的捲動位置：同一個畫面才還原，換畫面就從頭開始
+  const SCR = '.pool,.scroll,.bench,.tvb,.log,.modal .card', key = [v, G.sv, G.stv, G.sf && G.sf.kind, G.modal && G.modal.kind].join('|');
+  let keep = null; try { if (G.scrKey === key) keep = [...app.querySelectorAll(SCR)].map(e => e.scrollTop); } catch (e) { }
   app.innerHTML = html + modalView() + (G.toast ? `<div class="toast" role="status">${esc(G.toast)}</div>` : '');
+  G.scrKey = key;
+  if (keep && keep.some(x => x > 0)) try { const els = app.querySelectorAll(SCR); if (els.length === keep.length) els.forEach((e, i) => { if (keep[i] && !e.classList.contains('log')) e.scrollTop = keep[i]; }); } catch (e) { }
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
 function toast(t) { G.toast = t; render(); setTimeout(() => { G.toast = ''; render(); }, 2200); }
