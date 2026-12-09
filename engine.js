@@ -892,7 +892,12 @@ function finishPA(s) {
     case 'POP': addOut(s); return after(s);
     case 'FLY': addOut(s); if (c.hnr && OFp[pos]) hnrBack(s); return flyAfter(s);
     case 'GO': return groundOut(s);
-    case '1B_IF': bx.h++; px.h++; forceAdvance(s, bt, bt); return after(s);
+    case '1B_IF': {   // 內野安打：被迫進壘的跑者推進；右半邊（一壘、二壘方向）的滾地球，二壘跑者沒被迫也會推進到三壘（跟滾地球出局一樣）
+      bx.h++; px.h++;
+      const r2 = !b[0] && b[1] && !b[2] && (pos === '1B' || pos === '2B') ? b[1] : null;
+      forceAdvance(s, bt, bt);
+      if (r2) { s.bases[2] = r2; s.bases[1] = null; say(s, `${PL[r2].n} 趁右半邊滾地球推進到三壘`); }
+      return after(s); }
     case '1B_OF': case '1B_OVER': {
       bx.h++; px.h++; advanceAll(s, 1, bt);
       s.ctx.of = OFp[pos] ? pos : (HIT_DIR[pos] || pick(s, ['LF', 'CF', 'RF'])); s.ctx.hit = 1;
@@ -1442,6 +1447,27 @@ function topPitcher(s, t) {
   return best;
 }
 const ip = outs => `${Math.floor(outs / 3)}${outs % 3 ? '.' + (outs % 3) : ''}`;
+/* 單場特殊紀錄：無安打、完全比賽、完全打擊、三響砲、雙響砲、猛打賞、單場雙位數三振（兩隊對戰才算投手紀錄） */
+function feats(s) {
+  const out = [], T = TEAMS(s);
+  for (const i of T) {
+    const pit = Object.entries(s.box.pit[i] || {}), outs = pit.reduce((a, [, x]) => a + x.outs, 0), bf = pit.reduce((a, [, x]) => a + (x.bf || 0), 0);
+    if (s.n === 2) { const o = 1 - i, oh = Object.values(s.box.bat[o] || {}).reduce((a, x) => a + x.h, 0);
+      if (oh === 0 && outs >= 27) {   // 至少投滿 9 局、對手零安打；沒讓任何人上壘（面對打者數＝出局數）就是完全比賽
+        const perfect = bf === outs, who = pit.filter(([id]) => !isPP(id)).map(([id]) => id), solo = pit.length === 1;
+        out.push({ k: perfect ? 'perfect' : 'nohit', t: i, ids: who, solo, txt: `${solo ? PL[who[0]].n : who.map(id => PL[id].n).join('、') + '聯手'}${perfect ? '投出完全比賽' : '投出無安打比賽'}` });
+      } }
+    for (const [id, x] of pit) if (!isPP(id) && x.k >= 10) out.push({ k: 'k10', t: i, ids: [id], txt: `${PL[id].n}單場 ${x.k} 次三振` });
+    for (const [id, x] of Object.entries(s.box.bat[i] || {})) {
+      const t3 = x.t || 0, d2 = x.d - t3, s1 = x.h - x.d - x.hr;
+      if (s1 > 0 && d2 > 0 && t3 > 0 && x.hr > 0) out.push({ k: 'cycle', t: i, ids: [id], txt: `${PL[id].n}完成完全打擊（一安、二安、三安、全壘打）` });
+      if (x.hr >= 3) out.push({ k: 'hr3', t: i, ids: [id], txt: `${PL[id].n}單場 ${x.hr} 轟` });
+      else if (x.hr === 2) out.push({ k: 'hr2', t: i, ids: [id], txt: `${PL[id].n}單場雙響砲` });
+      if (x.h >= 3) out.push({ k: 'hit3', t: i, ids: [id], txt: `${PL[id].n}單場 ${x.h} 安猛打賞` });
+    }
+  }
+  return out;
+}
 function batLine(x) {
   const parts = [`${x.ab} 打數 ${x.h} 安打`];
   if (x.hr) parts.push(`${x.hr} 轟`); if (x.rbi) parts.push(`${x.rbi} 分打點`); if (x.sb) parts.push(`${x.sb} 盜`);
@@ -1459,7 +1485,12 @@ function news(s) {
   const where = s.mode === 'cpu' ? `${LEVELS[s.level].name}` : s.mode === 'three' ? '三國大戰' : '友誼賽';
   let head;
   const mer = s.notes.find(n => n.k === 'mercy');
-  if (mer) head = v([`${N[w]}${r.innings}局就以${ws}比${ls}提前結束比賽`, `${N[w]}打線狂轟，${r.innings}局扣倒${N[l]}`]);
+  const F = feats(s), fp = F.find(f => f.k === 'perfect'), fn = F.find(f => f.k === 'nohit'), fc = F.find(f => f.k === 'cycle'), f3 = F.find(f => f.k === 'hr3');
+  if (fp) head = v([`完全比賽！${fp.solo ? PL[fp.ids[0]].n : N[fp.t] + '投手群'}讓${N[1 - fp.t]}27人上27人下`, `${N[fp.t]}寫下完全比賽，${r.score[fp.t]}比0封鎖${N[1 - fp.t]}`]);
+  else if (fn) head = v([`無安打比賽！${fn.solo ? PL[fn.ids[0]].n : N[fn.t] + '投手群'}讓${N[1 - fn.t]}整場打不出安打`, `${N[fn.t]}演出無安打比賽，${N[1 - fn.t]}全場掛零安打`]);
+  else if (fc) head = v([`${PL[fc.ids[0]].n}完全打擊！${N[fc.t]}${r.score[fc.t]}比${r.score[1 - fc.t]}${fc.t === w ? '勝出' : '雖敗猶榮'}`, `一場打齊一二三安和全壘打，${PL[fc.ids[0]].n}完成完全打擊`]);
+  else if (f3) head = v([`${PL[f3.ids[0]].n}單場${s.box.bat[f3.t][f3.ids[0]].hr}轟，${N[f3.t]}砲火猛烈`, `${PL[f3.ids[0]].n}一個人炸裂，單場${s.box.bat[f3.t][f3.ids[0]].hr}支全壘打`]);
+  else if (mer) head = v([`${N[w]}${r.innings}局就以${ws}比${ls}提前結束比賽`, `${N[w]}打線狂轟，${r.innings}局扣倒${N[l]}`]);
   else if (walk) head = v([`${N[w]}${r.innings}局演出再見好戲，${ws}比${ls}擊敗${N[l]}`, `再見！${N[w]}最後一擊逆轉${N[l]}`]);
   else if (diff >= 8) head = v([`${N[w]}火力全開，${ws}比${ls}大勝${N[l]}`, `${N[w]}打線炸裂，${diff}分差狂勝`]);
   else if (total >= 18) head = v([`砲聲隆隆的打擊戰，${N[w]}${ws}比${ls}勝出`, `雙方合計${total}分，${N[w]}笑到最後`]);
@@ -1469,6 +1500,10 @@ function news(s) {
   const p = [];
   if (s.n === 3) p.push(`【${where}】${N[r.rank[0]]}、${N[r.rank[1]]}、${N[r.rank[2]]}三隊混戰，最終${N[w]}以${ws}分奪下第一，${N[l]}${ls}分居次，${N[r.rank[2]]}${r.score[r.rank[2]]}分排第三${r.innings > 9 ? `，比賽一路打到延長第${r.innings}局` : ''}${mer ? `，${r.innings}局打完第一名已領先${diff}分，比賽依規則提前結束` : ''}。`);
   else p.push(`【${where}】${N[w]}與${N[l]}今天交手${r.innings > 9 ? `，雙方纏鬥到延長第${r.innings}局` : ''}，最終${N[w]}以${ws}比${ls}拿下勝利${mer ? `，${r.innings}局打完已領先${diff}分，比賽依規則提前結束` : ''}。`);
+  if (fp || fn) { const f = fp || fn, x = f.ids.reduce((a, id) => a + s.box.pit[f.t][id].k, 0);
+    p.push(`${f.txt}！${N[1 - f.t]}打者全場${fp ? '沒有任何人站上一壘' : '一支安打都沒有'}${x ? `，投手群送出${x}次三振` : ''}，${fp ? '這是棒球場上最難得的紀錄' : '寫下難得的紀錄'}。`); }
+  const fo = F.filter(f => !['perfect', 'nohit'].includes(f.k));
+  if (fo.length) p.push(`今天的特殊表現：${fo.slice(0, 6).map(f => f.txt).join('、')}${fo.length > 6 ? '等' : ''}。`);
   if (big) p.push(`比賽轉折出現在${big.inn}局${big.hn || ''}，${N[big.t]}打線串連，單局灌進${big.runs}分${big.t === w ? '，一舉拉開比分' : '，但仍無法改變最終結果'}。`);
   if (tb) { const pid = tb[1]; p.push(`${N[w]}的${PL[pid].n}是今天最亮眼的打者，${batLine(tb[2])}${tb[2].hr ? '，長打火力讓對手吃足苦頭' : '，穩定串連攻勢'}。`); }
   if (hrs.length) {
@@ -1499,7 +1534,7 @@ function summary(s) {      // 給後台的精簡紀錄
 }
 
 const api = { TEST, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
-  act, review, noReview, diveChance, decisions, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
+  act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);
