@@ -79,7 +79,7 @@ function lineScore(s) {
   return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
 function top(back, slim) {
-  return `<div class="top${slim ? ' slim' : ''}"><div class="brand">野球司令<small>2026 中職球員版</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="回報問題">🐞 回報</button>${back ? `<button class="ghost" data-act="home">回首頁</button>` : ''}</div></div>`;
+  return `<div class="top${slim ? ' slim' : ''}"><div class="brand"><img class="blogo" src="logo.png" alt="" width="44" height="44">野球司令<small>2026 中職球員版</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="回報問題">🐞 回報</button>${back ? `<button class="ghost" data-act="home">回首頁</button>` : ''}</div></div>`;
 }
 function playerStats(p) {
   if (p.kind === 'P') return `體力 ${p.sta}・控球 ${p.ctl}・球威 ${p.vel}`;
@@ -150,6 +150,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/09', '野球司令有了自己的吉祥物！左上角的小圖示'],
   ['2026/12/09', '開了臉書粉絲專頁！首頁有入口，歡迎來討論戰術、分享戰績'],
   ['2026/12/09', '中職 2026、夢幻台灣大聯盟的季賽體力整體抬高：先發 24–45、後援 20–32（照真實定位給起始體力，玩家還是可以自由決定誰先發誰後援）。體力 45 的王牌投滿要休息 3–4 天才回得來，輪值要回到體力上限的 3/4 才會排先發；體力訓練上限也拉到 45。投手月薪依體力微調（最多 ±20%）。夢幻聯盟投手能力重新校正；只影響新開的季賽'],
   ['2026/12/08', '季賽「陣容與訓練」的先發打線最上方加上操作提示：手機請點一下球員、再點目標（交換守位、換人、調棒次），選起來後會顯示「已選：某某，再點目標」'],
