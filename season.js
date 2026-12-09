@@ -124,6 +124,7 @@ function useScale(L) {
   SCN.F = nw ? SCN_N.F : [1, 0]; SCN.P = nw ? SCN_N.P : [1, 0];
   PAYK = nw ? (LG.payK || 1) : 1; DRAFT_ROOM = Math.round(100 * PAYK);
   TGTF = nw ? TGT_NEW.F : RS.tgtF || MAXF; TGTP = nw ? TGT_NEW.P : RS.tgtP || MAXP;
+  STA_MAX = nw ? 45 : 35;   // 新球員庫：體力最高 45（先發 24–45、後援 20–32）；舊資料 35
   for (const k in PAY0) PAY[k] = Math.round(PAY0[k] * PAYK * 100) / 100;
   return nw;
 }
@@ -571,17 +572,18 @@ function todaysGames(L) {
   if (L.phase === 'tiebreak') return [tiebreakGame(L)];
   return [];
 }
+const spReady = (L, id) => { const mx = L.pl[id].mx; return SC_NEW ? Math.min(mx - 3, Math.max(20, Math.round(mx * 0.75))) : Math.min(20, mx - 3); };   // 輪值先發要回到多少體力：舊資料 20（或上限 -3）；新球員庫上限的 3/4（體力 45 的王牌投滿要休 3–4 天）
 const forcedSP = (L, T) => T.todaySP && T.roster.includes(T.todaySP) && L.pl[T.todaySP] && L.pl[T.todaySP].kind === 'P' && !injured(L, T.todaySP) ? T.todaySP : null;   // 玩家指定的今天先發（不管輪值、體力）
 function nextStarter(L, t) {
   const T = L.teams[t], n = T.rot.length; if (forcedSP(L, T)) return T.todaySP;
-  for (let i = 0; i < n; i++) { const id = T.rot[(T.rotI + i) % n]; if (L.sta[id] >= Math.min(20, L.pl[id].mx - 3)) return id; }
+  for (let i = 0; i < n; i++) { const id = T.rot[(T.rotI + i) % n]; if (L.sta[id] >= spReady(L, id)) return id; }
   return T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a])[0];
 }
 function pickStarter(L, t) {
   const T = L.teams[t]; const n = T.rot.length; if (forcedSP(L, T)) return T.todaySP;
   for (let i = 0; i < n; i++) {
     const id = T.rot[(T.rotI + i) % n];
-    if (!injured(L, id) && L.sta[id] >= Math.min(20, L.pl[id].mx - 3)) { T.rotI = (T.rotI + i) % n; return id; }
+    if (!injured(L, id) && L.sta[id] >= spReady(L, id)) { T.rotI = (T.rotI + i) % n; return id; }
   }
   let all = T.roster.filter(id => L.pl[id].kind === 'P' && !injured(L, id)).sort((a, b) => L.sta[b] - L.sta[a]);
   if (!all.length) all = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a]);
@@ -1294,7 +1296,7 @@ const r1 = v => Math.round(v * 10) / 10;
    投手不分先發、後援，看怎麼用（2026/12/08）：
    這場先發：每位打者 1 點；這場後援：每位打者 3 點；專注投球每位打者再多 3 點。
    恢復看「上一場出賽的角色」：上一場先發 → 休息第 1 天 +8、第 2 天 +10、第 3 天 +12…（有上場就中斷重算）；上一場後援 → 每天 +14。 */
-const STA_MAX = 35, STA_SP = 1, STA_RP = 3, STA_MIS = 0, FOCUS_STA = 3, FOCUS_UP = 2;
+let STA_MAX = 35; const STA_SP = 1, STA_RP = 3, STA_MIS = 0, FOCUS_STA = 3, FOCUS_UP = 2;
 const relBump = v => Math.max(v, Math.min(STA_MAX, Math.round(20 + (v - 12) * 0.75)));   // 牛棚投手原本 12～20 → 20～26
 function staCost(L, t, id, started) { return started ? STA_SP : STA_RP; }
 const lastRole = (L, id) => (L.role && L.role[id]) || (L.own[id] != null && L.teams[L.own[id]].rot.includes(id) ? 'S' : 'R');   // 還沒出賽過：輪值裡的當先發
@@ -1676,7 +1678,7 @@ function gsScale(p) {   // 新球員庫：新秀、洋將的能力依球員池�
     if (SC_NEW && GZ) { const [mo, so, mn, sn] = GZ[k]; p[k] = Math.max(1, Math.round(mn + (p[k] - mo) / so * sn)); }   // 新球員庫：照分散程度換算（只乘平均比例的話，技巧、力量、控球的新秀會分散兩三倍，前段新秀變怪物；球威反而太集中）
     else p[k] = Math.max(1, Math.round(p[k] * GS[k]));
   }
-  if (p.kind === 'P' && SC_NEW && p.role !== '先發') p.mx = p.ssta = Math.max(12, Math.min(28, Math.round(14 + (p.ssta - 20) * 2.5)));   // 牛棚體力換成新球員庫的範圍（後援 12–28）；先發本來就落在 22–34 裡
+  if (p.kind === 'P' && SC_NEW) p.mx = p.ssta = p.role === '先發' ? Math.max(24, Math.min(45, Math.round(24 + (p.ssta - 22) * 2))) : Math.max(20, Math.min(32, Math.round(20 + (p.ssta - 20) * 2.5)));   // 體力換成新球員庫的範圍：先發 24–45、後援 20–32
   return p;
 }
 function rateP(p) {   // 依數值算分數、星級、月薪

@@ -138,6 +138,7 @@ function vHome() {
     <button class="mode m3" data-act="local"><span class="mico">👥</span><b>多人同樂</b><small>雙人同機或三人對戰，在同一台裝置輪流操作</small></button>
     <button class="mode m4" data-act="season"><span class="mico">📅</span><b>季賽模式</b><small>${LGID === 'tw' ? '夢幻台灣大聯盟・' : ''}${G.L ? `繼續：${esc(G.L.teams[G.L.human].name)}・第 ${G.L.year} 季${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? '12 隊四分區經營一整季：薪水、門票、訓練、季後賽' : LGS.length ? '中職 2026 直接開打或選秀，也有夢幻台灣大聯盟：經營一整季' : '六隊選秀經營一整季：薪水、門票、訓練、季後賽'}</small></button>
   </div>
+  <a class="hfb" href="https://www.facebook.com/profile.php?id=61597046324656" target="_blank" rel="noopener"><span class="mico">💬</span><span><b>臉書粉絲專頁</b><small>來跟其他玩家討論戰術、分享戰績、回報問題</small></span><span class="harr">↗</span></a>
   <a class="hmlb" href="mlb/"><span class="mico">🇺🇸</span><span><b>也有美國職棒 MLB 版！</b><small>同樣的骰子規則，換成大聯盟球員，英文介面・點這裡去玩</small></span><span class="harr">→</span></a>
   <div class="hlinks"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button><button data-act="bug">🐞 回報問題</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
   </div>
@@ -149,6 +150,10 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/09', '開了臉書粉絲專頁！首頁有入口，歡迎來討論戰術、分享戰績'],
+  ['2026/12/09', '中職 2026、夢幻台灣大聯盟的季賽體力整體抬高：先發 24–45、後援 20–32（照真實定位給起始體力，玩家還是可以自由決定誰先發誰後援）。體力 45 的王牌投滿要休息 3–4 天才回得來，輪值要回到體力上限的 3/4 才會排先發；體力訓練上限也拉到 45。投手月薪依體力微調（最多 ±20%）。夢幻聯盟投手能力重新校正；只影響新開的季賽'],
+  ['2026/12/08', '季賽「陣容與訓練」的先發打線最上方加上操作提示：手機請點一下球員、再點目標（交換守位、換人、調棒次），選起來後會顯示「已選：某某，再點目標」'],
+  ['2026/12/08', '修正：季賽選秀、球員市場的名單在跳出提示或選完人之後，不會再跑回最上面，會停在原本的位置'],
   ['2026/12/08', '修正：休賽季調薪時，月薪只要不超過下一季硬上限就能繼續（超過稅線會提示下一季每月要繳多少豪華稅），不再被舊的上限卡住'],
   ['2026/12/08', '季賽「直接開打」改成留住主力：各隊的最佳先發九人、備用捕手、4 位先發投手、3 位主力後援和 3 星以上球員全部留下，板凳用便宜的人補（之前為了壓在 1000 萬，會把劉基鴻、朱育賢這種主力丟掉）。開季月薪可能超過稅線，超過就繳豪華稅；總覽會提醒每月要繳多少、怎麼降'],
   ['2026/12/08', '修正季賽打越多季得分越高：(1) 新秀、洋將改照 Excel 球員庫的分布產生，打者和投手強度一致（之前新秀打者太強、新秀投手三振區太小）；(2) 電腦球隊改成技巧／力量、控球／球威輪流練；(3) 訓練難度用同一把尺衡量打者和投手，訓練上限也改照各球員庫的分布，投手也有上限。夢幻台灣大聯盟投手能力重新校正'],
@@ -1479,8 +1484,11 @@ function luEditor(L, t, ok) {
   const bench = F.filter(id => !lu.order.includes(id) && !Object.values(lu.field).includes(id)).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
   const bchips = bench.map(id => { const p = L.pl[id], sl = luLine(L, id);
     return `<div class="chip b${on(id)}" data-act="lpick" data-v="b:${id}" data-drag="b:${id}" data-drop="b:${id}"><b><span class="stars">${stars(p.st)}</span> ${esc(p.n)}${fIcM(id)} ${injTag(id)}</b><span>${p.pos.map(k => ZH[k] ? ZH[k].replace('手', '') : k).join('/')}</span><span class="mute">${sl.avg}・${sl.hr} 轟・${sl.abil}</span></div>`; }).join('');
-  const hint = G.lsel ? `<p class="gold sm">已選 ${esc(L.pl[G.lsel.slice(2)].n)}：再點球場上的守位、打序或板凳球員；再點一次自己取消。</p>` : '';
-  return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">先發打線</h3><div class="row"><button data-act="slauto">自動排</button></div></div>
+  const hint = '';   // 選取狀態改在卡片最上方的提示列顯示（lutip）
+  const selId = sel ? sel.slice(2) : '', selN = sel && sel[0] !== 'f' && L.pl[selId] ? L.pl[selId].n : sel && sel[0] === 'f' && lu.field[selId] ? L.pl[lu.field[selId]].n : '';
+  const tip = selN ? `<div class="lutip on">✋ 已選：<b>${esc(selN)}</b>，再點要交換的守位、球員或棒次（點同一人取消）</div>`
+    : `<div class="lutip">👆 <b>點一下</b>球員選起來，再<b>點目標</b>：場上兩人互換守位、板凳點場上的人換人、打序點棒次調整。電腦也可以直接拖曳。</div>`;
+  return `<div class="card lued"><div class="row" style="justify-content:space-between"><h3 style="margin:0">先發打線</h3><div class="row"><button data-act="slauto">自動排</button></div></div>${tip}
   ${ok ? '' : '<p class="tired">先發九人不完整：把板凳球員拖到空缺的守位，或按「自動排」。</p>'}
   <p class="mute sm">球場上兩人互拖＝交換守位；板凳拖到球場或打序上＝換人；打序裡上下拖＝調整棒次（拖到哪一棒就插到哪一棒）。手機請按住一下再拖，也可以先點一下、再點目標。紅字是守不熟的位置；數字是 技/力/速。</p>${hint}
   <div class="lugrid"><div class="subfield">${fieldSVG({})}${field}</div>
@@ -1544,7 +1552,7 @@ function vSRoster() {
   <p class="mute"><b>投手體力</b>：投手不分先發、後援，看你怎麼用。輪值只是決定先發的順序，可以隨時調整。<br>
   ・這場先發：每位打者扣 ${S.STA_SP} 點；這場後援：每位打者扣 ${S.STA_RP} 點。專注投球每位打者再多扣 ${S.FOCUS_STA} 點。<br>
   ・恢復看<b>上一場出賽的角色</b>：上一場先發，休息第 1 天 +8、第 2 天 +10、第 3 天 +12，越休越多，中間有上場就重算；上一場後援，每天 +14。當天有上場就不恢復。體力上限最高 ${S.STA_MAX}。<br>
-  ・輪值依序輪流，體力不夠（低於 20 或離上限 3 點以上）的人會被跳過。</p>
+  ・輪值依序輪流，體力不夠（${S.isNewL(L) ? '還沒回到上限的 3/4，例如體力 45 的王牌要回到 34' : '低於 20 或離上限 3 點以上'}）的人會被跳過。</p>
   <p class="mute"><b>球員狀況</b>：🔥 火燙、😊 手感好、😐 普通、😟 手感差、🥶 低潮。比賽中會影響能力（每差一級，打者技巧 ±3、力量 ±2；投手控球 ±3、球威 ±2），這裡和球員卡顯示的是原始能力。交易、市場頁面不顯示狀況。</p></div></div>
   <p class="mute" style="margin:12px 0 0">名單總人數 ${F.length + Ps.length}／上限 ${S.MAXT}（野手至少 ${S.MINF}、投手至少 ${S.MINP}）</p>
   <h3 style="margin-top:16px">野手（${F.length}${LIM('F')}）</h3><div class="plist">${fRows}</div>
@@ -1848,7 +1856,12 @@ function render() {
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
   } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+  // 重畫畫面時保留可捲動區塊（選秀名單、市場、板凳、表格等）的捲動位置：同一個畫面才還原，換畫面就從頭開始
+  const SCR = '.pool,.scroll,.bench,.tvb,.log,.modal .card', key = [v, G.sv, G.stv, G.sf && G.sf.kind, G.modal && G.modal.kind].join('|');
+  let keep = null; try { if (G.scrKey === key) keep = [...app.querySelectorAll(SCR)].map(e => e.scrollTop); } catch (e) { }
   app.innerHTML = html + modalView() + (G.toast ? `<div class="toast" role="status">${esc(G.toast)}</div>` : '');
+  G.scrKey = key;
+  if (keep && keep.some(x => x > 0)) try { const els = app.querySelectorAll(SCR); if (els.length === keep.length) els.forEach((e, i) => { if (keep[i] && !e.classList.contains('log')) e.scrollTop = keep[i]; }); } catch (e) { }
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
 function toast(t) { G.toast = t; render(); setTimeout(() => { G.toast = ''; render(); }, 2200); }
