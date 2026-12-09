@@ -27,9 +27,11 @@ const START_CASH = Math.round(1000 * (LGD ? LG.payK || 1 : 1));
 const capOf = year => Math.round(((LG.cap0 || 800) + (LG.capStep || 50) * (year - 1)) * (LG.cap0 ? 1 : PAYK));   // 季中的月薪上限（MLB 版從 900 起）
 let DRAFT_ROOM = 100;   // 開季選秀時上限少 $10M，開季後放寬
 const DIFF_N = ['Normal', 'Hard', 'Hell'];
-const smartT = (L, t) => (L.diff || 0) >= 1 && t !== L.human;   // 困難以上：電腦變聰明
+const smartT = (L, t) => L.aiT ? L.aiT[t] >= 1 : (L.diff || 0) >= 1 && t !== L.human;   // 困難以上：電腦變聰明（L.aiT：測試用，逐隊指定難度）
 const offPen = (L, t) => smartT(L, t) ? 40 : (LG.offPen0 || 6);   // 排守位：守不熟的扣分（模擬測過，困難以上用 40，勝率約 +8%）
-const hellT = (L, t) => (L.diff || 0) >= 2 && t !== L.human;    // 地獄：電腦另有資源優勢
+const hellT = (L, t) => L.aiT ? L.aiT[t] >= 2 && !L.aiNoRes : (L.diff || 0) >= 2 && t !== L.human;    // 地獄：電腦另有資源優勢
+const HELL_BONUS = false;   // 地獄的金錢補貼（收入 +20%、訓練 +3%）：2026/12/09 拿掉，改靠電腦變聰明
+const hellAI = (L, t, f) => (L.aiT ? L.aiT[t] >= 2 : (L.diff || 0) >= 2 && t !== L.human) && !(f && L.aiOff && L.aiOff.includes(f));   // 地獄：電腦更聰明（每場對位名單、補最弱環節、關鍵打席戰術、投資設施）
 /* 豪華稅（中職、夢幻台灣大聯盟；MLB 不用）：原本的月薪上限變成「稅線」，可以超過但要繳稅；硬上限＝稅線 ×1.5；開季選秀還是硬預算 */
 const LUX = LG.luxTax ? { hard: 1.5, tiers: [[0.1, 0.5], [0.2, 1], [Infinity, 1.5]] } : null;   // 超過稅線 0–10% 的部分課 50%、10–20% 課 100%、20% 以上課 150%
 const luxOn = L => !!LUX && !(L.phase === 'draft' && L.draft && L.draft.kind === 'main');
@@ -602,11 +604,12 @@ function buildGame(L, g, humanSlots) {
   s.intel = teams.map(t => { const f = L.teams[t].fac || {}; return { p: !!f.ip, b: !!f.ib }; });   // 情蒐小組
   s.season = { gm: gmOf(L), day: L.day, kind: g.kind, noGhost: g.kind === 'po' && !!LG.poNoGhost, teams, year: L.year, sta: {}, cheer: teams.map(t => !NO_CHEER && !!L.teams[t].cheer), seat: teams.map(t => !!(L.teams[t].fac && L.teams[t].fac.seat)) };   // 啦啦隊：開賽前決定
   s.human = humanSlots || [false, false];
+  s.season.hell = teams.map((t, i) => !s.human[i] && hellAI(L, t, 'tac')); if (L.aiOff) s.season.hOff = L.aiOff;   // 地獄電腦：關鍵打席的戰術
   s.tac = teams.map(t => smartT(L, t) ? smartTac(L, t) : (L.teams[t].tac || null));   // 模擬戰術；困難以上的電腦用最佳化的戰術
-  const PL = E.PLmap();
+  const PL = E.PLmap(), sps = teams.map(t => pickStarter(L, t));
   teams.forEach((t, i) => {
-    const T = L.teams[t], sp = pickStarter(L, t);
-    const lu = gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
+    const T = L.teams[t], sp = sps[i];
+    const lu = (hellAI(L, t, 'lu') && !s.human[i] && hellLineup(L, t, sps[1 - i], L.teams[teams[1 - i]])) || gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
     const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id));
     (s.season.nine || (s.season.nine = []))[i] = nine;
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2 * staCost(L, t, id, false));
@@ -635,6 +638,36 @@ function buildGame(L, g, humanSlots) {
 function injured(L, id) { return !!(L.inj && L.inj[id] > 0); }
 const STREAK_MAX = 10, REST_AT = 8;   // 野手連續先發超過 10 場就有機會累到受傷；自動輪休從 8 場開始
 function autoRest(L, t) { const T = L.teams[t]; return t !== L.human || !T.tac || T.tac.rest !== -1; }   // 自動輪休：電腦一定開；玩家預設開
+/* ---------- 地獄電腦：每場依對手先發排名單 ----------
+   打席期望值（得分價值）：照比賽規則把兩顆骰子 100×100 種結果全算出來——第一顆骰 r1−控球+技巧 落在投手結果表哪一區（三振、四壞、各守位），
+   第二顆骰 r2−球威+力量 跟那個守位守備員的範圍比（範圍內出局、低於範圍一壘安打、高於範圍長打、100 以上全壘打），再乘上每種結果的得分價值 */
+const paEV = (b, p, rng) => E.paEV(b, p, rng);
+const formed = (L, id) => { const p = L.pl[id], f = L.form && L.form[id]; if (!f || f.lv === 3) return p; const q = Object.assign({}, p, { tb: p.tb }); formFx(q, f.lv - 3); return q; };   // 套上今天的手感
+const POS_SHARE = { C: 0.04, '1B': 0.09, '2B': 0.11, '3B': 0.09, SS: 0.11, LF: 0.12, CF: 0.13, RF: 0.12 };   // 大約多少比例的打席會打到這個守位
+function hellLineup(L, t, oppSP, oppT) {
+  const T = L.teams[t], bats = T.roster.filter(id => L.pl[id].kind === 'F' && !injured(L, id));
+  const P = formed(L, oppSP), OF = oppT.lu ? oppT.lu.field : {};
+  const rng = {}; for (const pos of E.POS) { const f = OF[pos] && L.pl[OF[pos]]; rng[pos] = f ? E.fieldRange(f, pos) : [10, 60]; }
+  const ev = {}; for (const id of bats) ev[id] = paEV(formed(L, id), P, rng) * 4.2;   // 一場約 4.2 個打席
+  const def = (id, pos) => { if (pos === 'DH') return 0; const q = formed(L, id), [lo, hi] = E.fieldRange(q, pos); return (hi - lo) * 0.028 * POS_SHARE[pos] * 10; };   // 守備範圍每 1 點一場約少失 0.028×比例 分
+  const tired = id => (L.streak && (L.streak[id] || 0) >= REST_AT ? 0.15 : 0);   // 連續先發太久：小扣分（還是可以上）
+  const val = (id, pos) => ev[id] + def(id, pos) - tired(id) - (pos === 'C' && !L.pl[id].pos.includes('C') ? 99 : 0);
+  // 貪婪先排，再用交換／換人局部最佳化
+  const field = {}, used = new Set();
+  for (const pos of ['C', 'SS', 'CF', '2B', '3B', 'RF', 'LF', '1B', 'DH']) {
+    const c = bats.filter(id => !used.has(id)).sort((a, b) => val(b, pos) - val(a, pos));
+    if (c[0]) { field[pos] = c[0]; used.add(c[0]); }
+  }
+  const slots = Object.keys(field), tot = () => slots.reduce((a, k) => a + val(field[k], k), 0);
+  for (let it = 0; it < 4; it++) { let imp = false;
+    for (const a of slots) for (const b of slots) if (a < b) { const x = field[a], y = field[b], before = val(x, a) + val(y, b), after = val(y, a) + val(x, b); if (after > before + 1e-6) { field[a] = y; field[b] = x; imp = true; } }
+    for (const a of slots) for (const id of bats) if (!Object.values(field).includes(id) && val(id, a) > val(field[a], a) + 1e-6) { field[a] = id; imp = true; }
+    if (!imp) break; }
+  if (slots.length < 9) return null;
+  const s9 = slots.map(k => field[k]).sort((a, b) => ev[b] - ev[a]);
+  const order = [s9[1], s9[0], s9[2], s9[3], s9[4], s9[5], s9[6], s9[7], s9[8]];   // 最強的兩位放 1、2 棒，接著依期望值
+  return { field, order };
+}
 function gameLineup(L, t) {
   const T = L.teams[t], lu = T.lu;
   // 自動輪休：連續先發 10 場以上的人，每場最多休 1 位（休最久的那位，板凳要有人能頂）
@@ -716,7 +749,7 @@ function recordGame(L, s) {
   g.teams.forEach((t, i) => { for (const k in rev[i].parts) { if (k === 'cheerCost') finAdd(L, t, 'o', 'cheer', -rev[i].parts[k]); else finAdd(L, t, 'i', PART_CAT[k] || 'bat', rev[i].parts[k]); } const fc = L.teams[t].fcur; fc.g++; if (s.result.winner === i) fc.w++; });
   // 收入分享：每場表現收入的 20% 繳進聯盟基金，每月平均分給六隊
   g.teams.forEach((t, i) => { const sh = r1(rev[i].gross * SHARE); rev[i].share = sh; finAdd(L, t, 'o', 'share', sh); L.teams[t].cash = r1(L.teams[t].cash - sh); L.pool = r1((L.pool || 0) + sh); });
-  g.teams.forEach((t, i) => { if (hellT(L, t)) { const b = r1(rev[i].gross * 0.2); rev[i].total = r1(rev[i].total + b); finAdd(L, t, 'i', 'diff', b); } });
+  g.teams.forEach((t, i) => { if (HELL_BONUS && hellT(L, t)) { const b = r1(rev[i].gross * 0.2); rev[i].total = r1(rev[i].total + b); finAdd(L, t, 'i', 'diff', b); } });
   g.teams.forEach((t, i) => { const T = L.teams[t]; T.cash = Math.round((T.cash + rev[i].total) * 10) / 10; T.earn = (T.earn || 0) + rev[i].total; (T.revH = T.revH || []).push(rev[i].gross); if (T.revH.length > 20) T.revH.shift(); });
   if (g.kind === 'reg') {
     const recs = [L.rec.year, L.day < HALF ? L.rec.h1 : L.rec.h2];
@@ -923,7 +956,7 @@ function train(L, t, skip) {
     if (!tier) continue;
     const a = T.train[id] || (t !== L.human ? cpuTrainPick(L, p) : p.kind === 'F' ? 'sk' : 'ctl');
     let cur = a === 'rng' ? (p.hi - p.lo) / 2 : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] : p[a];
-    const hellUp = hellT(L, t) ? 0.03 : 0;   // 地獄：電腦球員訓練進步機會較高
+    const hellUp = HELL_BONUS && hellT(L, t) ? 0.03 : 0;   // 地獄：電腦球員訓練進步機會較高
     const pot = p.pot && p.pot >= L.year;   // 新秀潛力：進步機會 ×1.5，偶爾一次 +2
     const [up, down] = ageRates(p.age || 28, trainUp(L, p, a, cur) * (pot ? 1.5 : 1) + hellUp, 0);
     const r = rnd(L); let d = r < up ? (pot && rnd(L) < 0.15 ? 2 : 1) : r < up + down ? -1 : 0;
@@ -1246,7 +1279,7 @@ function weakSpot(L, t) {
   for (const id of T.rot || []) { const v = talent(L, id) - 75; if (!best || v < best.v) best = { kind: 'P', pos: 'SP', id, v }; }
   return best;
 }
-const fits = (L, id, w) => { const p = L.pl[id]; return w.kind === 'P' ? p.kind === 'P' && spOK(L, id) : p.kind === 'F' && (w.pos === 'DH' || p.pos.includes(w.pos)); };
+const fits = (L, id, w) => { const p = L.pl[id]; return w.kind === 'R' ? p.kind === 'P' : w.kind === 'P' ? p.kind === 'P' && spOK(L, id) : p.kind === 'F' && (w.pos === 'DH' || p.pos.includes(w.pos)); };
 /* t 想要 o 的 x：找出 t 最划算、o 也願意的條件 */
 function buildOffer(L, t, o, x, human) {
   const T = L.teams[t], mine = T.roster.filter(id => L.pl[id].trd !== L.year && id !== x);
@@ -1275,10 +1308,44 @@ function shopFor(L, t, pool) {   // 依弱點挑一個目標
   return null;
 }
 const POS_N = { C: 'catcher', '1B': 'first baseman', '2B': 'second baseman', '3B': 'third baseman', SS: 'shortstop', LF: 'left fielder', CF: 'center fielder', RF: 'right fielder', DH: 'DH', SP: 'starting pitcher' };
+/* 地獄電腦：每週跟全聯盟比，找出自己最弱的守位、先發輪值、牛棚王牌，優先用自由球員補，再找電腦球隊交易 */
+function hellWeak(L, t) {
+  const lg = {}, add = (k, v) => (lg[k] = lg[k] || []).push(v);
+  const bp = T => T.roster.filter(id => L.pl[id].kind === 'P' && !(T.rot || []).includes(id) && !injured(L, id)).sort((a, b) => talent(L, b) - talent(L, a))[0];
+  L.teams.forEach(T => { if (!T.lu) return; for (const k of E.SLOTS) if (T.lu.field[k]) add(k, talent(L, T.lu.field[k])); for (const id of T.rot || []) add('SP', talent(L, id)); const r = bp(T); if (r) add('RP', talent(L, r)); });
+  const avg = k => (lg[k] || [0]).reduce((a, b) => a + b, 0) / Math.max(1, (lg[k] || []).length);
+  const T = L.teams[t], out = [];
+  if (!T.lu) return out;
+  for (const k of E.SLOTS) { const id = T.lu.field[k]; if (id) out.push({ kind: 'F', pos: k, id, v: talent(L, id) - avg(k) }); }
+  for (const id of T.rot || []) out.push({ kind: 'P', pos: 'SP', id, v: talent(L, id) - avg('SP') });
+  const r = bp(T); if (r) out.push({ kind: 'R', pos: 'RP', id: r, v: talent(L, r) - avg('RP') });
+  return out.sort((a, b) => a.v - b.v);
+}
+function hellShop(L, t) {
+  if (!hellAI(L, t, 'shop') || !acqOK(L, t)) return;
+  const T = L.teams[t];
+  for (const w of hellWeak(L, t).slice(0, 2)) {
+    if (w.v > -3) break;   // 已經不輸聯盟平均太多
+    const cur = talent(L, w.id), kind = w.kind === 'F' ? 'F' : 'P';
+    // 1. 自由球員：比現在的人好 6 以上、簽得下（必要時放掉同類型最弱的板凳）
+    const fa = L.free.filter(id => fits(L, id, w) && talent(L, id) > cur + 6 && !(L.relWeek && L.relWeek[id] === weekOf(L.day)) && !(L.pl[id].fr && foreignCnt(L, t) >= FOREIGN_MAX) && T.cash > L.sal[id] * 4 + 300).sort((a, b) => talent(L, b) - talent(L, a));
+    for (const x of fa.slice(0, 3)) {
+      if (cntK(L, t, kind) >= (kind === 'F' ? TGTF : TGTP) || payroll(L, t) + L.sal[x] > capFor(L, t)) {
+        const keep = new Set([...Object.values(T.lu.field), ...(T.rot || [])]);
+        const cut = T.roster.filter(id => L.pl[id].kind === kind && !keep.has(id) && !(kind === 'F' && L.pl[id].pos.includes('C') && T.roster.filter(y => L.pl[y].pos && L.pl[y].pos.includes('C')).length <= 2)).sort((a, b) => talent(L, a) - talent(L, b))[0];
+        if (!cut || talent(L, cut) >= talent(L, x) - 6 || payroll(L, t) - L.sal[cut] + L.sal[x] > capFor(L, t)) continue;
+        release(L, t, cut);
+        if (signFree(L, t, x)) { addNews(L, `${T.name} release ${L.pl[cut].n} and sign free agent ${L.pl[x].n} to upgrade at ${POS_N[w.pos] || 'relief pitcher'}`); autoLineup(L, t); return; }
+      } else if (signFree(L, t, x)) { addNews(L, `${T.name} sign free agent ${L.pl[x].n} to upgrade at ${POS_N[w.pos] || 'relief pitcher'}`); autoLineup(L, t); return; }
+    }
+    // （試過主動找電腦球隊交易：模擬勝率反而下降約 3%，交易交給一般的電腦交易流程）
+  }
+}
 /* 每週：電腦之間交易、電腦找玩家談 */
 function cpuTradeWeek(L) {
   freshTal();
   if (L.offer) { L.offer = null; }
+  if (L.phase === 'regular' && L.day >= 8) TIDX().forEach(t => { if (t !== L.human) hellShop(L, t); });
   if (!tradeOpen(L) || L.phase !== 'regular' || L.day < 8) return;
   L.trN = L.trN || {}; const n = L.trN[L.year] || 0;
   if (n < 8 && rnd(L) < 0.3) {
@@ -1595,10 +1662,37 @@ function sellStar(L, t) {
   }
   return false;
 }
+function hellInvest(L, t, wk) {   // 地獄電腦：錢夠就有計畫地投資（保留一個月薪水＋$60M的安全存款）
+  const T = L.teams[t], spare = () => T.cash - (wk * 4 + 600);
+  const young = id => L.pl[id].sc + Math.max(0, 30 - (L.pl[id].age || 28)) * 3;
+  // 1. 教練：缺的先補，再把低階換成高階（一季薪水 ≈ 週薪 × 26，至少要留得起半季）
+  for (const kind of ['bat', 'pit', 'fld', 'con', 'run']) {
+    const cur = coachOf(T.coach[kind]);
+    const c = COACHES.filter(c => c.kind === kind && coachTaken(L, c.id) < 0 && (!cur || c.st > cur.st) && c.pay * 13 < spare()).sort((a, b) => b.st - a.st || (kind === 'bat' ? (b.spec === 'pw') - (a.spec === 'pw') : 0))[0];
+    if (c) { if (cur) fireCoach(L, t, kind); hireCoach(L, t, c.id); }
+  }
+  // 2. 醫療團隊、情蒐小組
+  if (!T.fac.med && spare() > 900) buildFac(L, t, 'med');
+  for (const k of ['ip', 'ib']) if (!T.fac[k] && spare() > 1200) buildFac(L, t, k);
+  // 3. 器材：恢復艙給輪值，重訓／打擊機給年輕主力
+  const nRot = Math.min((T.rot || []).length, 5);
+  while ((T.eq.spa || 0) < nRot && spare() > 600 && buyEq(L, t, 'spa'));
+  while ((T.eq.gym || 0) < 4 && spare() > 800 && buyEq(L, t, 'gym'));
+  while ((T.eq.bat || 0) < 3 && spare() > 800 && buyEq(L, t, 'bat'));
+  if (spare() > 2500 && !T.fac.seat) buildFac(L, t, 'seat');
+  T.eqA.spa = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => (T.rot.includes(b) - T.rot.includes(a)) || L.pl[b].sc - L.pl[a].sc).slice(0, T.eq.spa || 0);
+  T.eqA.gym = T.roster.filter(id => (L.pl[id].age || 28) <= 30).sort((a, b) => young(b) - young(a)).slice(0, T.eq.gym || 0);
+  T.eqA.bat = T.roster.filter(id => L.pl[id].kind === 'F' && (L.pl[id].age || 28) <= 30 && !T.eqA.gym.includes(id)).sort((a, b) => young(b) - young(a)).slice(0, T.eq.bat || 0);
+  const vets = T.roster.filter(id => (L.pl[id].age || 28) >= 33).sort((a, b) => L.pl[b].sc - L.pl[a].sc);
+  if (!(T.eq.frz || 0) && vets.length && L.pl[vets[0]].sc >= 85 && spare() > 1500) buyEq(L, t, 'frz');
+  T.eqA.frz = vets.slice(0, T.eq.frz || 0);
+}
 function cpuMgmt(L, t) {   // 電腦球隊：有錢就蓋設備、請教練，缺錢就砍；啦啦隊看最近收入
   const T = L.teams[t], wk = payroll(L, t) / 4;
   if (T.cash < wk * 2) {
     // 缺錢的處理在 cpuManage：先關啦啦隊、拆設備，最後才砍教練
+  } else if (hellAI(L, t, 'inv') && T.cash > wk * 4 + 600) {
+    hellInvest(L, t, wk);
   } else if (T.cash > 900) {
     const ek = ['spa', 'gym', 'bat'][ri(L, 3)];   // 有錢才買，最多各 2 套，保守一點
     if (T.cash > 1500 && (T.eq[ek] || 0) < 2 && rnd(L) < 0.2) buyEq(L, t, ek);

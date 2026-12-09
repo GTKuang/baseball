@@ -148,6 +148,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/09', 'Hell difficulty computer teams are smarter now: they adjust the lineup and batting order for each opposing starter and player form, use pinch hitters and defensive replacements late in close games, save the best reliever for high-leverage spots, upgrade their weakest position with free agents every week, and invest in coaches and equipment when they have cash to spare ; the Hell money bonus (20 percent more revenue per game and better training odds) is gone, so the difficulty now comes from the computer brains alone (in simulations they still win about 10 percent more often than Hard computer teams)'],
   ['2026/12/09', 'When you manage a season game yourself, the bullpen is no longer restricted: rotation starters and tired pitchers can all come in from the pen (low stamina means a short outing, your call)'],
   ['2026/12/09', 'The pitching change window now has two buttons: Back to field closes it and keeps any warm-ups you ordered; Cancel undoes the warm-ups and sit-downs you did in the window'],
   ['2026/12/09', 'Season games now show real stamina points for pitchers: a reliever shows his actual stamina (e.g. 26/26) and loses 3 per batter, instead of being converted into batters he can face'],
@@ -1289,7 +1290,7 @@ function vTrade() {
     ${playerBrowser()}
     <div class="card"><h3>League transactions</h3>${hist}</div>`;
 }
-const DIFF_DESC = ['Normal: the computer drafts, manages and plays the usual way.', 'Hard: the computer drafts smarter (it knows Power pays off most in this game and fills positions), sets better lineups, prioritizes young players in special training and optimizes in-game tactics; your trade proposals need to give it 5% more value.', 'Hell: everything in Hard, plus computer teams earn 20% more per game and their players improve more often in training; your trade proposals need to give it 10% more value.'];
+const DIFF_DESC = ['Normal: the computer drafts, manages and plays the usual way.', 'Hard: the computer drafts smarter (it knows Power pays off most in this game and fills positions), sets better lineups, prioritizes young players in special training and optimizes in-game tactics; your trade proposals need to give it 5% more value.', 'Hell: everything in Hard, and the computer manages smarter: it sets each lineup against the opposing starter and player form, uses pinch hitters in key at-bats, brings in better gloves when protecting a late lead, saves its best reliever for high-leverage spots, finds its weakest position every week and upgrades it with free agents, and hires coaches and buys equipment on a plan when it has cash to spare. Computer teams get no extra money; your trade proposals need to give it 10% more value.'];
 /* 模擬戰術 */
 const TACS = [
   ['st', '🏃 Stealing', ['Conservative', 'Balanced', 'Aggressive'], ['Steal only at 80%+ success, almost never caught', 'Steal at 70%+ success', 'Run at 60%, double steals too; good for fast teams, but more caught stealing']],

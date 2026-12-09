@@ -378,12 +378,14 @@ function prePA(s) {
     s.pInj = wait;
   }
   const d = defT(s), o = offT(s), D = s.teams[d];
+  if (!s.human[d] && hellOn(s, d, 'ds')) hellDefSub(s, d);
   if (!s.human[d]) cpuPitching(s, d);
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
   if (!s.human[d] && cpuIBB(s)) { s.pending = { type: 'offense', team: o, options: [] }; ibb(s); return; }
   s.focusArm = !s.human[d] && cpuFocus(s, d) ? d : null;   // 專注投球只對這一位打者
   if (!s.human[d]) cpuBullpen(s, d);
   if (!s.human[o]) cpuPinchRun(s, o);
+  if (!s.human[o] && hellOn(s, o, 'ph')) hellPinchHit(s, o);
   s.pending = { type: 'offense', team: o, options: offenseOptions(s) };
 }
 function offenseOptions(s) {
@@ -1271,6 +1273,76 @@ function swapPositions(s, t, a, b) {
 
 /* ---------- 電腦 AI ---------- */
 function closeGame(s) { const o = offT(s), best = Math.max(...s.active.filter(t => t !== o).map(t => s.score[t])); return Math.abs(s.score[o] - best) <= 1; }
+const RV = { K: -0.29, O: -0.26, BB: 0.31, S: 0.46, D: 0.77, H: 1.40 };
+function paEV(b, p, rng) {
+  const tb = p.tb; let ev = 0;
+  for (let r1 = 1; r1 <= 100; r1++) {
+    const d1 = r1 - p.ctl + b.sk;
+    if (d1 <= 0 || d1 <= tb.K[1]) { ev += RV.K; continue; }
+    let poss, extra = 0;
+    if (d1 > 100) { poss = ['LF', 'CF', 'RF']; extra = d1 - 100; }
+    else if (d1 >= tb.BB[0]) { ev += RV.BB; continue; }
+    else { const q = POS.find(z => tb[z][0] <= d1 && d1 <= tb[z][1]); if (!q) { ev += RV.O; continue; } poss = [q]; }
+    let sub = 0;
+    for (const pos of poss) {
+      const [lo, hi] = rng[pos] || [10, 60], inf = pos === 'C' || pos === '1B' || pos === '2B' || pos === '3B' || pos === 'SS';
+      for (let r2 = 1; r2 <= 100; r2++) {
+        const d2 = r2 - p.vel + b.pw + extra;
+        if (r2 === 100 || d2 >= 100) sub += pos === 'C' ? RV.S : inf ? RV.D : RV.H;
+        else if (d2 <= 0 || (d2 >= lo && d2 <= hi)) sub += RV.O;
+        else if (d2 < lo) sub += RV.S;
+        else sub += inf ? RV.S : RV.D;
+      }
+    }
+    ev += sub / 100 / poss.length;
+  }
+  return ev / 100;
+}
+const POS_SHARE = { C: 0.04, '1B': 0.09, '2B': 0.11, '3B': 0.09, SS: 0.11, LF: 0.12, CF: 0.13, RF: 0.12 };   // 大約多少比例的打席會打到這個守位
+const hellOn = (s, t, f) => !!(s.season && s.season.hell && s.season.hell[t]) && !(f && s.season.hOff && s.season.hOff.includes(f));
+function defRng(s, d) { const F = s.teams[d].field, r = {}; for (const pos of POS) { const f = F[pos] && PL[F[pos]]; r[pos] = f ? fieldRange(f, pos) : [10, 60]; } return r; }
+const wid = (id, pos) => { if (pos === 'DH') return 0; const [lo, hi] = fieldRange(PL[id], pos); return hi - lo; };
+const leadOf = (s, t) => s.score[t] - Math.max(...TEAMS(s).filter(u => u !== t).map(u => s.score[u]));
+function hiLev(s, t) {   // 高槓桿：七局以後比分差 2 分以內，或六局以後得點圈有人、差 1 分以內
+  const l = Math.abs(leadOf(s, t));
+  return (s.inning >= 7 && l <= 2) || (s.inning >= 6 && l <= 1 && (s.bases[1] || s.bases[2]));
+}
+function hellRP(s, t, pool) {   // 地獄電腦：最強的後援留給高槓桿，差距大的時候用較弱的
+  const P = pool.slice().sort((a, b) => PL[b].sc - PL[a].sc);
+  if (P.length <= 1 || hiLev(s, t)) return P[0];
+  const l = leadOf(s, t);
+  if (l >= 4 || l <= -3) return P[P.length - 1];
+  return P[Math.min(1, P.length - 1)];   // 中等：第二好的
+}
+function hellPinchHit(s, o) {   // 地獄電腦：關鍵打席派代打（比較這一個打席的期望值，扣掉之後守備變差的代價）
+  if (s.inning < 7) return;
+  const lead = leadOf(s, o); if (lead > 1 || lead < -3) return;
+  const T = s.teams[o], d = defT(s), cur = curBatter(s), pos = Object.keys(T.field).find(k => T.field[k] === cur);
+  if (!pos || isPP(cur) || PL[cur].kind !== 'F') return;
+  const risp = s.bases[1] || s.bases[2], P = PL[s.teams[d].pitcher]; if (!P || !P.tb) return;
+  const rng = defRng(s, d), ev0 = paEV(PL[cur], P, rng), w = (risp ? 1.6 : 1) * (s.inning >= 9 ? 1.3 : 1);   // 得點圈、九局：這個打席更重要
+  const left = Math.max(0.5, 10 - s.inning) / 9;   // 剩下的比賽比例
+  let best = null, gain = 0.035;
+  for (const id of T.bench) {
+    const c = PL[id]; if (!c || c.kind !== 'F') continue;
+    if (pos === 'C' && !c.pos.includes('C')) continue;
+    const g = (paEV(c, P, rng) - ev0) * w - (pos === 'DH' ? 0 : (wid(cur, pos) - wid(id, pos)) * 0.028 * POS_SHARE[pos] * 10 * left);
+    if (g > gain) { gain = g; best = id; }
+  }
+  if (best) substitute(s, o, T.order.indexOf(cur), best);
+}
+function hellDefSub(s, d) {   // 地獄電腦：後段領先，換上守備好的板凳
+  if (s.inning < 8 || s.outs || s.bases.some(Boolean)) return;
+  const lead = leadOf(s, d); if (lead < 1 || lead > 3) return;
+  const T = s.teams[d];
+  for (const pos of ['SS', 'CF', '2B', '3B', 'LF', 'RF', '1B']) {
+    const cur = T.field[pos]; if (!cur || isPP(cur)) continue;
+    const c = T.bench.filter(id => PL[id] && PL[id].kind === 'F' && wid(id, pos) >= wid(cur, pos) + 10).sort((a, b) => wid(b, pos) - wid(a, pos))[0];
+    if (!c) continue;
+    const dg = (wid(c, pos) - wid(cur, pos)) * 0.028 * POS_SHARE[pos] * 10 * (10 - s.inning) / 9, ol = Math.max(0, (PL[cur].sk + PL[cur].pw * 1.75) - (PL[c].sk + PL[c].pw * 1.75)) * 0.003;
+    if (dg > ol + 0.01) substitute(s, d, T.order.indexOf(cur), c);
+  }
+}
 /* 季賽戰術（模擬時電腦照玩家設定）：1 積極、0 平衡、-1 保守 */
 const TEST = {};
 const tac = (s, t, k) => (s.tac && s.tac[t] && s.tac[t][k]) || 0;
@@ -1285,7 +1357,7 @@ function cpuPitching(s, t) {
   if (T.bf >= hook && T.pen.length) {
     const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)), pool = rp.length ? rp : T.pen;   // 輪值投手最後才拿來後援
     const W = (s.warm && s.warm[t]) || {}, hot = pool.filter(id => W[id] && !W[id].need);
-    const best = (hot.length ? hot : pool).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
+    const best = hellOn(s, t, 'rp') && !hot.length ? hellRP(s, t, pool) : (hot.length ? hot : pool).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
     changePitcher(s, t, best);
   }
 }
@@ -1299,7 +1371,7 @@ function cpuBullpen(s, t) {
   if (need) {
     if (Object.keys(W).length) return;
     const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)), pool = rp.length ? rp : T.pen;
-    warmUp(s, t, pool.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]);
+    warmUp(s, t, hellOn(s, t, 'rp') ? hellRP(s, t, pool) : pool.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]);
   } else for (const id in W) if (W[id].ready >= WARM_KEEP) sitDown(s, t, id);   // 快要再扣體力了，而且暫時用不到
 }
 function cpuPinchRun(s, t) {
@@ -1527,7 +1599,7 @@ function summary(s) {      // 給後台的精簡紀錄
 }
 
 const api = { TEST, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
-  act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
+  act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, paEV, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);
