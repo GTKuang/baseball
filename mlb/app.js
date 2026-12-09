@@ -148,6 +148,10 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/09', 'League finances in the Financials report now sit at the top with more columns (cash, payroll, revenue, expenses, net, payroll share of revenue, payroll per win); tap a team name to open that team full financial report'],
+  ['2026/12/09', 'Roster and Training is now split into two tabs: Lineup and defense (lineup, hitters, training notes) and Pitching staff (pitchers, rotation, start today, stamina notes), so you no longer scroll far down for pitchers; Change next to Our starter opens the pitching tab'],
+  ['2026/12/09', 'New season bonuses for special games: no-hitter, perfect game (extra on top), hitting for the cycle, three homers in a game and 10 strikeouts in a game; no-hitters, perfect games, cycles and four-homer games also make the league news'],
+  ['2026/12/09', 'Fix: on an infield single to the right side (first or second base), a runner on second now moves up to third even when not forced, the same as on a right-side groundout'],
   ['2026/12/08', 'Roster and Training lineup card now shows how to use it at the top: on a phone, tap a player, then tap the target (swap positions, substitute, change batting order); once selected it shows who is picked'],
   ['2026/12/08', 'Fix: the season draft and market player lists no longer jump back to the top after a warning or a pick; they stay where you were'],
   ['2026/12/08', 'New Team comparison tab under Standings: runs scored and allowed, AVG, OBP, SLG, home runs, steals, ERA, opponent AVG, strikeouts, walks and fielding for every team side by side, best numbers in gold, plus style tags (Power, Speed, Pitching, Defense and more) based on league rank'],
@@ -689,6 +693,7 @@ function revCard(s, i) {
   add('First-AB home run', r.leadhr, P.leadhr, r.parts.leadhr); add('Runs', r.run, P.run, r.parts.run); add('Steals', r.sb, P.sb, r.parts.sb);
   add('K', r.k, P.k, r.parts.k); add('Double plays', r.dp, P.dp, r.parts.dp); add('1-2-3 innings', r.p123, P.p123, r.parts.p123); add('Quality start', null, P.qs, r.parts.qs);
   add('Walk-off', null, 0, r.parts.walkoff); add('Grand slam', r.gslam, 0, r.parts.gslam); add('3-hit game', r.multi3, 0, r.parts.multi3); add('Multi-homer game', r.multihr, 0, r.parts.multihr);
+  add('🏆 Perfect game', null, 0, r.parts.perfect); add('🚫 No-hitter', null, 0, r.parts.nohit); add('🔄 Cycle', r.cycle, 0, r.parts.cycle); add('3-homer game', r.hr3, 0, r.parts.hr3); add('10-K game', r.k10, 0, r.parts.k10);
   add('Complete game', null, 0, r.parts.cg); add('Shutout', null, 0, r.parts.sho); add('Save', null, 0, r.parts.save); add('Caught stealing', r.cs, 0, r.parts.cs); add('Runner out at home', r.hout, P.hout, r.parts.hout); add('Runner thrown out', r.tout, P.tout, r.parts.tout); add('Diving catch', r.dive, P.dive, r.parts.dive); add('Scoreless innings', r.hold, P.hold, r.parts.hold); add('Big comeback', null, 0, r.parts.comeback); add('Extra-inning win', null, 0, r.parts.xwin);
   if (r.cheer) { add('📣 Cheer squad doubles revenue', null, 0, r.parts.cheer); add('📣 Cheer squad fee', null, 0, r.parts.cheerCost); }
   return `<div class="card revc"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Gate revenue</h3><b class="money">${$M(r.total)}</b></div><div class="revi">${it.join('')}</div></div>`;
@@ -989,7 +994,7 @@ function vSHub() {
     const opp = g.a === me ? g.h : g.a, home = g.h === me, sp = S.nextStarter(L, me), osp = S.nextStarter(L, opp);
     const kind = g.kind === 'po' ? (L.playoff.mlb ? S.poName(L, L.playoff.ser.find(x => x.id === g.sid)) : L.playoff.ts ? 'Taiwan Series' : 'Playoff challenge series') : g.kind === 'tb' ? 'Half-season tiebreaker' : `Game ${L.day % S.LG.series + 1} of ${S.LG.series}`;
     next = `<div class="card nextg"><h3>Today: ${kind}</h3><p style="font-size:18px">${home ? `Home vs <b>${TN(opp)}</b> (you bat last)` : `At <b>${TN(opp)}</b> (you bat first)`}</p>
-    <p class="mute">Our starter: ${esc(L.pl[sp].n)} (stamina ${L.sta[sp]}/${L.pl[sp].mx}${myT().todaySP === sp ? ', your pick' : ''})<button class="ghost" style="min-height:30px;padding:2px 10px;font-size:13px;margin:0 6px" data-act="sv" data-v="roster">Change</button> · their starter: ${esc(L.pl[osp].n)} (stamina ${L.sta[osp]}/${L.pl[osp].mx})</p>
+    <p class="mute">Our starter: ${esc(L.pl[sp].n)} (stamina ${L.sta[sp]}/${L.pl[sp].mx}${myT().todaySP === sp ? ', your pick' : ''})<button class="ghost" style="min-height:30px;padding:2px 10px;font-size:13px;margin:0 6px" data-act="spitch">Change</button> · their starter: ${esc(L.pl[osp].n)} (stamina ${L.sta[osp]}/${L.pl[osp].mx})</p>
     <p class="mute" style="margin:0 0 8px">${S.LG.noCheer ? '' : `📣 Cheer squad: ${myT().cheer ? '<b>on</b> (revenue ×2 this game, fee ' + $M(S.CHEER_COST) + ')' : 'off'} · `}🧠 Sim tactics: ${TACS.filter(x => x[0] !== 'rest').map(([k, n, ls]) => ls[((myT().tac || {})[k] || 0) + 1]).join('・')} <button data-act="gotac">Adjust</button></p>
     <div class="row"><button class="go" data-act="splay" ${busy ? 'disabled' : ''}>Manage it myself</button><button data-act="ssim" data-v="1" ${busy ? 'disabled' : ''}>Sim today</button>
     ${L.phase === 'regular' ? `<button data-act="ssim" data-v="week" ${busy ? 'disabled' : ''}>Sim to end of week</button><button data-act="ssim" data-v="month" ${busy ? 'disabled' : ''}>Sim a month</button><button data-act="ssim" data-v="half" ${busy ? 'disabled' : ''}>Sim to the end of the ${L.day < S.HALF ? 'first half' : 'season'}</button>` : `<button data-act="ssim" data-v="po" ${busy ? 'disabled' : ''}>Sim the whole postseason</button>`}</div>
@@ -1084,10 +1089,10 @@ function plChart(rows) {
   return `<svg class="fchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly income and expenses">${g}</svg>`;
 }
 function finCard() {
-  const L = G.L, me = L.human, T = myT(), S0 = S, all = (T.fin || []);
+  const L = G.L, me = L.human, vt = G.fteam != null && G.fteam < L.teams.length ? G.fteam : me, T = L.teams[vt], S0 = S, all = (T.fin || []);   // vt：正在看哪一隊（預設自己，可以點聯盟比較表看別隊）
   const scope = G.fscope || 'season';
   const rows = scope === 'season' ? all.filter(e => e.y === L.year && typeof e.wk === 'number') : all;
-  const head = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">📊 Financials</h2><div class="row">${[['season', `Season ${L.year}`], ['all', 'All seasons']].map(([k, t]) => `<button class="${scope === k ? 'go' : ''}" data-act="fscope" data-v="${k}">${t}</button>`).join('')}</div></div>`;
+  const head = `<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">📊 Financials${vt !== me ? `・<span class="gold">${TN(vt)}</span>` : ''}</h2><div class="row">${vt !== me ? `<button class="ghost" data-act="sfteam" data-v="${me}">Back to my team</button>` : ''}${[['season', `Season ${L.year}`], ['all', 'All seasons']].map(([k, t]) => `<button class="${scope === k ? 'go' : ''}" data-act="fscope" data-v="${k}">${t}</button>`).join('')}</div></div>`;
   if (!rows.length) return `<div class="card fin">${head}<p class="mute">The books close every week; after the first week you'll see your cash trend and a breakdown here.</p></div>`;
   const tot = side => { const o = {}; rows.forEach(e => { for (const k in e[side]) o[k] = (o[k] || 0) + e[side][k]; }); return o; };
   const I = tot('i'), O = tot('o'), ti = fsum(I), to = fsum(O), net = ti - to, n = rows.filter(e => typeof e.wk === 'number').length || 1;
@@ -1118,18 +1123,21 @@ function finCard() {
   const top = ros.slice().sort((a, b) => b.s - a.s).slice(0, 5).map(x => { const st = (L.stats || {})[x.id], line2 = !st ? '' : x.p.kind === 'P' ? (st.outs ? `${st.w || 0} W · ERA ${(st.r * 27 / st.outs).toFixed(2)}` : 'No games this season') : (st.ab ? `AVG ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} HR` : 'No games this season');
     return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(x.p.st || 1)}</span> <b>${esc(x.p.n)}</b>${FR(x.p) ? ' <span class="tag">Intl</span>' : ''} <span class="mute">${x.p.kind === 'P' ? 'pitchers' : 'Hitters'}${line2 ? '・' + line2 : ''}</span></div><div class="num">${$M(x.s)} <span class="mute">${Math.round(x.s / tot0 * 100)}%</span></div></div>`; }).join('');
   const struct = `<div class="grid2"><div>${split('Hitters vs pitchers', ['Hitters', sumBy(x => x.p.kind === 'F')], ['pitchers', sumBy(x => x.p.kind === 'P')])}${S.LG.intl ? '' : split('Domestic vs international', ['Domestic', sumBy(x => !x.p.fr)], ['Intl', sumBy(x => x.p.fr)])}
-    <p class="mute sm">Payroll ${$M(Math.round(tot0))}${S0.LUX ? ` / luxury tax line ${$M(S0.curCap(L))} (hard cap ${$M(S0.hardCap(L))})${S0.luxTax(L, tot0) ? `); over the line, luxury tax each month: ${money(S0.luxTax(L, tot0))}` : ''}` : ` / cap ${$M(S0.curCap(L))}`}, actually paid each week: ${money(tot0 / 4)}. ${S0.LUX ? `Luxury tax paid this season: ${money(((myT().luxY || {})[L.year]) || 0)}. ` : ''}</p></div><div><h3 style="margin:0 0 6px">Top 5 salaries</h3><div class="plist">${top}</div></div></div>`;
-  // 聯盟比較：本季
+    <p class="mute sm">Payroll ${$M(Math.round(tot0))}${S0.LUX ? ` / luxury tax line ${$M(S0.curCap(L))} (hard cap ${$M(S0.hardCap(L))})${S0.luxTax(L, tot0) ? `); over the line, luxury tax each month: ${money(S0.luxTax(L, tot0))}` : ''}` : ` / cap ${$M(S0.curCap(L))}`}, actually paid each week: ${money(tot0 / 4)}. ${S0.LUX ? `Luxury tax paid this season: ${money(((T.luxY || {})[L.year]) || 0)}. ` : ''}</p></div><div><h3 style="margin:0 0 6px">Top 5 salaries</h3><div class="plist">${top}</div></div></div>`;
+  // 聯盟比較：本季（點球隊名看那隊的完整報表）
   const R = (L.rec && L.rec.year) || [];
-  const lg = L.teams.map((X, t) => { const rs = (X.fin || []).filter(e => e.y === L.year && typeof e.wk === 'number'); const a = rs.reduce((s2, e) => s2 + fsum(e.i), 0), o = rs.reduce((s2, e) => s2 + fsum(e.o), 0), r0 = R[t] || { w: 0, l: 0 };
-    return { t, a, o, pay: S0.payroll(L, t), cash: X.cash, w: r0.w, l: r0.l }; }).sort((x, y) => y.cash - x.cash);
-  const league = `<div class="tscroll"><table class="ftab"><thead><tr><th>Team</th><th>Record</th><th>Payroll</th><th>Income</th><th>Net</th><th>Cash</th></tr></thead><tbody>${lg.map(x => `<tr class="${x.t === me ? 'me' : ''}"><td>${TN(x.t)}</td><td class="num">${x.w}-${x.l}</td><td class="num">${$M(x.pay)}</td><td class="num">${$M(x.a)}</td><td class="num ${x.a - x.o < 0 ? 'neg' : 'pos'}">${fmtW(x.a - x.o)}</td><td class="num">${$M(x.cash)}</td></tr>`).join('')}</tbody></table></div>`;
-  return `<div class="card fin">${head}${kpis}
+  const lg = L.teams.map((X, t) => { const rs = (X.fin || []).filter(e => e.y === L.year && typeof e.wk === 'number'), cur = X.fcur || { i: {}, o: {} };
+    const a = rs.reduce((s2, e) => s2 + fsum(e.i), 0) + fsum(cur.i), o = rs.reduce((s2, e) => s2 + fsum(e.o), 0) + fsum(cur.o), r0 = R[t] || { w: 0, l: 0 };
+    const salp = rs.reduce((s2, e) => s2 + (e.o.salF || 0) + (e.o.salP || 0), 0) + (cur.o.salF || 0) + (cur.o.salP || 0), pay = S0.payroll(L, t);
+    return { t, a, o, pay, cash: X.cash, w: r0.w, l: r0.l, lux: S0.LUX ? S0.luxTax(L, pay) : 0, luxY: ((X.luxY || {})[L.year]) || 0, salp, eq: X.eq ? Object.values(X.eq).reduce((s2, v) => s2 + (+v || 0), 0) : 0 }; }).sort((x, y) => y.cash - x.cash);
+  const league = `<div class="tscroll"><table class="ftab lgfin"><thead><tr><th>Team</th><th>W-L</th><th>Cash</th><th>Payroll</th>${S0.LUX ? '<th>Tax / month</th><th>Tax paid</th>' : ''}<th>Revenue</th><th>Expenses</th><th>Net</th><th>Payroll / revenue</th><th>Payroll per win</th></tr></thead><tbody>${lg.map(x => `<tr class="${x.t === me ? 'me' : ''}${x.t === vt ? ' sel' : ''}"><td><button class="linkb" data-act="sfteam" data-v="${x.t}">${TN(x.t)}</button></td><td class="num">${x.w}-${x.l}</td><td class="num ${x.cash < 400 ? 'neg' : ''}">${$M(x.cash)}</td><td class="num ${x.lux ? 'tired' : ''}">${$M(x.pay)}</td>${S0.LUX ? `<td class="num ${x.lux ? 'tired' : ''}">${x.lux ? Math.round(x.lux) : '—'}</td><td class="num">${x.luxY ? Math.round(x.luxY) : '—'}</td>` : ''}<td class="num">${$M(x.a)}</td><td class="num">${$M(x.o)}</td><td class="num ${x.a - x.o < 0 ? 'neg' : 'pos'}">${fmtW(x.a - x.o)}</td><td class="num">${x.a ? Math.round(x.salp / x.a * 100) + '%' : '—'}</td><td class="num">${x.w ? $M(x.salp / x.w) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="mute sm">Tap a team name to see that team full financial report (cash trend, weekly income, income statement, payroll breakdown). Sorted by cash.</p>`;
+  return `<div class="card fin">${head}
+    <h3>League finances <span class="mute sm">Season ${L.year}</span></h3>${league}
+    ${kpis}
     <h3>Cash trend <span class="mute sm">cash after each week's books</span></h3>${cashChart(rows)}
     <h3>Weekly income and expenses <span class="mute sm"><i class="lg binc"></i>Income <i class="lg bout"></i>Expenses <i class="lg netk"></i>Net · hover or tap for details</span></h3>${plChart(rows)}
     <h3>Income statement</h3>${stmt}
-    <h3>Payroll breakdown <span class="mute sm">current roster</span></h3>${struct}
-    <h3>League finances <span class="mute sm">Season ${L.year}</span></h3>${league}</div>`;
+    <h3>Payroll breakdown <span class="mute sm">current roster</span></h3>${struct}</div>`;
 }
 /* ---------- 交易 ---------- */
 function statBrief(id) {
@@ -1432,16 +1440,22 @@ function vSRoster() {
       btn: `<button class="${T.todaySP === id ? 'go' : 'ghost'}" data-act="stoday" data-v="${id}">${T.todaySP === id ? '✓ Starting today' : 'Start today'}</button>${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="Move up in rotation">↑</button><button class="ghost" data-act="srotout" data-v="${id}">Out of rotation</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">Into rotation</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
   }).join('');
   const ok = S.lineupOK(L, t);
-  return `${luEditor(L, t, ok)}
-  <div class="grid2"><div class="card"><h3>About training</h3><p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
-  <p class="mute"><b>Pitcher stamina</b>: there are no fixed starters or relievers, it depends on how you use them. The rotation only sets the order of starters and can be changed at any time.<br>
+  const rt = G.rtab === 'P' ? 'P' : 'F';   // 分頁：調整守備打線／調整投手戰力
+  const nav = `<div class="row stabs msub">${[['F', `🏏 Lineup and defense`], ['P', `⚾ Pitching staff`]].map(([k, l]) => `<button class="${rt === k ? 'go' : ''}" data-act="srtab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (rt === 'P') return `${nav}
+  <p class="mute" style="margin:12px 0 0">Roster ${F.length + Ps.length} / limit ${S.MAXT} (at least ${S.MINF} position players and ${S.MINP} pitchers)</p>
+  <h3 style="margin-top:16px">Pitchers (${Ps.length}${LIM('P')})</h3><div class="plist">${pRows}</div>
+  <div class="card" style="margin-top:16px"><h3>Pitcher stamina and training</h3><p class="mute"><b>Pitcher stamina</b>: there are no fixed starters or relievers, it depends on how you use them. The rotation only sets the order of starters and can be changed at any time.<br>
   · Starting this game: −${S.STA_SP} per batter; in relief this game: −${S.STA_RP} more per batter. Bearing down costs another ${S.FOCUS_STA} per batter.<br>
   · Recovery depends on <b>his role in his last appearance</b>: after a start, +8 on the first day of rest, +10 on the second, +12 on the third and so on, reset if he pitches in between; after a relief outing, +14 a day. No recovery on a day he pitches. Maximum stamina ${S.STA_MAX}.<br>
   · The rotation goes in order; anyone without enough stamina (${S.isNewL(L) ? 'not yet back to 3/4 of his max, e.g. a 45-stamina ace needs 34' : 'below 20, or 3+ below his max'}) is skipped.</p>
-  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div></div>
+  <p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
+  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
+  return `${nav}${luEditor(L, t, ok)}
   <p class="mute" style="margin:12px 0 0">Roster ${F.length + Ps.length} / limit ${S.MAXT} (at least ${S.MINF} position players and ${S.MINP} pitchers)</p>
   <h3 style="margin-top:16px">Hitters (${F.length}${LIM('F')})</h3><div class="plist">${fRows}</div>
-  <h3 style="margin-top:16px">Pitchers (${Ps.length}${LIM('P')})</h3><div class="plist">${pRows}</div>`;
+  <div class="card" style="margin-top:16px"><h3>About training</h3><p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
+  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
 }
 /* 球員市場 */
 function vSMarket() {
@@ -1634,6 +1648,9 @@ function seasonClick(a, v) {
     case 'mgsub': G.msub = v; render(); return true;
     case 'seq': { const [k, op] = v.split(':'); if (op === 'buy') { if (!S.buyEq(G.L, G.L.human, k)) toast(' don\'t have enough cash'); } else if (G.eqAsk === k) { S.dropEq(G.L, G.L.human, k); G.eqAsk = null; } else G.eqAsk = k; saveL(); render(); return true; }
     case 'stv': G.stv = v; render(); return true;
+    case 'srtab': G.rtab = v; G.lsel = null; render(); return true;
+    case 'sfteam': G.fteam = +v; render(); return true;   // 財務報表：看哪一隊
+    case 'spitch': G.sv = 'roster'; G.rtab = 'P'; G.lsel = null; render(); return true;   // 總覽「換人」→ 直接到投手分頁
     case 'stsort': { const sv = G.sts; if (sv.k === v) sv.asc = !sv.asc; else { sv.k = v; sv.asc = ['era', 'whip', 'l', 'r', 'h', 'bb'].includes(v) && sv.kind === 'P'; } render(); return true; }
     case 'stmine': G.stmine = !G.stmine; render(); return true;
     case 'stq': G.stq = G.stq === false; render(); return true;
@@ -1742,7 +1759,7 @@ function render() {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
   } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
   // 重畫畫面時保留可捲動區塊（選秀名單、市場、板凳、表格等）的捲動位置：同一個畫面才還原，換畫面就從頭開始
-  const SCR = '.pool,.scroll,.bench,.tvb,.log,.modal .card', key = [v, G.sv, G.stv, G.sf && G.sf.kind, G.modal && G.modal.kind].join('|');
+  const SCR = '.pool,.scroll,.bench,.tvb,.log,.modal .card', key = [v, G.sv, G.rtab, G.stv, G.sf && G.sf.kind, G.modal && G.modal.kind].join('|');
   let keep = null; try { if (G.scrKey === key) keep = [...app.querySelectorAll(SCR)].map(e => e.scrollTop); } catch (e) { }
   app.innerHTML = html + modalView() + (G.toast ? `<div class="toast" role="status">${esc(G.toast)}</div>` : '');
   G.scrKey = key;

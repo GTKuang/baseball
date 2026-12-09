@@ -893,7 +893,12 @@ function finishPA(s) {
     case 'POP': addOut(s); return after(s);
     case 'FLY': addOut(s); if (c.hnr && OFp[pos]) hnrBack(s); return flyAfter(s);
     case 'GO': return groundOut(s);
-    case '1B_IF': bx.h++; px.h++; forceAdvance(s, bt, bt); return after(s);
+    case '1B_IF': {   // 內野安打：被迫進壘的跑者推進；右半邊（一壘、二壘方向）的滾地球，二壘跑者沒被迫也會推進到三壘（跟滾地球出局一樣）
+      bx.h++; px.h++;
+      const r2 = !b[0] && b[1] && !b[2] && (pos === '1B' || pos === '2B') ? b[1] : null;
+      forceAdvance(s, bt, bt);
+      if (r2) { s.bases[2] = r2; s.bases[1] = null; say(s, `${PL[r2].n} moves up to third on the ground ball to the right side`); }
+      return after(s); }
     case '1B_OF': case '1B_OVER': {
       bx.h++; px.h++; advanceAll(s, 1, bt);
       s.ctx.of = OFp[pos] ? pos : (HIT_DIR[pos] || pick(s, ['LF', 'CF', 'RF'])); s.ctx.hit = 1;
@@ -1442,6 +1447,27 @@ function topPitcher(s, t) {
   return best;
 }
 const ip = outs => `${Math.floor(outs / 3)}${outs % 3 ? '.' + (outs % 3) : ''}`;
+/* 單場特殊紀錄：無安打、完全比賽、完全打擊、三響砲、雙響砲、猛打賞、單場雙位數三振（兩隊對戰才算投手紀錄） */
+function feats(s) {
+  const out = [], T = TEAMS(s);
+  for (const i of T) {
+    const pit = Object.entries(s.box.pit[i] || {}), outs = pit.reduce((a, [, x]) => a + x.outs, 0), bf = pit.reduce((a, [, x]) => a + (x.bf || 0), 0);
+    if (s.n === 2) { const o = 1 - i, oh = Object.values(s.box.bat[o] || {}).reduce((a, x) => a + x.h, 0);
+      if (oh === 0 && outs >= 27) {   // 至少投滿 9 局、對手零安打；沒讓任何人上壘（面對打者數＝出局數）就是完全比賽
+        const perfect = bf === outs, who = pit.filter(([id]) => !isPP(id)).map(([id]) => id), solo = pit.length === 1;
+        out.push({ k: perfect ? 'perfect' : 'nohit', t: i, ids: who, solo, txt: `${solo ? PL[who[0]].n : who.map(id => PL[id].n).join(', ') + ' (combined)'}${perfect ? ' threw a perfect game' : ' threw a no-hitter'}` });
+      } }
+    for (const [id, x] of pit) if (!isPP(id) && x.k >= 10) out.push({ k: 'k10', t: i, ids: [id], txt: `${PL[id].n} had ${x.k} K` });
+    for (const [id, x] of Object.entries(s.box.bat[i] || {})) {
+      const t3 = x.t || 0, d2 = x.d - t3, s1 = x.h - x.d - x.hr;
+      if (s1 > 0 && d2 > 0 && t3 > 0 && x.hr > 0) out.push({ k: 'cycle', t: i, ids: [id], txt: `${PL[id].n} hit for the cycle` });
+      if (x.hr >= 3) out.push({ k: 'hr3', t: i, ids: [id], txt: `${PL[id].n} had ${x.hr} HR` });
+      else if (x.hr === 2) out.push({ k: 'hr2', t: i, ids: [id], txt: `${PL[id].n} had a two-homer game` });
+      if (x.h >= 3) out.push({ k: 'hit3', t: i, ids: [id], txt: `${PL[id].n} had ${x.h} hits` });
+    }
+  }
+  return out;
+}
 function batLine(x) {
   const parts = [`${x.h}-for-${x.ab}`];
   if (x.hr) parts.push(`${x.hr} HR`); if (x.rbi) parts.push(`${x.rbi} RBI`); if (x.sb) parts.push(`${x.sb} SB`);
@@ -1501,7 +1527,7 @@ function summary(s) {      // 給後台的精簡紀錄
 }
 
 const api = { TEST, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
-  act, review, noReview, diveChance, decisions, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
+  act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);

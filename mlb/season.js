@@ -52,7 +52,7 @@ const curCap = (L, t) => { const main = L.phase === 'draft' && L.draft && L.draf
 /* 門票收入（萬）：每場依自己球隊的表現計算 */
 const NO_CHEER = !!LG.noCheer;   // MLB 版沒有啦啦隊
 const CHEER_COST = 50;   // 請啦啦隊一場的費用（萬）
-const PAY = { hout: 3, tout: 1.5, dive: 1, hold: 1.8, xwin: 3, home: 17, away: 12, single: 0.5, xbh: 0.85, hr: 1.8, run: 0.55, k: 1.2, dp: 2.5, sb: 1.5, qs: 6, leadhr: 3, p123: 1, walkoff: 5, gslam: 4, multi3: 0.7, multihr: 2, cg: 4, sho: 8, save: 2, cs: 2, comeback: 5 };   // 2026/12/05 進攻 ×0.7、防守加碼（hold＝零失分局）
+const PAY = { hout: 3, tout: 1.5, dive: 1, hold: 1.8, xwin: 3, home: 17, away: 12, single: 0.5, xbh: 0.85, hr: 1.8, run: 0.55, k: 1.2, dp: 2.5, sb: 1.5, qs: 6, leadhr: 3, p123: 1, walkoff: 5, gslam: 4, multi3: 0.7, multihr: 2, cg: 4, sho: 8, nohit: 20, perfect: 20, cycle: 10, hr3: 4, k10: 3, save: 2, cs: 2, comeback: 5 };   // 2026/12/05 進攻 ×0.7、防守加碼（hold＝零失分局）
 Object.assign(PAY, LG.pay || {});   // MLB 版可以調整門票收入
 const PAY0 = Object.assign({}, PAY);   // 原始門票單價（useScale 依存檔乘上 PAYK）
 const BONUS = { half: 50, year: 100, champ: 200, runner: 80 };
@@ -680,11 +680,13 @@ function revenueOf(s, i) {
   const walkoff = nn('walkoff'), gslam = nn('gslam');
   const bats = Object.values(s.box.bat[i]), multi3 = bats.filter(x => x.h >= 3).length, multihr = bats.filter(x => x.hr >= 2).length;
   const T = s.teams[i], cg = T.usedP.length === 1 ? 1 : 0, sho = cg && s.score[opp] === 0 ? 1 : 0;
+  const FT = E.feats(s).filter(f => f.t === i), fk = k => FT.filter(f => f.k === k).length;   // 特殊紀錄：無安打、完全比賽（再加碼）、完全打擊、單場 3 轟、單場 10 次三振
+  const perfect = fk('perfect'), nohit = fk('nohit') + perfect, cycle = fk('cycle'), hr3 = fk('hr3'), k10 = fk('k10');
   const dec = E.decisions(s), save = win && dec && dec.sv ? 1 : 0;   // 救援成功照職棒記錄規則
   let cs = 0; for (const x of Object.values(s.box.bat[opp])) cs += x.cs || 0;
   const comeback = win && s.maxDef && s.maxDef[i] >= 4 ? 1 : 0, xwin = win && s.result.innings > 9 ? 1 : 0;
   const hout = nn('hout'), tout = nn('tout'), dive = nn('dive'), hold = (s.line[opp] || []).filter(x => x === 0).length;   // 防守收入：本壘觸殺、壘間傳殺、撲接成功、零失分局
-  const parts = { base: (i === 1 ? PAY.home : PAY.away) + (i === 1 && s.season && s.season.seat && s.season.seat[1] ? 8 : 0), single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin, hout: hout * PAY.hout, tout: tout * PAY.tout, dive: dive * PAY.dive, hold: hold * PAY.hold };
+  const parts = { base: (i === 1 ? PAY.home : PAY.away) + (i === 1 && s.season && s.season.seat && s.season.seat[1] ? 8 : 0), single: single * PAY.single, xbh: xbh * PAY.xbh, hr: hr * PAY.hr, run: run * PAY.run, k: k * PAY.k, dp: dp * PAY.dp, sb: sb * PAY.sb, qs: qs * PAY.qs, leadhr: leadhr * PAY.leadhr, p123: p123 * PAY.p123, walkoff: walkoff * PAY.walkoff, gslam: gslam * PAY.gslam, multi3: multi3 * PAY.multi3, multihr: multihr * PAY.multihr, cg: (cg && !sho) * PAY.cg, sho: sho * PAY.sho, save: save * PAY.save, cs: cs * PAY.cs, comeback: comeback * PAY.comeback, xwin: xwin * PAY.xwin, hout: hout * PAY.hout, tout: tout * PAY.tout, dive: dive * PAY.dive, hold: hold * PAY.hold, nohit: nohit * PAY.nohit, perfect: perfect * PAY.perfect, cycle: cycle * PAY.cycle, hr3: hr3 * PAY.hr3, k10: k10 * PAY.k10 };
   const gm = (s.season && s.season.gm) || 1;   // 收入跟著聯盟平均薪資一起成長
   if (gm !== 1) for (const k in parts) parts[k] = Math.round(parts[k] * gm * 10) / 10;
   const gross = Math.round(Object.values(parts).reduce((a, b) => a + b, 0) * 10) / 10;
@@ -692,11 +694,16 @@ function revenueOf(s, i) {
   const cheer = !!(s.season && s.season.cheer && s.season.cheer[i]);
   if (cheer) { parts.cheer = gross; parts.cheerCost = -CHEER_COST; }
   const total = cheer ? Math.round((gross * 2 - CHEER_COST) * 10) / 10 : gross;
-  return { total, gross, cheer, hout, tout, dive, hold, gm, single, xbh, hr, run, k, dp, sb, qs, leadhr, p123, walkoff, gslam, multi3, multihr, cg, sho, save, cs, comeback, xwin, home: i === 1, parts };
+  return { total, gross, cheer, hout, tout, dive, hold, gm, single, xbh, hr, run, k, dp, sb, qs, leadhr, p123, walkoff, gslam, multi3, multihr, cg, sho, save, cs, comeback, xwin, nohit, perfect, cycle, hr3, k10, home: i === 1, parts };
 }
 /* 比賽結束：記錄戰績、收入、體力、個人成績 */
 function recordGame(L, s) {
   formGame(L, s);
+  for (const f of E.feats(s)) if (['perfect', 'nohit', 'cycle'].includes(f.k) || (f.k === 'hr3' && s.box.bat[f.t][f.ids[0]].hr >= 4)) {   // 大紀錄上聯盟新聞（電腦之間的比賽也算；單場 4 轟以上才上新聞，3 轟太常見）
+    const tn = L.teams[s.season.teams[f.t]].name, on = L.teams[s.season.teams[1 - f.t]].name;
+    addNews(L, `${f.k === 'perfect' ? '🏆 Perfect game! ' : f.k === 'nohit' ? '🚫 No-hitter! ' : f.k === 'cycle' ? '🔄 Hit for the cycle! ' : '💣 Four homers in a game! '}${tn}'s ${f.txt} vs. ${on}`);
+    (L.feats = L.feats || []).push({ y: L.year, d: L.day, k: f.k, t: s.season.teams[f.t], o: s.season.teams[1 - f.t], ids: f.ids, txt: f.txt });
+  }
   const g = s.season, [a, h] = g.teams, sc = s.score, w = s.result.winner, win = g.teams[w], lose = g.teams[1 - w];
   const rev = [revenueOf(s, 0), revenueOf(s, 1)];
   g.teams.forEach((t, i) => { for (const k in rev[i].parts) { if (k === 'cheerCost') finAdd(L, t, 'o', 'cheer', -rev[i].parts[k]); else finAdd(L, t, 'i', PART_CAT[k] || 'bat', rev[i].parts[k]); } const fc = L.teams[t].fcur; fc.g++; if (s.result.winner === i) fc.w++; });
@@ -1290,7 +1297,7 @@ function offerReply(L, yes) {
 /* ---------- 財務帳本：每週結一次帳 ---------- */
 const FIN_IN = { gate: 'Base gate revenue', bat: 'Hitting', pit: 'Pitching', play: 'Defense & baserunning', clutch: 'Clutch moments', cheer: 'Cheerleader bonus', bonus: 'Bonuses', trade: 'Cash received in trades', aid: 'League aid', diff: 'Hell difficulty bonus', shareIn: 'Revenue sharing (received)', luxIn: 'Luxury tax payout' };
 const FIN_OUT = { salF: 'Position player salaries', salP: 'Pitcher salaries', coach: 'Coach salaries', fac: 'Facility upkeep', build: 'Facility construction', cheer: 'Cheerleader costs', scout: 'Scouting costs', trade: 'Cash paid in trades', share: 'Revenue sharing (paid)', lux: 'Luxury tax' };
-const PART_CAT = { hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
+const PART_CAT = { nohit: 'pit', perfect: 'pit', k10: 'pit', cycle: 'bat', hr3: 'bat', hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
 const r1 = v => Math.round(v * 10) / 10;
 /* ---------- 投手體力（季賽） ----------
    投手不分先發、後援，看怎麼用（2026/12/08）：
