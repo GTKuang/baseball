@@ -1917,6 +1917,13 @@ function tiebreakGame(L) { return L.tb ? { a: L.tb.a, h: L.tb.h, kind: 'tb' } : 
 /* ---------- 季後賽 ---------- */
 /* 上、下半季冠軍＋全年勝率最佳的其他球隊。同一隊包辦兩個半季冠軍：直接進台灣大賽，全年第 2、3 名打挑戰賽。
    兩個半季冠軍不同：全年勝率較高的半季冠軍直接進台灣大賽，另一位半季冠軍（帶 1 勝）對第三隊。 */
+/* 季後賽每一輪開打前：這一輪的球隊，投手自動補兩天的休息（跟平常沒上場一樣算：先發 8、10…，後援 14，SPA 多回） */
+function poRest(L, ts) {
+  for (const t of ts) for (const id of L.teams[t].roster) if (L.sta[id] != null && !injured(L, id)) for (let k = 0; k < 2; k++) {
+    L.rest[id] = (L.rest[id] || 0) + 1;
+    const T0 = L.teams[t]; L.sta[id] = Math.min(L.pl[id].mx, L.sta[id] + staRecover(L, id) + (T0.eqA && T0.eqA.spa && T0.eqA.spa.includes(id) ? 3 : 0));
+  }
+}
 function startPlayoff(L) {
   const yr = standingsOrder(L, 'year'), h1 = L.champ.h1, h2 = L.champ.h2;
   L.champ.year = yr[0]; L.teams[yr[0]].cash += BONUS.year; finAdd(L, yr[0], 'i', 'bonus', BONUS.year);
@@ -1929,6 +1936,7 @@ function startPlayoff(L) {
   }
   L.phase = 'playoff';
   L.playoff = { seed1, cs: { hi, lo, w: [1, 0], need: 3, games: [] }, ts: null, done: false };
+  poRest(L, [hi, lo]);
   addNews(L, `季後挑戰賽：${L.teams[hi].name}（帶 1 勝）對 ${L.teams[lo].name}，五戰三勝；${L.teams[seed1].name}在台灣大賽等待`, 'half');
 }
 /* ---------- MLB 季後賽：每聯盟 2 個分區冠軍＋1 個外卡；戰績較好的分區冠軍輪空，另一個分區冠軍對外卡（三戰兩勝）→ 聯盟冠軍賽（五戰三勝）→ 世界大賽（七戰四勝） ---------- */
@@ -1948,6 +1956,7 @@ function startPlayoffMLB(L) {
     addNews(L, `${nm}季後賽：${L.teams[dw[0]].name}輪空；${L.teams[dw[1]].name}對外卡 ${L.teams[wc].name}（${PO_NEED[0] * 2 - 1} 戰 ${PO_NEED[0]} 勝）`, 'half');
   });
   L.phase = 'playoff'; L.playoff = { mlb: true, seeds, ser, done: false };
+  poRest(L, ser.flatMap(S => [S.hi, S.lo]));
 }
 /* 夢幻聯盟：單一聯盟 6 隊。4 個分區冠軍依戰績排第 1–4 種子，外卡 2 隊是第 5、6 種子。
    第 1、2 種子輪空；外卡賽 3 對 6、4 對 5（三戰兩勝）→ 四強：第 1 種子對剩下種子較低的、第 2 種子對另一隊（五戰三勝）→ 台灣大賽（七戰四勝） */
@@ -1956,6 +1965,7 @@ function startPlayoff6(L, divW, yr) {
   const seed = dw.concat(wc);   // seed[0] = 第 1 種子
   const ser = [{ id: 'wcA', lg: 0, r: 1, hi: seed[2], lo: seed[5], w: [0, 0], need: PO_NEED[0], games: [] }, { id: 'wcB', lg: 0, r: 1, hi: seed[3], lo: seed[4], w: [0, 0], need: PO_NEED[0], games: [] }];
   L.phase = 'playoff'; L.playoff = { mlb: true, six: true, seed, seeds: { 0: seed }, ser, done: false };
+  poRest(L, ser.flatMap(S => [S.hi, S.lo]));
   addNews(L, `外卡：${wc.map(t => L.teams[t].name).join('、')}搶下最後兩張季後賽門票`, 'half');
   addNews(L, `季後賽：${L.teams[seed[0]].name}、${L.teams[seed[1]].name}輪空；外卡賽 ${L.teams[seed[2]].name} 對 ${L.teams[seed[5]].name}、${L.teams[seed[3]].name} 對 ${L.teams[seed[4]].name}（${PO_NEED[0] * 2 - 1} 戰 ${PO_NEED[0]} 勝）`, 'half');
 }
@@ -1965,11 +1975,12 @@ function po6Next(L, S, win) {
     const r1 = P.ser.filter(x => x.r === 1); if (r1.some(x => serWin(x) == null)) return;
     const [lo1, lo2] = r1.map(serWin).sort((a, b) => sd(b) - sd(a));   // lo1：種子較低（數字較大）的勝隊
     P.ser.push({ id: 'sfA', lg: 0, r: 2, hi: P.seed[0], lo: lo1, w: [0, 0], need: PO_NEED[1], games: [] }, { id: 'sfB', lg: 0, r: 2, hi: P.seed[1], lo: lo2, w: [0, 0], need: PO_NEED[1], games: [] });
+    poRest(L, [P.seed[0], lo1, P.seed[1], lo2]);
     addNews(L, `四強賽：${L.teams[P.seed[0]].name} 對 ${L.teams[lo1].name}、${L.teams[P.seed[1]].name} 對 ${L.teams[lo2].name}（${PO_NEED[1] * 2 - 1} 戰 ${PO_NEED[1]} 勝）`, 'half');
   } else if (S.r === 2) {
     const r2 = P.ser.filter(x => x.r === 2); if (r2.some(x => serWin(x) == null)) return;
     const [hi, lo] = r2.map(serWin).sort((a, b) => sd(a) - sd(b));
-    P.ser.push({ id: 'ts', lg: -1, r: 3, hi, lo, w: [0, 0], need: PO_NEED[2], games: [] });
+    P.ser.push({ id: 'ts', lg: -1, r: 3, hi, lo, w: [0, 0], need: PO_NEED[2], games: [] }); poRest(L, [hi, lo]);
     addNews(L, `台灣大賽：${L.teams[hi].name} 對 ${L.teams[lo].name}（${PO_NEED[2] * 2 - 1} 戰 ${PO_NEED[2]} 勝）`, 'half');
   }
 }
@@ -1984,11 +1995,11 @@ function mlbResult(L, s, w) {
   const lose = win === S.hi ? S.lo : S.hi;
   addNews(L, `${L.teams[win].name}贏得${poName(L, S)} ${Math.max(...S.w)}:${Math.min(...S.w)}${S.r < 3 ? '，晉級！' : ''}`, 'good');
   if (P.six && S.r < 3) po6Next(L, S, win);
-  else if (S.r === 1) P.ser.push({ id: 'cs' + S.lg, lg: S.lg, r: 2, hi: P.seeds[S.lg][0], lo: win, w: [0, 0], need: PO_NEED[1], games: [] });
+  else if (S.r === 1) { P.ser.push({ id: 'cs' + S.lg, lg: S.lg, r: 2, hi: P.seeds[S.lg][0], lo: win, w: [0, 0], need: PO_NEED[1], games: [] }); poRest(L, [P.seeds[S.lg][0], win]); }
   else if (S.r === 2) {
     const other = P.ser.find(x => x.r === 2 && x.lg !== S.lg);
     if (other && serWin(other) != null) { const x = win, y = serWin(other), yr = standingsOrder(L, 'year'), [hi, lo] = yr.indexOf(x) < yr.indexOf(y) ? [x, y] : [y, x];
-      P.ser.push({ id: 'ws', lg: -1, r: 3, hi, lo, w: [0, 0], need: PO_NEED[2], games: [] }); addNews(L, `世界大賽：${L.teams[hi].name} 對 ${L.teams[lo].name}`, 'half'); }
+      P.ser.push({ id: 'ws', lg: -1, r: 3, hi, lo, w: [0, 0], need: PO_NEED[2], games: [] }); poRest(L, [hi, lo]); addNews(L, `世界大賽：${L.teams[hi].name} 對 ${L.teams[lo].name}`, 'half'); }
   } else {
     P.done = true; P.champ = win; P.runner = lose;
     L.teams[win].cash += BONUS.champ; L.teams[lose].cash += BONUS.runner; finAdd(L, win, 'i', 'bonus', BONUS.champ); finAdd(L, lose, 'i', 'bonus', BONUS.runner);
@@ -2010,7 +2021,7 @@ function playoffResult(L, s, w) {
     const win = S.w[0] >= S.need ? S.hi : S.lo, lose = win === S.hi ? S.lo : S.hi;
     if (!P.ts) {
       addNews(L, `${L.teams[win].name}贏得季後挑戰賽 ${S.w[win === S.hi ? 0 : 1]}:${S.w[win === S.hi ? 1 : 0]}，晉級台灣大賽！`, 'good');
-      P.ts = { hi: P.seed1, lo: win, w: [0, 0], need: 4, games: [] };
+      P.ts = { hi: P.seed1, lo: win, w: [0, 0], need: 4, games: [] }; poRest(L, [P.seed1, win]);
     } else {
       P.done = true; P.champ = win; P.runner = lose;
       L.teams[win].cash += BONUS.champ; L.teams[lose].cash += BONUS.runner; finAdd(L, win, 'i', 'bonus', BONUS.champ); finAdd(L, lose, 'i', 'bonus', BONUS.runner);
