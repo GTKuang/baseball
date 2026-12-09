@@ -148,6 +148,12 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/09', 'When you manage a season game yourself, the bullpen is no longer restricted: rotation starters and tired pitchers can all come in from the pen (low stamina means a short outing, your call)'],
+  ['2026/12/09', 'The pitching change window now has two buttons: Back to field closes it and keeps any warm-ups you ordered; Cancel undoes the warm-ups and sit-downs you did in the window'],
+  ['2026/12/09', 'Season games now show real stamina points for pitchers: a reliever shows his actual stamina (e.g. 26/26) and loses 3 per batter, instead of being converted into batters he can face'],
+  ['2026/12/09', 'Animation fix: a ground single through the infield now stops in front of the outfielder instead of rolling to the wall; only a ground double through the infield reaches the wall'],
+  ['2026/12/09', 'Gate revenue rebalanced: new Run prevention item (each run allowed under 8 in a game pays, a shutout the most) so a run saved is worth about as much as a run scored; pitching and defense clubs are no longer behind; all other items are scaled by 0.87 so league income stays the same'],
+  ['2026/12/09', 'Standings now show Playoff seeding: current division leaders ranked by record, with who gets the bye and who plays the wild card series'],
   ['2026/12/09', 'League finances in the Financials report now sit at the top with more columns (cash, payroll, revenue, expenses, net, payroll share of revenue, payroll per win); tap a team name to open that team full financial report'],
   ['2026/12/09', 'Roster and Training is now split into two tabs: Lineup and defense (lineup, hitters, training notes) and Pitching staff (pitchers, rotation, start today, stamina notes), so you no longer scroll far down for pitchers; Change next to Our starter opens the pitching tab'],
   ['2026/12/09', 'New season bonuses for special games: no-hitter, perfect game (extra on top), hitting for the cycle, three homers in a game and 10 strikeouts in a game; no-hitters, perfect games, cycles and four-homer games also make the league news'],
@@ -337,9 +343,10 @@ function midRoster(s, t) {   // 換局選秀：列出這隊所有還能上場的
   const line = (lab, id, stats) => { const p = PL[id]; return `<div class="mrow"><b class="ml">${lab}</b><span class="mn"><span class="stars">${stars(p.st)}</span> ${esc(p.n)} <span class="mute">${p.kind === 'P' ? esc(p.ty) : p.pos.join('/')}</span></span><span class="ms">${stats}</span></div>`; };
   const bat = id => fs('Con', PL[id].sk) + fs('Pow', PL[id].pw) + fs('Spd', PL[id].sp);
   const pit = (id, left) => fs('Sta', left) + fs('Ctl', PL[id].ctl) + fs('Stf', PL[id].vel);
+  const spc = T.pitcher ? staPt(s, T.pitcher, T.bf) : null;
   const field = E.SLOTS.filter(k => T.field[k]).map(k => line(ZH[k], T.field[k], bat(T.field[k]))).join('');
   const bench = T.bench.filter(id => PL[id].kind === 'F').map(id => line('Bench', id, bat(id))).join('');
-  const cur = T.pitcher ? line('Pitching', T.pitcher, pit(T.pitcher, `${Math.max(0, Math.round(PL[T.pitcher].sta - T.bf))}/${PL[T.pitcher].sta}`)) : '';
+  const cur = T.pitcher ? line('Pitching', T.pitcher, pit(T.pitcher, `${spc.left}/${spc.max}`)) : '';
   const pen = T.pen.map(id => line('Bullpen', id, pit(id, PL[id].sta))).join('');
   const SP = { C: [50, 90], '1B': [76, 60], '2B': [63, 42], '3B': [24, 60], SS: [37, 42], LF: [18, 22], CF: [50, 10], RF: [82, 22] };
   const dia = `<div class="subfield mini">${fieldSVG({})}${E.POS.filter(k => T.field[k]).map(k => { const id = T.field[k], p = PL[id], [lo, hi] = E.fieldRange(p, k), warn = !p.pos.includes(k);
@@ -504,6 +511,13 @@ function alignCtl(s, d) {
   ${canIn ? `<span class="mute">Infield</span><span class="seg">${b('inf', '0', 'normal', !A.inf, '')}${b('inf', '1', 'in', A.inf, 'Range low/high −5; throws home on grounders +30')}</span>` : ''}
   <small class="mute">${A.of === 'in' ? 'Outfield in: low −10, high −10, throws to the infield +30' : A.of === 'back' ? 'Outfield back: low +15, high +10' : ''}${A.inf ? `${A.of !== 'n' ? '; ' : ''}Infield in: low/high −5, throws home +30` : ''}</small></div>`;
 }
+/* 季賽投手體力：比賽裡顯示真正的體力點數（先發每位打者 −1、後援 −3），不換算成「能投幾人」 */
+function staPt(s, id, bf) {
+  const S0 = s.season;
+  if (S0 && S0.sta0 && S0.sta0[id] != null) { const c = (S0.cost && S0.cost[id]) || 1, mx = S0.sta0[id]; return { left: Math.max(0, Math.round(mx - bf * c)), max: mx, c }; }
+  return { left: Math.max(0, Math.round(PL[id].sta - bf)), max: PL[id].sta, c: 1 };
+}
+const staNote = sp => sp.c > 1 ? ` (relief, per batter: −${sp.c})` : '';
 function lineupView(s, o, d, btId, pt, bfShow, tired) {
   const O = s.teams[o], cur = O.order.indexOf(btId);
   const posOf = id => { const k = Object.keys(O.field).find(k => O.field[k] === id); return k ? ZH[k] : ''; };
@@ -511,7 +525,7 @@ function lineupView(s, o, d, btId, pt, bfShow, tired) {
     const tdy = x && (x.ab || x.bb) ? `${x.h}/${x.ab}${x.hr ? `・${x.hr} HR` : ''}${x.bb ? `・${x.bb}BB` : ''}` : '—';
     return `<div class="lur ${on ? 'lon' : ''}"><span class="lno">${i + 1}</span><b class="lnm">${esc(p.n)}${fIc(s, id)}<small class="mute"> ${p.b === 'L' ? 'L' : p.b === 'S' ? 'S' : 'R'}・${posOf(id)}</small></b><span class="lst"><i>Con</i>${p.sk}<i>Pow</i>${p.pw}<i>Spd</i>${p.sp}</span><span class="ltd">${on ? '<em class="lcur">At bat</em>' : nx ? '<em class="mute">On deck</em>' : ''} ${tdy}</span></div>`; }).join('');
   return `<div class="card lucard ${tcls(s, o)}"><h3>${esc(s.names[o])} lineup</h3><div class="lulist">${rows}</div></div>
-  <div class="card lucard ${tcls(s, d)}"><h3>${esc(s.names[d])} pitcher: ${esc(pt.n)}</h3><p class="mute" style="margin:0">${esc(pt.ty)}・${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : `Faced ${bfShow}/${pt.sta} batters`}${tired} · K 1–${pt.tb.K[1]} · BB ${pt.tb.BB[0]}–100 · IF ${zInf(pt.tb)} · OF ${zOf(pt.tb)}</p>${zoneStrip(pt.tb)}</div>`;
+  <div class="card lucard ${tcls(s, d)}"><h3>${esc(s.names[d])} pitcher: ${esc(pt.n)}</h3><p class="mute" style="margin:0">${esc(pt.ty)}・${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : (() => { const sp = staPt(s, s.teams[d].pitcher, bfShow); return s.season ? `Faced ${bfShow} batters · stamina ${sp.left}/${sp.max}${staNote(sp)}` : `Faced ${bfShow}/${pt.sta} batters`; })()}${tired} · K 1–${pt.tb.K[1]} · BB ${pt.tb.BB[0]}–100 · IF ${zInf(pt.tb)} · OF ${zOf(pt.tb)}</p>${zoneStrip(pt.tb)}</div>`;
 }
 function vPlay() {
   const s = G.s;
@@ -538,7 +552,7 @@ function vPlay() {
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab} · Outs ${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? 'Bats L' : bt.b === 'S' ? 'Bats S' : 'Bats R'}</small></div>${bar('Contact', bt.sk)}${bar('Power', bt.pw)}${bar('Speed', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
-    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}${pt.role === 'Hitters' ? '' : staBar('Stamina', pt.sta - bfShow, pt.sta, E.staZone(s, d))}<div class="st">${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : `${bfShow}/${pt.sta} batters`}${tired}${badC}</div></div></div>
+    <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}${pt.role === 'Hitters' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('Stamina', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return s.season ? `${bfShow} batters · stamina ${sp.left}/${sp.max}${sp.c > 1 ? ` · −${sp.c}` : ''}` : `${bfShow}/${pt.sta} batters`; })()}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} batting</span>${diceView()}</div>
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
@@ -639,15 +653,15 @@ function modalView() {
   if (m.kind === 'pitch') {
     const wm = E.warmOK(s), top = !s.hs || s.pa === s.hs.pa, nW = wm ? T.pen.filter(id => E.warmState(s, m.t, id).st !== 'cold').length : 0;
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}: pitching change</h2>
-    <p class="mute">Now pitching: ${esc(PL[T.pitcher].n)}, faced ${Math.round(T.bf)}/${PL[T.pitcher].sta} batters. A pitcher who comes out can't return.</p>
+    <p class="mute">Now pitching: ${esc(PL[T.pitcher].n)}, ${(() => { const sp = staPt(s, T.pitcher, T.bf); return s.season ? `Faced ${Math.round(T.bf)} batters, stamina left ${sp.left}/${sp.max}${staNote(sp)}` : `Faced ${Math.round(T.bf)}/${PL[T.pitcher].sta} batters`; })()}. A pitcher who comes out can't return.</p>
     ${wm ? `<p class="mute sm">🔥 Warm-up: costs 1 stamina, ready after ${E.WARM_NEED} plate appearances; stays ready for ${E.WARM_KEEP} plate appearances, then another 1 stamina every ${E.WARM_KEEP} until he enters or sits down. A pitcher who enters before he's warm costs one batter of Control and Stuff −${E.COLD_PEN} per missing plate appearance (a cold pitcher: ${E.WARM_NEED} batters). ${top ? '<b>It\'s the start of an inning, so no warm-up is needed.</b>' : ''}Up to ${E.WARM_MAX}.</p>` : ''}
     <div class="penl">${T.pen.map(id => { const p = PL[id], w = wm ? E.warmState(s, m.t, id) : null;   // 每位投手一列，資料自動換行，不用左右捲動
       const wst = !wm ? '' : w.st === 'ready' ? `<span class="pos">✅ ready (${w.left} PA until the next point)</span>` : w.st === 'warming' ? `<span>🔥 warming (${w.need} PA to go)</span>` : `<span class="mute">❄️ cold</span>`;
       const wbtn = !wm ? '' : w.st === 'cold' ? `<button data-act="pwarm" data-v="${id}" ${nW >= E.WARM_MAX ? 'disabled' : ''}>Warm up</button>` : `<button data-act="psit" data-v="${id}">Sit down</button>`;
       return `<div class="penr"><div class="peni"><div><span class="stars">${stars(p.st)}</span> <b>${esc(p.n)}</b>${fIc(s, id, 1)} <span class="mute">${esc(p.ty)}</span> ${wst}</div>
-        <div class="pens"><span>Sta <b>${p.sta}</b></span><span>Ctl <b>${p.ctl}</b></span><span>Stf <b>${p.vel}</b></span><span>K 1–${p.tb.K[1]}</span><span>BB ${p.tb.BB[0]}–100</span><span>IF ${zInf(p.tb)}</span><span>OF ${zOf(p.tb)}</span></div></div>
+        <div class="pens"><span>Sta <b>${s.season && s.season.sta0 && s.season.sta0[id] != null ? `${s.season.sta0[id]}` : p.sta}</b>${s.season && s.season.sta0 ? `<small class="mute"> (relief −3 per batter, about ${p.sta} batters)</small>` : ''}</span><span>Ctl <b>${p.ctl}</b></span><span>Stf <b>${p.vel}</b></span><span>K 1–${p.tb.K[1]}</span><span>BB ${p.tb.BB[0]}–100</span><span>IF ${zInf(p.tb)}</span><span>OF ${zOf(p.tb)}</span></div></div>
         <div class="penb">${wbtn}<button class="go" data-act="dopitch" data-v="${id}">Bring in${wm && !top && w.st !== 'ready' ? `<small>first ${w.st === 'warming' ? w.need : E.WARM_NEED} batters −${E.COLD_PEN}</small>` : ''}</button></div></div>`; }).join('')}</div>
-    <p style="margin-top:12px"><button data-act="close">Cancel</button></p></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="go" data-act="close">Back to field</button><button data-act="pcancel" ${m.snap && m.snap.evn !== s.evn ? '' : 'disabled'}>Cancel</button><span class="mute sm">Cancel undoes the warm-ups and sit-downs you did in this window</span></div></div></div>`;
   }
   if (m.kind === 'pp') {
     const fs = T.bench.filter(id => PL[id].kind === 'F');
@@ -693,7 +707,7 @@ function revCard(s, i) {
   add('First-AB home run', r.leadhr, P.leadhr, r.parts.leadhr); add('Runs', r.run, P.run, r.parts.run); add('Steals', r.sb, P.sb, r.parts.sb);
   add('K', r.k, P.k, r.parts.k); add('Double plays', r.dp, P.dp, r.parts.dp); add('1-2-3 innings', r.p123, P.p123, r.parts.p123); add('Quality start', null, P.qs, r.parts.qs);
   add('Walk-off', null, 0, r.parts.walkoff); add('Grand slam', r.gslam, 0, r.parts.gslam); add('3-hit game', r.multi3, 0, r.parts.multi3); add('Multi-homer game', r.multihr, 0, r.parts.multihr);
-  add('🏆 Perfect game', null, 0, r.parts.perfect); add('🚫 No-hitter', null, 0, r.parts.nohit); add('🔄 Cycle', r.cycle, 0, r.parts.cycle); add('3-homer game', r.hr3, 0, r.parts.hr3); add('10-K game', r.k10, 0, r.parts.k10);
+  add('Run prevention', r.supp, 0, r.parts.supp); add('🏆 Perfect game', null, 0, r.parts.perfect); add('🚫 No-hitter', null, 0, r.parts.nohit); add('🔄 Cycle', r.cycle, 0, r.parts.cycle); add('3-homer game', r.hr3, 0, r.parts.hr3); add('10-K game', r.k10, 0, r.parts.k10);
   add('Complete game', null, 0, r.parts.cg); add('Shutout', null, 0, r.parts.sho); add('Save', null, 0, r.parts.save); add('Caught stealing', r.cs, 0, r.parts.cs); add('Runner out at home', r.hout, P.hout, r.parts.hout); add('Runner thrown out', r.tout, P.tout, r.parts.tout); add('Diving catch', r.dive, P.dive, r.parts.dive); add('Scoreless innings', r.hold, P.hold, r.parts.hold); add('Big comeback', null, 0, r.parts.comeback); add('Extra-inning win', null, 0, r.parts.xwin);
   if (r.cheer) { add('📣 Cheer squad doubles revenue', null, 0, r.parts.cheer); add('📣 Cheer squad fee', null, 0, r.parts.cheerCost); }
   return `<div class="card revc"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Gate revenue</h3><b class="money">${$M(r.total)}</b></div><div class="revi">${it.join('')}</div></div>`;
@@ -966,8 +980,15 @@ function divTables() {
   const nWC = S.LG.po6 ? 2 : 1;   // 夢幻聯盟取 2 隊外卡
   const wc = lgN.map((nm, lg) => { const ord = S.wcOrder(L, lg);
     return `<div class="card"><h3>${esc(S.LG.po6 ? '' : nm)}Wild card (top ${nWC})</h3><table class="t">${head}<tbody>${ord.map((t, i) => row(t, ord[nWC - 1], i < nWC ? ' <span class="tag">WC</span>' : '')).join('')}</tbody></table></div>`; });
-  if (lgN.length === 1) return `<div style="display:grid;gap:12px;align-content:start">${div[0]}${div[1]}${wc[0]}</div><div style="display:grid;gap:12px;align-content:start">${div.slice(2).join('')}</div>`;   // 單一聯盟：左欄北、中區＋外卡，右欄南、東區
-  return [0, 1].map(lg => `<div style="display:grid;gap:12px;align-content:start">${S.DIVS.map((D, d) => D.lg === lg ? div[d] : '').join('')}${wc[lg] || ''}</div>`).join('');
+  // 季後賽種子：各分區目前第一名依全季戰績排序，前段的分區冠軍首輪輪空（夢幻聯盟前 2 名、MLB 每聯盟第 1 名），再接外卡
+  const yo = S.standingsOrder(L, 'year'), nBye = S.LG.po6 ? 2 : 1;
+  const seedCard = lg => { const dw = S.DIVS.map((D, d) => D.lg === lg || lgN.length === 1 ? S.divOrder(L, d)[0] : null).filter(t => t != null).sort((a, b) => yo.indexOf(a) - yo.indexOf(b));
+    const wcs = S.wcOrder(L, lg).slice(0, nWC), all = dw.concat(wcs), dn = t => { const d = S.DIVS.findIndex((D, i) => S.divOrder(L, i)[0] === t); return d >= 0 ? S.DIVS[d].n : ''; };
+    const tag = (t, i) => i < nBye ? ' <span class="tag clinch">Bye</span>' : i < dw.length ? ' <span class="tag">Wild card series</span>' : ' <span class="tag">WC</span>';
+    return `<div class="card"><h3>${esc(lgN.length > 1 ? lgN[lg] : '')} playoff seeding <span class="mute sm">as of today</span></h3><table class="t"><thead><tr><th>Seed</th><th class="l">Team</th><th class="l">Spot</th><th>W</th><th>L</th><th>PCT</th><th>${nBye > 1 ? 'GB bye' : 'GB seed 1'}</th></tr></thead><tbody>${all.map((t, i) => { const r = R[t], ref = R[all[nBye - 1]], gb = i < nBye ? '—' : ((ref.w - r.w) + (r.l - ref.l)) / 2;
+      return `<tr class="${t === L.human ? 'me' : ''}${i === nBye - 1 ? ' cutline' : ''}"><td>${i + 1}</td><td class="l">${TN(t)}${tag(t, i)}</td><td class="l mute">${i < dw.length ? `${esc(dn(t))} leader` : 'Wild card'}</td><td>${r.w}</td><td>${r.l}</td><td>${S.pct(r).toFixed(3).replace(/^0/, '')}</td><td>${gb}</td></tr>`; }).join('')}</tbody></table><p class="mute sm">Division leaders are seeded by overall record: ${nBye > 1 ? `the top ${nBye} ` : 'the top seed'} get a first-round bye; the other division leaders and the wild cards play the wild card series first. GB shows games behind the last bye spot.</p></div>`; };
+  if (lgN.length === 1) return `<div style="display:grid;gap:12px;align-content:start">${div[0]}${div[1]}${wc[0]}</div><div style="display:grid;gap:12px;align-content:start">${div.slice(2).join('')}${seedCard(0)}</div>`;   // 單一聯盟：左欄北、中區＋外卡，右欄南、東區
+  return [0, 1].map(lg => `<div style="display:grid;gap:12px;align-content:start">${S.DIVS.map((D, d) => D.lg === lg ? div[d] : '').join('')}${wc[lg] || ''}${seedCard(lg)}</div>`).join('');
 }
 function poCardMLB() {
   const L = G.L, P = L.playoff; if (!P || !P.mlb) return '';
@@ -2003,7 +2024,14 @@ app.addEventListener('click', ev => {
     case 'showfinal': G.finalShown = s; render(); try { window.scrollTo(0, 0); } catch (e) { } break;
     case 'mpp': G.modal = { kind: 'pp', t: +v }; render(); break;
     case 'dopp': E.posPitch(s, G.modal.t, v); G.seen = s.evn; G.modal = null; render(); save(); break;
-    case 'mpitch': G.modal = { kind: 'pitch', t: +v }; render(); break;
+    case 'mpitch': {   // 打開換投手視窗：先記下牛棚熱身狀態，「取消」可以還原這次在視窗裡做的熱身／坐下
+      const t0 = +v, cp = o => JSON.parse(JSON.stringify(o || {}));
+      G.modal = { kind: 'pitch', t: t0, snap: { warm: cp(s.warm && s.warm[t0]), wpts: cp(s.wpts && s.wpts[t0]), evn: s.evn } }; render(); break; }
+    case 'pcancel': { const m0 = G.modal, sn0 = m0 && m0.snap; if (!sn0) break;
+      const cp = o => JSON.parse(JSON.stringify(o || {}));
+      s.warm = s.warm || {}; s.wpts = s.wpts || {}; s.warm[m0.t] = cp(sn0.warm); s.wpts[m0.t] = cp(sn0.wpts);
+      s.ev = s.ev.filter(e => e.n <= sn0.evn); s.evn = sn0.evn; G.seen = Math.min(G.seen, s.evn);
+      toast('Warm-ups and sit-downs undone'); render(); save(); break; }
     case 'msub': G.modal = { kind: 'sub', t: +v }; G.sel = null; render(); break;
     case 'pinfo': G.modal = { kind: 'pinfo', id: v, back: G.modal }; render(); break;
     case 'pclose': G.modal = G.modal && G.modal.back || null; render(); break;

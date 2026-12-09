@@ -8,7 +8,7 @@ window.YQ_LEAGUE = {
   pc: { div: 7, lg: 4, il: 3 },
   oldSal: true,   // 薪資維持舊規則（個人最高 $20M、加薪不看年齡），之後再調
   capStep: 100,   // payroll cap +$10M per year
-  pay: { home: 15, away: 9 }, cpuSafe: 2, share: 0.35, offPen0: 20,   // base gate per game ($2.1M home / $1.5M road) so mid-table clubs don't go broke   // series vs each opponent: same division / same league / other league
+  pay: { home: 15, away: 9, supp: 3, suppB: 8 }, revF: 0.87, cpuSafe: 2, share: 0.35, offPen0: 20,   // base gate per game ($2.1M home / $1.5M road) so mid-table clubs don't go broke   // series vs each opponent: same division / same league / other league
   names: ['Boston Minutemen', 'Baltimore Clippers', 'Tampa Tarpons', 'Seattle Lumberjacks', 'Houston Wildcatters', 'Oakland Sea Lions',
     'Philadelphia Liberty', 'Atlanta Firebirds', 'Miami Flamingos', 'Denver Summit', 'Phoenix Scorpions', 'San Diego Surf'],
   divs: [{ n: 'AL East', lg: 0, teams: [0, 1, 2] }, { n: 'AL West', lg: 0, teams: [3, 4, 5] },
