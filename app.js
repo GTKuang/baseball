@@ -132,13 +132,12 @@ function vHome() {
   <h1 class="htitle">擲兩顆骰子，打一場中職明星賽</h1>
   <p class="mute hsub">第一顆骰子決定球打到哪裡，第二顆骰子決定守不守得住。選一種玩法開始吧！</p>
   ${saved ? `<button class="hresume" data-act="resume"><span class="hico">▶</span><span><b>繼續上一場</b><small>${esc(saved.names[0])} 對 ${esc(saved.names[1])}</small></span></button>` : ''}
-  <div class="modes${QUICK.length ? '' : ' three'}">
-    ${QUICK.length ? `<button class="mode m1" data-act="quick"><span class="mbadge">新手推薦</span><span class="mico">⚡</span><b>快速對戰</b><small>從中職六隊挑兩隊直接開打，不用選秀，邊打邊教</small></button>` : ''}
-    <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>單人闖關</b><small>對電腦五連戰，邊打邊選秀組隊・已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關</small></button>
+  <div class="modes${PVP_ON ? '' : ' three'}">
+    <button class="mode m1" data-act="${QUICK.length ? 'solo' : 'levels'}">${QUICK.length ? '<span class="mbadge">新手推薦</span>' : ''}<span class="mico">🎯</span><b>單人遊戲</b><small>${QUICK.length ? '快速對戰（新手推薦）或闖關挑戰，自己一個人對電腦' : `對電腦五連戰，邊打邊選秀組隊・已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關`}</small></button>
     <button class="mode m3" data-act="local"><span class="mico">👥</span><b>多人同樂</b><small>雙人同機或三人對戰，在同一台裝置輪流操作</small></button>
     <button class="mode m4" data-act="season"><span class="mico">📅</span><b>季賽模式</b><small>${LGID === 'tw' ? '夢幻台灣大聯盟・' : ''}${G.L ? `繼續：${esc(G.L.teams[G.L.human].name)}・第 ${G.L.year} 季${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? '12 隊四分區經營一整季：薪水、門票、訓練、季後賽' : LGS.length ? '中職 2026 直接開打或選秀，也有夢幻台灣大聯盟：經營一整季' : '六隊選秀經營一整季：薪水、門票、訓練、季後賽'}</small></button>
+    ${PVP_ON ? '<a class="mode m2" href="pvp.html"><span class="mbadge beta">測試版</span><span class="mico">⚔️</span><b>PVP 對戰</b><small>選秀組隊後交出去，每小時整點自動跟其他玩家的球隊打一場，搶日冠軍、週冠軍</small></a>' : ''}
   </div>
-  <a class="hfb hpvp" href="pvp.html"><span class="mico">⚔️</span><span><b>PVP 對戰（測試版）</b><small>選秀組隊後交出去，每小時整點自動跟其他玩家的球隊打一場，搶日冠軍、週冠軍</small></span><span class="harr">→</span></a>
   <a class="hfb" href="https://www.facebook.com/profile.php?id=61597046324656" target="_blank" rel="noopener"><span class="mico">💬</span><span><b>臉書粉絲專頁</b><small>來跟其他玩家討論戰術、分享戰績、回報問題</small></span><span class="harr">↗</span></a>
   <a class="hmlb" href="mlb/"><span class="mico">🇺🇸</span><span><b>也有美國職棒 MLB 版！</b><small>同樣的骰子規則，換成大聯盟球員，英文介面・點這裡去玩</small></span><span class="harr">→</span></a>
   <div class="hlinks"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button><button data-act="bug">🐞 回報問題</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
@@ -151,6 +150,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/10', '修正：先發投手體力上限從 45 調回 35（45 幾乎人人都能完投）。中職 2026、夢幻台灣大聯盟、PVP 的先發改成 24–35、後援維持 20–32，月薪跟著體力重新換算；舊存檔讀取時，體力 28 以上的投手照比例壓縮（45→35）'],
+  ['2026/12/10', '首頁改版：「快速對戰」和「闖關挑戰」收進「單人遊戲」裡（新手推薦從快速對戰開始）；PVP 對戰改成首頁上的獨立入口'],
   ['2026/12/10', '新增 PVP 對戰（測試版）：用夢幻台灣大聯盟球員池、945 萬月薪預算選秀組隊（同一位球員可以被很多隊選走），開場現金 500 萬；每小時整點自動跟其他玩家的球隊打一場（電腦用地獄等級的頭腦代你指揮），照季賽規則算收入、薪水、體力、傷病和手感；兩場之間可以補 1 位球員；現金變負就淘汰；每天、每週勝率第一名有獎金；睡覺時可以暫停出賽'],
   ['2026/12/09', '打擊落點調整：打到中線的球變多了，游擊、二壘的機率約是一壘、三壘的 1.5 倍，中外野約是左右外野的 1.5 倍，打到捕手的機率變得很低。所有球員庫都一起調整，每位投手原本偏滾地或偏飛球、偏哪個方向的特色都保留；舊存檔讀取時會自動換算'],
   ['2026/12/09', '地獄難度的電腦變聰明了：每場依對手先發投手和球員狀況調整先發名單與棒次；七局後比分接近會派代打、領先時換上守備好的人；王牌後援留給關鍵局面；每週跟全聯盟比，找出最弱的位置用自由球員補強；錢夠時會有計畫地請教練、買設備、成立情蒐小組；同時拿掉地獄電腦的金錢補貼（每場收入 +20%、訓練進步機會加成），難度完全靠電腦的頭腦（模擬：勝率仍比困難電腦高約一成）'],
@@ -339,6 +340,15 @@ function poolPicker() {
     : `<div class="mute">加選（明星球員，多為 3–6 星，主要在第 3、5 局後的選秀登場）：</div><div class="acts" style="margin-top:6px">${['tw', 'jp', 'mlb'].filter(k => LIBS[k]).map(k => `<button type="button" class="${L.add.includes(k) ? 'on' : ''}" data-act="pool-add" data-v="${k}">${L.add.includes(k) ? '✓ ' : ''}${esc(LIBS[k].title)}<span>${cnt(k)}</span></button>`).join('')}</div>`}</div>`;
 }
 /* 多人同樂：雙人同機、三人對戰放在同一個選項，進來再選 */
+const PVP_ON = true;   // PVP 只有中職版（MLB 版的翻譯會把這裡改成 false）
+function vSolo() {   // 單人遊戲：快速對戰、闖關挑戰
+  const g = prog();
+  return `${top(true)}<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><h2>單人遊戲</h2><p class="mute">自己一個人對電腦。第一次玩建議從快速對戰開始。</p>
+  <div class="modes">
+    <button class="mode m1" data-act="quick"><span class="mbadge">新手推薦</span><span class="mico">⚡</span><b>快速對戰</b><small>從中職六隊挑兩隊直接開打，不用選秀，邊打邊教</small></button>
+    <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>闖關挑戰</b><small>對電腦五連戰，邊打邊選秀組隊・已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關</small></button>
+  </div></div></div>`;
+}
 function vLocal() {
   return `${top(true)}<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><h2>多人同樂</h2><p class="mute">在同一台裝置輪流操作，每局之間會選秀補強。</p>
   <div class="menu"><button class="go" data-act="setup-pvp">雙人同機<span>兩個人對打，輪流操作</span></button>
@@ -1589,7 +1599,7 @@ function vSRoster() {
   <div class="card" style="margin-top:16px"><h3>投手體力與訓練</h3><p class="mute"><b>投手體力</b>：投手不分先發、後援，看你怎麼用。輪值只是決定先發的順序，可以隨時調整。<br>
   ・這場先發：每位打者扣 ${S.STA_SP} 點；這場後援：每位打者扣 ${S.STA_RP} 點。專注投球每位打者再多扣 ${S.FOCUS_STA} 點。<br>
   ・恢復看<b>上一場出賽的角色</b>：上一場先發，休息第 1 天 +8、第 2 天 +10、第 3 天 +12，越休越多，中間有上場就重算；上一場後援，每天 +14。當天有上場就不恢復。體力上限最高 ${S.STA_MAX}。<br>
-  ・輪值依序輪流，體力不夠（${S.isNewL(L) ? '還沒回到上限的 3/4，例如體力 45 的王牌要回到 34' : '低於 20 或離上限 3 點以上'}）的人會被跳過。</p>
+  ・輪值依序輪流，體力不夠（${S.isNewL(L) ? '還沒回到上限的 3/4，例如體力 35 的王牌要回到 26' : '低於 20 或離上限 3 點以上'}）的人會被跳過。</p>
   <p class="mute">每週替每位球員擲一次骰子，練的那一項可能 +1 或不變（訓練不會退步）。那一項在聯盟裡越高越難進步：後 25% 每週 20%、25–50% 12%、50–75% 7%、75–90% 3.5%、前 10% 只有 1.5%；31–35 歲機會減半，36 歲以上不再進步。另外每月底會老化：26–35 歲每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每歲再 +1%；25 歲以下不退步。守備範圍每次是下限 −1 或上限 +1（不低於 4、不高於 95）。投手的「體力」訓練是提高體力上限；「三振」訓練是讓三振區多 1 格（從最大的守備區扣 1 格，最多 35 格），退步時三振區少 1 格。季末不調薪的球員，下一季訓練沒有效果；調 10% 的進步機率最高。</p>
   <p class="mute"><b>球員狀況</b>：🔥 火燙、😊 手感好、😐 普通、😟 手感差、🥶 低潮。比賽中會影響能力（每差一級，打者技巧 ±3、力量 ±2；投手控球 ±3、球威 ±2），這裡和球員卡顯示的是原始能力。交易、市場頁面不顯示狀況。</p></div>`;
   return `${nav}${luEditor(L, t, ok)}
@@ -1898,7 +1908,7 @@ function render() {
   const v = G.view;
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
-  } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+  } else html = ({ home: vHome, solo: vSolo, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
   // 重畫畫面時保留可捲動區塊（選秀名單、市場、板凳、表格等）的捲動位置：同一個畫面才還原，換畫面就從頭開始
   const SCR = '.pool,.scroll,.bench,.tvb,.log,.modal .card', key = [v, G.sv, G.rtab, G.stv, G.sf && G.sf.kind, G.modal && G.modal.kind].join('|');
   let keep = null; try { if (G.scrKey === key) keep = [...app.querySelectorAll(SCR)].map(e => e.scrollTop); } catch (e) { }
@@ -2097,6 +2107,7 @@ app.addEventListener('click', ev => {
     case 'home': window.YQA.stop(); G.paused = true; if (G.s && G.s.season) { G.s = null; G.view = G.L ? 'season' : 'home'; G.sv = 'hub'; G.modal = null; render(); break; } if (G.s && G.s.phase !== 'final') G.saved = G.s; G.view = 'home'; G.modal = null; render(); break;
     case 'resume': G.paused = false; G.s = G.saved; G.seen = G.s.evn; G.cur = null; G.recorded = false; G.view = G.s.phase; render(); pump(); break;
     case 'levels': G.view = 'levels'; render(); break;
+    case 'solo': G.view = 'solo'; render(); break;
     case 'quick': G.view = 'quick'; G.qa = null; render(); break;
     case 'local': G.view = 'local'; render(); break;
     case 'qpick': G.qa = +v; render(); break;

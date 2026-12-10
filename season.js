@@ -128,7 +128,7 @@ function useScale(L) {
   SCN.F = nw ? SCN_N.F : [1, 0]; SCN.P = nw ? SCN_N.P : [1, 0];
   PAYK = nw ? (LG.payK || 1) : 1; DRAFT_ROOM = Math.round(100 * PAYK);
   TGTF = nw ? TGT_NEW.F : RS.tgtF || MAXF; TGTP = nw ? TGT_NEW.P : RS.tgtP || MAXP;
-  STA_MAX = nw ? 45 : 35;   // 新球員庫：體力最高 45（先發 24–45、後援 20–32）；舊資料 35
+  STA_MAX = 35;   // 體力最高 35（新球員庫：先發 24–35、後援 20–32；2026/12/10 從 45 調回 35）
   for (const k in PAY0) PAY[k] = Math.round(PAY0[k] * PAYK * 100) / 100;
   return nw;
 }
@@ -154,7 +154,7 @@ function newLeague(opt) {
     pl: {}, own: {}, sal: {}, sta: {}, free: [], teams: [], sched: [], log: [], news: [], hist: [],
     stats: {}, rec: null, playoff: null, draft: null, champ: {}, over: null, rookieNo: 0
   };
-  if (LGD) { L.dv = 2; L.uncap = 1; L.padj = 1; L.staV = 2; }   // 新球員庫（中職 2026 Excel、夢幻聯盟）：刻度換算跟著這個存檔；新開的不用補舊版修正；體力照 Excel，不再把牛棚拉到 20 以上
+  if (LGD) { L.dv = 2; L.uncap = 1; L.padj = 1; L.staV = 2; L.sta35 = 1; }   // 新球員庫（中職 2026 Excel、夢幻聯盟）：刻度換算跟著這個存檔；新開的不用補舊版修正；體力照 Excel，不再把牛棚拉到 20 以上
   useScale(L);
   for (const f of SD.fielders) { const q = Object.assign({ kind: 'F' }, JSON.parse(JSON.stringify(f)));
     if (LGD) { q.sc = fScore(q); q.st = starOf(q, q.sc); q.dv = Math.round(dvOf(q)); }   // 夢幻聯盟：能力照 Excel 原值（不壓頂），評價、星級依球員池換算
@@ -1498,6 +1498,13 @@ function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績�
 }
 function mgmtFix(L) {   // 舊存檔補欄位
   tstatBackfill(L);
+  if (L.staV === 2 && !L.sta35) {   // 12/10 先發體力上限 45 → 35：舊存檔的投手 28 以上照比例壓縮（45→35、32→30），28 以下不變
+    const sq = v => v > 28 ? Math.round(28 + (v - 28) * 7 / 17) : v;
+    for (const id in L.pl) { const p = L.pl[id]; if (p.kind !== 'P') continue;
+      p.mx = sq(p.mx); if (p.ssta != null) p.ssta = sq(p.ssta); if (p.base && p.base.ssta != null) p.base.ssta = sq(p.base.ssta);
+      if (L.sta[id] != null) L.sta[id] = Math.min(p.mx, L.sta[id]); }
+    L.sta35 = 1;
+  }
   E.centerPool(Object.values(L.pl).filter(p => p.kind === 'P'));   // 12/09 中線的球比較多：舊存檔的投手換算一次
   const nw = useScale(L);
   ageFix(L);
@@ -2295,7 +2302,7 @@ function pvpMatch(tplJSON, X, Y, seed) {
       const nid = m(id), b = L.pl[id]; if (!b) continue;
       L.pl[nid] = Object.assign({}, b, { id: nid }); L.sal[nid] = L.sal[id]; L.own[nid] = k; base[nid] = id;
       for (const key of PVP_KEYS) { const v = Z[key] && Z[key][id]; if (v != null) L[key][nid] = v; }
-      if (b.kind === 'P' && L.sta[nid] == null) L.sta[nid] = b.mx;
+      if (b.kind === 'P') L.sta[nid] = L.sta[nid] == null ? b.mx : Math.min(b.mx, L.sta[nid]);   // 體力上限調整過時，存的體力不超過現在的上限
       const st = Z.stats && Z.stats[id]; if (st) L.stats[nid] = JSON.parse(JSON.stringify(st));
     }
   });
