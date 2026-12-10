@@ -14,8 +14,9 @@ const stars = n => '★'.repeat(Math.max(0, Math.min(6, n || 0)));
 const posOf = p => p.kind === 'P' ? (p.role || '投手') : (p.pos || []).join('/');
 const pay = ids => r1(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0));
 const pct = (w, l) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, '') : '—');
+const DEF_F = () => ({ kind: 'F', pos: 'all', sort: 'sc', q: '', asc: false });
 const G = { tab: ld('pvp_tab') || 'board', board: null, me: null, auth: ld('pvp_auth'), msg: '', err: '', busy: false,
-  draft: { ids: [], kind: 'F', pos: 'all', sort: 'sc', q: '' }, edit: null, fa: { kind: 'F', pos: 'all', sort: 'sc', q: '' } };
+  draft: Object.assign(DEF_F(), { ids: [] }), edit: null, fa: DEF_F() };
 
 async function api(q) {
   const r = q ? await fetch(API, { method: 'POST', body: JSON.stringify(q) }) : await fetch(API + '?a=board');
@@ -35,28 +36,37 @@ function clock() {
 setInterval(clock, 1000); clock();
 
 /* ---------- 球員清單（選秀、自由球員共用） ---------- */
+/* 欄位：可以點表頭排序（再點一次反過來）；守備＝主守位的守備範圍大小（上限−下限，越大越好） */
+const rngW = (p, pos) => { const [lo, hi] = E.fieldRange(p, pos); return hi - lo; };
+const defPos = (p, f) => f.pos !== 'all' && f.kind === 'F' && p.pos.includes(f.pos) ? f.pos : p.pos[0];
+const COLS = {
+  F: [['sk', '技巧', p => p.sk], ['pw', '力量', p => p.pw], ['sp', '跑速', p => p.sp], ['ar', '肩力', p => p.ar], ['rng', '守備', (p, f) => rngW(p, defPos(p, f))]],
+  P: [['ctl', '控球', p => p.ctl], ['vel', '球威', p => p.vel], ['mx', '體力', p => p.mx], ['k', '三振區', p => p.tb.K[1]], ['bb', '四壞區', p => 101 - p.tb.BB[0]]]
+};
+const BASE_COLS = [['sc', '評價', p => p.sc], ['sal', '月薪', p => TPL.sal[p.id]]];
 function poolTable(f, have, act) {
   let ids = Object.keys(PLX).filter(id => PLX[id].kind === f.kind && !have.includes(id));
   if (f.pos !== 'all') ids = ids.filter(id => f.kind === 'F' ? PLX[id].pos.includes(f.pos) : (PLX[id].role || '') === f.pos);
   if (f.q) ids = ids.filter(id => PLX[id].n.includes(f.q));
-  ids.sort((a, b) => f.sort === 'sal' ? TPL.sal[b] - TPL.sal[a] : f.sort === 'cheap' ? TPL.sal[a] - TPL.sal[b] : PLX[b].sc - PLX[a].sc);
-  const head = f.kind === 'F' ? '<th>守位</th><th class="n">技巧</th><th class="n">力量</th><th class="n">跑速</th><th class="n">肩力</th>' : '<th>定位</th><th class="n">控球</th><th class="n">球威</th><th class="n">體力</th><th class="n">三振區</th>';
-  const cells = p => p.kind === 'F' ? `<td>${esc(posOf(p))}</td><td class="n">${p.sk}</td><td class="n">${p.pw}</td><td class="n">${p.sp}</td><td class="n">${p.ar}</td>` : `<td>${esc(posOf(p))}</td><td class="n">${p.ctl}</td><td class="n">${p.vel}</td><td class="n">${p.mx}</td><td class="n">${p.tb.K[1]}</td>`;
+  const cols = COLS[f.kind].concat(BASE_COLS), col = cols.find(c => c[0] === f.sort) || BASE_COLS[0], dir = f.asc ? 1 : -1;
+  ids.sort((a, b) => dir * (col[2](PLX[a], f) - col[2](PLX[b], f)) || PLX[b].sc - PLX[a].sc);
   return `<div class="row"><button data-k="F" class="${f.kind === 'F' ? 'on' : ''}">野手</button><button data-k="P" class="${f.kind === 'P' ? 'on' : ''}">投手</button>
     <select data-f="pos"><option value="all">全部${f.kind === 'F' ? '守位' : '定位'}</option>${(f.kind === 'F' ? ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'] : ['先發', '後援']).map(x => `<option ${f.pos === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
-    <select data-f="sort"><option value="sc" ${f.sort === 'sc' ? 'selected' : ''}>依評價</option><option value="sal" ${f.sort === 'sal' ? 'selected' : ''}>月薪高→低</option><option value="cheap" ${f.sort === 'cheap' ? 'selected' : ''}>月薪低→高</option></select>
+    <select data-f="sort">${cols.map(c => `<option value="${c[0]}" ${col[0] === c[0] ? 'selected' : ''}>${c[1]}優先</option>`).join('')}</select>
+    <button data-asc="1">${f.asc ? '↑ 低→高' : '↓ 高→低'}</button>
     <input data-f="q" placeholder="搜尋姓名" value="${esc(f.q)}" size="8"></div>
-  <div class="scroll"><table><tr><th></th><th>球員</th><th>星級</th>${head}<th class="n">評價</th><th class="n">月薪</th></tr>
-  ${ids.slice(0, 150).map(id => { const p = PLX[id]; return `<tr><td><button data-${act}="${id}">${act === 'add' ? '選' : '簽'}</button></td><td>${esc(p.n)}</td><td class="stars">${stars(p.st)}</td>${cells(p)}<td class="n">${Math.round(p.sc)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('')}
-  </table>${ids.length > 150 ? `<p class="mute">只列前 150 位，請用篩選或搜尋</p>` : ''}</div>`;
+  <p class="mute">點表頭也可以排序${f.kind === 'F' ? '；守備＝守備範圍大小（選了守位就看那個守位，否則看第一個守位）' : '；三振區、四壞區＝骰子落在三振、四壞的格數'}</p>
+  <div class="scroll"><table><thead><tr><th></th><th>球員</th><th>${f.kind === 'F' ? '守位' : '定位'}</th>${cols.map(c => `<th class="n sort${col[0] === c[0] ? ' on' : ''}" data-sort="${c[0]}">${c[1]}${col[0] === c[0] ? (f.asc ? '↑' : '↓') : ''}</th>`).join('')}</tr></thead><tbody>
+  ${ids.slice(0, 150).map(id => { const p = PLX[id]; return `<tr><td><button data-${act}="${id}">${act === 'add' ? '選' : '簽'}</button></td><td>${esc(p.n)}</td><td>${esc(posOf(p))}</td>${cols.map(c => `<td class="n">${Math.round(c[2](p, f))}</td>`).join('')}</tr>`; }).join('')}
+  </tbody></table>${ids.length > 150 ? `<p class="mute">只列前 150 位，請用篩選或搜尋</p>` : ''}</div>`;
 }
 function rosterTable(ids, me, mark) {
   const rows = k => ids.filter(id => PLX[id] && PLX[id].kind === k).sort((a, b) => PLX[b].sc - PLX[a].sc).map(id => {
     const p = PLX[id], inj = me && me.inj && me.inj[id], fm = me && me.form && me.form[id], sta = me && me.sta && me.sta[id];
-    return `<tr><td>${mark ? `<button data-${mark}="${id}">${mark === 'del' ? '移除' : '釋出'}</button>` : ''}</td><td>${esc(p.n)} ${inj ? '<span class="pill inj">傷</span>' : ''}${G.edit && me && !me.roster.includes(id) ? '<span class="pill add">新</span>' : ''}</td><td class="stars">${stars(p.st)}</td><td>${esc(posOf(p))}</td>
-      <td class="n">${k === 'P' ? (sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx) : ''}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${Math.round(p.sc)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
-  return `<table><tr><th></th><th>球員</th><th>星級</th><th>守位／定位</th><th class="n">體力</th><th>狀況</th><th class="n">評價</th><th class="n">月薪</th></tr>
-    <tr><th colspan="8">野手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'F').length} 人</th></tr>${rows('F')}<tr><th colspan="8">投手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'P').length} 人</th></tr>${rows('P')}</table>`;
+    return `<tr><td>${mark ? `<button data-${mark}="${id}">${mark === 'del' ? '移除' : '釋出'}</button>` : ''}</td><td>${esc(p.n)} ${inj ? '<span class="pill inj">傷</span>' : ''}${G.edit && me && !me.roster.includes(id) ? '<span class="pill add">新</span>' : ''}</td><td>${esc(posOf(p))}</td>
+      <td class="n">${k === 'P' ? (sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx) : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${Math.round(p.sc)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
+  return `<table><tr><th></th><th>球員</th><th>守位／定位</th><th class="n">野手：技巧/力量/跑速/肩力/守備・投手：體力</th><th>狀況</th><th class="n">評價</th><th class="n">月薪</th></tr>
+    <tr><th colspan="7">野手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'F').length} 人</th></tr>${rows('F')}<tr><th colspan="7">投手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'P').length} 人</th></tr>${rows('P')}</table>`;
 }
 function rules() {
   return `<div class="card notice"><b>🧪 測試版</b>：規則還在調整，資料可能會重置，請多包涵。<br>
@@ -151,7 +161,8 @@ app.addEventListener('click', e => {
   const ds = b.dataset;
   if (ds.tab) return setTab(ds.tab);
   const f = G.tab === 'draft' ? G.draft : G.fa;
-  if (ds.k) { f.kind = ds.k; f.pos = 'all'; return render(); }
+  if (ds.k) { f.kind = ds.k; f.pos = 'all'; f.sort = 'sc'; f.asc = false; return render(); }
+  if (ds.asc) { f.asc = !f.asc; return render(); }
   if (ds.add) { G.draft.ids.push(ds.add); return render(); }
   if (ds.del) { G.draft.ids = G.draft.ids.filter(id => id !== ds.del); return render(); }
   if (ds.sign) { if (G.edit.roster.length >= S.MAXT) { G.err = `名單已滿 ${S.MAXT} 人，請先釋出一位`; return render(); } G.edit.roster.push(ds.sign); G.err = ''; return render(); }
@@ -181,7 +192,8 @@ app.addEventListener('click', e => {
   }
   if (a === 'pause') return run(async () => { const r = await api({ a: 'pause', name: G.auth.name, pw: G.auth.pw, on: !G.me.paused }); if (r.ok) { G.me.paused = r.paused; G.msg = r.paused ? '已暫停出賽，回來記得按恢復' : '已恢復出賽'; } else G.err = r.err; });
 });
-app.addEventListener('change', e => { const t = e.target; if (t.dataset.f && t.dataset.f !== 'q') { (G.tab === 'draft' ? G.draft : G.fa)[t.dataset.f] = t.value; render(); } });
+app.addEventListener('click', e => { const th = e.target.closest('th[data-sort]'); if (!th) return; const f = G.tab === 'draft' ? G.draft : G.fa; if (f.sort === th.dataset.sort) f.asc = !f.asc; else { f.sort = th.dataset.sort; f.asc = false; } render(); });
+app.addEventListener('change', e => { const t = e.target; if (t.dataset.f && t.dataset.f !== 'q') { const f = G.tab === 'draft' ? G.draft : G.fa; f[t.dataset.f] = t.value; if (t.dataset.f === 'sort') f.asc = false; render(); } });
 app.addEventListener('input', e => { const t = e.target; if (t.dataset.f === 'q') { (G.tab === 'draft' ? G.draft : G.fa).q = t.value; clearTimeout(G.qt); G.qt = setTimeout(() => { render(); const el = app.querySelector('input[data-f="q"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 350); } });
 render(); loadBoard(); if (G.auth) loadMe();
 })();

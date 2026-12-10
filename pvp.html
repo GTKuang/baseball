@@ -29,6 +29,8 @@ input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); 
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 th { color: var(--mute); font-weight: 500; }
+.scroll thead th { position: sticky; top: 0; background: var(--card); z-index: 1; box-shadow: 0 1px 0 var(--line); }
+th.sort { cursor: pointer; text-decoration: underline dotted; } th.sort.on { color: var(--go); font-weight: 700; }
 td.n, th.n { text-align: right; }
 tr.me td { background: #eef8f1; font-weight: 700; }
 .scroll { max-height: 460px; overflow: auto; }
