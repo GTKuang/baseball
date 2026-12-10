@@ -92,6 +92,20 @@ function vLogin() {
   return `<div class="card"><h2>登入我的球隊</h2><div class="row"><input id="ln" placeholder="隊名" value="${esc(G.auth ? G.auth.name : '')}"><input id="lp" type="password" placeholder="密碼"><button class="go" data-a="login">登入</button></div>
   <p class="mute">還沒有球隊？到「🆕 報名選秀」組一隊。</p></div>`;
 }
+/* 球員成績（PVP 累計）：打者打擊率、上壘率、全壘打…；投手防禦率（失分算）、局數、勝敗救援、WHIP */
+function statsCard(T) {
+  const st = T.stats || {}, f3 = v => v.toFixed(3).replace(/^0/, ''), ip = o => `${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}`;
+  const bats = T.roster.filter(id => PLX[id] && PLX[id].kind === 'F' && st[id] && st[id].ab != null && (st[id].ab + st[id].bb) > 0).sort((a, b) => (st[b].ab + st[b].bb) - (st[a].ab + st[a].bb));
+  const pits = T.roster.filter(id => PLX[id] && PLX[id].kind === 'P' && st[id] && st[id].outs > 0).sort((a, b) => st[b].outs - st[a].outs);
+  if (!bats.length && !pits.length) return '<div class="card"><h2>📊 球員成績</h2><p class="mute">還沒有比賽紀錄</p></div>';
+  return `<div class="card"><h2>📊 球員成績（PVP 累計）</h2>
+  <div class="scroll"><table><thead><tr><th>打者</th><th class="n">出賽</th><th class="n">打數</th><th class="n">安打</th><th class="n">二安</th><th class="n">全壘打</th><th class="n">打點</th><th class="n">得分</th><th class="n">保送</th><th class="n">三振</th><th class="n">盜壘</th><th class="n">打擊率</th><th class="n">上壘率</th><th class="n">長打率</th></tr></thead><tbody>
+  ${bats.map(id => { const x = st[id], d = x.d || 0, tb = x.h + d + 3 * x.hr; return `<tr><td>${esc(PLX[id].n)}</td><td class="n">${x.g}</td><td class="n">${x.ab}</td><td class="n">${x.h}</td><td class="n">${d}</td><td class="n">${x.hr}</td><td class="n">${x.rbi}</td><td class="n">${x.r}</td><td class="n">${x.bb}</td><td class="n">${x.k}</td><td class="n">${x.sb}</td><td class="n">${x.ab ? f3(x.h / x.ab) : '—'}</td><td class="n">${f3((x.h + x.bb) / (x.ab + x.bb))}</td><td class="n">${x.ab ? f3(tb / x.ab) : '—'}</td></tr>`; }).join('')}
+  </tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>投手</th><th class="n">出賽</th><th class="n">局數</th><th class="n">勝</th><th class="n">敗</th><th class="n">救援</th><th class="n">中繼</th><th class="n">失分</th><th class="n">被安打</th><th class="n">三振</th><th class="n">保送</th><th class="n">防禦率</th><th class="n">WHIP</th></tr></thead><tbody>
+  ${pits.map(id => { const x = st[id], inn = x.outs / 3; return `<tr><td>${esc(PLX[id].n)}</td><td class="n">${x.g}</td><td class="n">${ip(x.outs)}</td><td class="n">${x.w || 0}</td><td class="n">${x.l || 0}</td><td class="n">${x.sv || 0}</td><td class="n">${x.hd || 0}</td><td class="n">${x.r}</td><td class="n">${x.h}</td><td class="n">${x.k}</td><td class="n">${x.bb}</td><td class="n">${(x.r * 9 / inn).toFixed(2)}</td><td class="n">${((x.h + x.bb) / inn).toFixed(2)}</td></tr>`; }).join('')}
+  </tbody></table></div><p class="mute">防禦率用失分計算（這個遊戲不分責失）；長打率的三壘安打算在二壘安打裡。</p></div>`;
+}
 function vMe() {
   if (!G.auth) return vLogin();
   const T = G.me; if (!T) return `<div class="card">讀取中…</div>${vLogin()}`;
@@ -108,6 +122,7 @@ function vMe() {
     <div class="row">調整後月薪 <b class="${p1 > HARD ? 'err' : ''}">${p1}</b> 萬${p1 > LINE ? `（超過稅線，每月豪華稅 ${lux} 萬）` : ''}・${added.length ? `補進：${added.map(id => esc(PLX[id].n)).join('、')}` : '還沒補人'}
       <button class="go" data-a="save" ${chg && !G.busy ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>
   <div class="card"><h2>簽自由球員</h2>${added.length || acqUsed ? '<p class="mute">這一輪已經選好要補的人了，上傳後下一輪生效</p>' : poolTable(G.fa, ed, 'sign')}</div>` : ''}
+  ${statsCard(T)}
   <div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・發薪 −${g.pay}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b></summary><pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，等下一個整點</p>'}</div>`;
 }
 function vDraft() {

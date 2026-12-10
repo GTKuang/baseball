@@ -1351,12 +1351,13 @@ function cpuTradeWeek(L) {
   if (!tradeOpen(L) || L.phase !== 'regular' || L.day < 8) return;
   L.trN = L.trN || {}; const n = L.trN[L.year] || 0;
   if (n < 8 && rnd(L) < 0.3) {
-    const t = 1 + ri(L, NT - 1), pool = []; for (let o = 1; o < NT; o++) if (o !== t) pool.push(...L.teams[o].roster);
+    // 12/10 修正：原本假設玩家一定是第 0 隊，玩家選了別隊時，電腦之間的交易會把玩家的球員交易掉
+    const cpu = TIDX().filter(o => o !== L.human), t = cpu[ri(L, cpu.length)], pool = []; for (const o of cpu) if (o !== t) pool.push(...L.teams[o].roster);
     const off = shopFor(L, t, pool);
     if (off) { doTrade(L, t, off.o, off.give, off.get, off.cash); L.trN[L.year] = n + 1; }
   }
   if (rnd(L) < 0.45) {
-    const t = 1 + ri(L, 5), off = shopFor(L, t, L.teams[L.human].roster.slice());
+    const cpu = TIDX().filter(o => o !== L.human), t = cpu[ri(L, cpu.length)], off = shopFor(L, t, L.teams[L.human].roster.slice());
     if (off) { L.offer = { t, give: off.give, get: off.get, cash: off.cash, pos: off.w.pos, key: tradeKey(L) }; addNews(L, `${L.teams[t].name}想補強${POS_N[off.w.pos]}，向你提出交易，到「球隊管理」看看`, 'good'); }
   }
 }
