@@ -114,7 +114,7 @@ function vMe() {
   const lux = S.luxTaxLine(LINE, p1);
   return `<div class="card"><h2>${esc(T.name)} ${!T.alive ? '💸 已淘汰' : T.paused ? '😴 暫停出賽中' : '⚾ 出賽中'}</h2>
     <div class="row"><b>${T.w || 0} 勝 ${T.l || 0} 敗</b>（勝率 ${pct(T.w || 0, T.l || 0)}）・得 ${T.rs || 0} 失 ${T.ra || 0}・現金 <b>${Math.round(T.cash)}</b> 萬・月薪 ${p0} 萬（稅線 ${LINE}、硬上限 ${HARD}）</div>
-    <div class="row">${T.alive ? `<button class="${T.paused ? 'go' : 'warn'}" data-a="pause">${T.paused ? '▶ 恢復出賽' : '😴 暫停出賽'}</button>` : ''}<button data-a="logout">登出</button></div>
+    <div class="row">${T.alive ? `<button class="${T.paused ? 'go' : 'warn'}" data-a="pause">${T.paused ? '▶ 恢復出賽' : '😴 暫停出賽'}</button>` : ''}<button data-a="logout">登出</button><button class="warn" data-a="disband">解散球隊、重新選秀</button></div>
     <p class="mute">每 ${S.WEEK} 場發一次週薪（月薪的 1/4${lux ? `，另繳豪華稅每月 ${lux} 萬的 1/4` : ''}）。已打 ${T.g || 0} 場，${T.g ? `再 ${S.WEEK - (T.g % S.WEEK)} 場發薪` : ''}。</p></div>
   ${T.alive ? `<div class="card"><h2>名單調度</h2>
     <p class="mute">兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>這一小時已經補過了</b>）' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
@@ -130,13 +130,13 @@ function vDraft() {
   const why = [];   // 還不能送出的原因（直接寫出來，不然按鈕反灰不知道為什麼）
   if (p > BUDGET) why.push(`月薪超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員`);
   if (nF < S.MINF) why.push(`野手還差 ${S.MINF - nF} 人`);
-  if (nP < S.MINP) why.push(`投手還差 ${S.MINP - nP} 人`);
+  if (nP < P.PVP.MIN_P) why.push(`投手還差 ${P.PVP.MIN_P - nP} 人（每小時一場，投手太少會累垮）`);
   if (ids.length > S.MAXT) why.push(`總人數超過 ${S.MAXT} 人`);
   if (!hasC) why.push('至少要有一位捕手');
   const ok = !why.length;
   return `<div class="card"><h2>🆕 報名選秀</h2>
     ${p > BUDGET ? `<p class="err">⚠️ 超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員才能報名</p>` : ''}
-    <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${S.MINF}）・投手 ${nP}（至少 ${S.MINP}）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
+    <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${S.MINF}）・投手 ${nP}（至少 ${P.PVP.MIN_P}）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
     <div class="bar ${p > BUDGET ? 'over' : ''}"><i style="width:${Math.min(100, p / BUDGET * 100)}%"></i></div>
     <div class="row"><button data-a="auto">🤖 剩下的電腦幫我選</button><button data-a="clear">全部清空</button></div>
     <p class="mute">建議選滿約 ${S.TGTF} 位野手、${S.TGTP} 位投手（至少 5 位能先發的投手），剩下的錢留作補人。</p>
@@ -213,6 +213,10 @@ app.addEventListener('click', e => {
     const team = { roster: G.edit.roster.slice(), rot: (G.me.rot || []).filter(id => G.edit.roster.includes(id)), lu: null, tac: G.me.tac || null };
     const v = P.validateTeam(S, TPL, G.me, team, { rounds: G.rounds }); if (v.err) { G.err = v.err; return render(); }
     return run(async () => { const r = await api({ a: 'save', name: G.auth.name, pw: G.auth.pw, team }); if (r.ok) { setMe(r); G.msg = '已上傳，下一輪比賽生效'; } else G.err = r.err; });
+  }
+  if (a === 'disband') {
+    if (!window.confirm(`確定要解散「${G.me.name}」嗎？戰績、現金、名單會全部清掉，不能復原。之後可以重新選秀報名（隊名也可以再用）。`)) return;
+    return run(async () => { const r = await api({ a: 'disband', name: G.auth.name, pw: G.auth.pw }); if (r.ok) { G.auth = null; G.me = null; sv('pvp_auth', null); G.tab = 'draft'; sv('pvp_tab', 'draft'); G.msg = '球隊已解散，可以重新選秀報名了'; } else G.err = r.err; });
   }
   if (a === 'pause') return run(async () => { const r = await api({ a: 'pause', name: G.auth.name, pw: G.auth.pw, on: !G.me.paused }); if (r.ok) { G.me.paused = r.paused; G.msg = r.paused ? '已暫停出賽，回來記得按恢復' : '已恢復出賽'; } else G.err = r.err; });
 });

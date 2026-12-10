@@ -8,7 +8,8 @@ const PVP = {
   DAY_MIN: 15, WEEK_MIN: 60, // 日冠軍、週冠軍最低場數
   DAY_BONUS: 150, WEEK_BONUS: 600,
   IDLE_DAYS: 3,             // 幾天沒上線就暫停出賽
-  LOG_N: 30
+  LOG_N: 30,
+  MIN_P: 11                 // PVP 投手至少 11 人：一小時一場，投手太少會全部累垮，只能派野手上去投
 };
 const r1 = v => Math.round(v * 10) / 10;
 function mulberry(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -46,6 +47,14 @@ function runRound(state, S, tplJSON, now) {
   if (state.week && state.week.id !== wId) closePeriod(state, 'week', now);
   if (!state.day || state.day.id !== dId) state.day = { id: dId, rec: {} };
   if (!state.week || state.week.id !== wId) state.week = { id: wId, rec: {} };
+  // 投手不足的隊伍（規則改之前報名的）：自動補最便宜的投手到 MIN_P 人
+  for (const T of Object.values(state.teams)) if (T.alive && T.roster) {
+    const nP = () => T.roster.filter(id => tpl.pl[id] && tpl.pl[id].kind === 'P').length;
+    if (nP() >= PVP.MIN_P) continue;
+    const add = Object.keys(tpl.pl).filter(id => tpl.pl[id].kind === 'P' && !T.roster.includes(id)).sort((a, b) => tpl.sal[a] - tpl.sal[b] || tpl.pl[b].sc - tpl.pl[a].sc);
+    const got = []; while (nP() < PVP.MIN_P && add.length) { const id = add.shift(); T.roster.push(id); got.push(tpl.pl[id].n); }
+    if (got.length) addNews(state, `🧢 ${T.name} 投手不足 ${PVP.MIN_P} 人，系統自動補進：${got.join('、')}`, now);
+  }
   const act = Object.values(state.teams).filter(T => T.alive && !T.paused && T.roster && T.roster.length && now - (T.seen || 0) < PVP.IDLE_DAYS * 86400e3);
   for (let i = act.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [act[i], act[j]] = [act[j], act[i]]; }
   if (act.length % 2 && state.house) act.push(state.house);
@@ -80,7 +89,7 @@ function validateTeam(S, tpl, old, nu, state) {
   if (set.size !== ids.length) return { err: '名單有重複的球員' };
   for (const id of ids) if (!tpl.pl[id]) return { err: `找不到球員 ${id}` };
   const F = ids.filter(id => tpl.pl[id].kind === 'F'), Pp = ids.filter(id => tpl.pl[id].kind === 'P');
-  if (F.length < S.MINF || Pp.length < S.MINP) return { err: `名單不足：野手至少 ${S.MINF} 人、投手至少 ${S.MINP} 人` };
+  if (F.length < S.MINF || Pp.length < PVP.MIN_P) return { err: `名單不足：野手至少 ${S.MINF} 人、投手至少 ${PVP.MIN_P} 人（每小時一場，投手太少會累垮）` };
   if (F.length > S.MAXF || Pp.length > S.MAXP || ids.length > S.MAXT) return { err: `名單太多：最多 ${S.MAXT} 人` };
   if (!F.some(id => tpl.pl[id].pos.includes('C'))) return { err: '名單裡至少要有一位捕手' };
   const pay = r1(ids.reduce((a, id) => a + (tpl.sal[id] || 0), 0));

@@ -19,6 +19,8 @@ header a { color: #cfe8d8; margin-left: auto; font-size: 14px; }
 main { max-width: 980px; margin: 0 auto; padding: 0 10px 40px; }
 .card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
 .card h2 { margin: 0 0 8px; font-size: 17px; }
+.card { overflow-x: auto; }   /* 手機上表格太寬時，在卡片裡左右滑動，不會跑出卡片外 */
+@media (max-width: 640px) { body { font-size: 14px; } table { font-size: 13px; } th, td { padding: 4px 5px; } .card { padding: 10px; } main { padding: 0 6px 30px; } }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs button { flex: 1; min-width: 90px; }
 button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; }

@@ -1189,7 +1189,9 @@ function batter3Resolve(s, go) {
 
 /* ---------- 每個動作結束後 ---------- */
 // 提前結束（call game）：打完 4 局領先 10 分、5 局 8 分、7 局 6 分（領先＝第一名領先第二名）
-function mercy(inn, s) { if (s && s.season) return Infinity;   // 季賽不提前結束（會影響門票收入）
+function mercy(inn, s) {
+  if (s && s.season && s.season.pvp) return inn >= 8 ? 9 : inn >= 7 ? 10 : Infinity;   // PVP：七局領先 10 分、八局領先 9 分提前結束
+  if (s && s.season) return Infinity;   // 季賽不提前結束（會影響門票收入）
   return inn >= 7 ? 6 : inn >= 5 ? 8 : inn >= 4 ? 10 : Infinity; }
 function need(inn, s) { return Math.min(mercy(inn, s), inn >= 9 ? 1 : Infinity); }
 function standing(s) {
@@ -1380,7 +1382,7 @@ const tac = (s, t, k) => (s.tac && s.tac[t] && s.tac[t][k]) || 0;
 function cpuPitching(s, t) {
   const T = s.teams[t];
   if (isPP(T.pitcher)) return;
-  if (T.bf >= PL[T.pitcher].sta && posPitchOK(s, t) && (s.score[1 - t] - s.score[t] >= 8 || T.pen.length <= 2)) {
+  if (T.bf >= PL[T.pitcher].sta && posPitchOK(s, t) && !(s.season && s.season.pvp) && (s.score[1 - t] - s.score[t] >= 8 || T.pen.length <= 2)) {   // PVP 不派野手投球（落後太多就靠提前結束規則）
     const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0];
     if (f && posPitch(s, t, f)) return;
   }

@@ -2315,7 +2315,8 @@ function pvpMatch(tplJSON, X, Y, seed) {
     if (!T.lu || !lineupOK(L, k)) autoLineup(L, k);
     if (!T.rot.length) autoRotation(L, k);
   });
-  const s = simGame(buildGame(L, { a: 0, h: 1, kind: 'reg' }));
+  const s0 = buildGame(L, { a: 0, h: 1, kind: 'reg' }); s0.season.pvp = true;   // PVP 有提前結束規則
+  const s = simGame(s0);
   const item = recordGame(L, s);
   const back = L.pool || 0; L.teams[0].cash = r1(L.teams[0].cash + back / 2); L.teams[1].cash = r1(L.teams[1].cash + back / 2);   // 收入分享：兩隊平分（等於沒有分享）
   const used = s.season.used || [];
@@ -2333,7 +2334,7 @@ function pvpMatch(tplJSON, X, Y, seed) {
   const nm = id => (L.pl[id] ? L.pl[id].n : id);
   const nw = E.news(s);
   return { sc: s.score.slice(), w: s.result.winner, inn: s.result.innings, line: s.line, rev: item.rev, head: nw.head, body: [].concat(nw.body || []).join('\n').replace(/^【[^】]*】/, '【PVP 對戰】'),
-    sp: [0, 1].map(i => nm(s.teams[i].usedP[0])), feats: E.feats(s).map(f => ({ t: f.t, k: f.k, txt: f.txt })) };
+    sp: [0, 1].map(i => nm(s.teams[i].usedP[0])), up: [0, 1].map(i => s.teams[i].usedP.map(id => (E.isPP(id) ? '野手' : '') + nm(id) + '(' + (s.box.pit[i][id] ? s.box.pit[i][id].bf : '?') + ')')), feats: E.feats(s).map(f => ({ t: f.t, k: f.k, txt: f.txt })) };
 }
 function pvpPayroll(tpl, Z) { return r1(Z.roster.reduce((a, id) => a + (tpl.sal[id] || 0), 0)); }
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
