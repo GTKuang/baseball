@@ -132,11 +132,11 @@ function vHome() {
   <h1 class="htitle">Roll two dice, play an MLB all-star game</h1>
   <p class="mute hsub">The first die decides where the ball goes; the second decides whether the fielder gets it. Pick a way to play!</p>
   ${saved ? `<button class="hresume" data-act="resume"><span class="hico">▶</span><span><b>Resume last game</b><small>${esc(saved.names[0])} vs ${esc(saved.names[1])}</small></span></button>` : ''}
-  <div class="modes${QUICK.length ? '' : ' three'}">
-    ${QUICK.length ? `<button class="mode m1" data-act="quick"><span class="mbadge">New here? Start here</span><span class="mico">⚡</span><b>Quick game</b><small>Pick two teams and play right away: no draft, with tips as you go</small></button>` : ''}
-    <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>Solo challenge</b><small>Five rounds against the computer, drafting as you play · unlocked through Stage ${Math.min(5, g.unlocked + 1)}</small></button>
+  <div class="modes${PVP_ON ? '' : ' three'}">
+    <button class="mode m1" data-act="${QUICK.length ? 'solo' : 'levels'}">${QUICK.length ? '<span class="mbadge">Start here</span>' : ''}<span class="mico">🎯</span><b>Solo challenge</b><small>${QUICK.length ? 'Quick game (start here) or the stage challenge, just you against the computer' : `Five rounds against the computer, drafting as you play · unlocked through Stage ${Math.min(5, g.unlocked + 1)}`}</small></button>
     <button class="mode m3" data-act="local"><span class="mico">👥</span><b>Play together</b><small>Two players or a three-way game, taking turns on the same device</small></button>
     <button class="mode m4" data-act="season"><span class="mico">📅</span><b>Season</b><small>${LGID === 'tw' ? 'Dream Taiwan League · ' : ''}${G.L ? `Continue: ${esc(G.L.teams[G.L.human].name)}・Season ${G.L.year}${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? 'Run one of 12 teams in four divisions for a full season: payroll, gate revenue, training, playoffs' : LGS.length ? 'CPBL 2026 with real rosters or a draft, plus the Dream Taiwan League: run a club for a full season' : 'Draft and run a club for a whole season: 12 teams, payroll, gate, training, playoffs'}</small></button>
+    ${PVP_ON ? '' : ''}
   </div>
   <div class="hlinks"><button data-act="rules">📖 Rules</button><button data-act="backup">💾 Back up saves</button><button data-act="bug">🐞 Report a problem</button>${G.admin ? '<button data-act="admin">Admin</button>' : ''}</div>
   </div>
@@ -213,6 +213,15 @@ function poolPickerZH() {
     : `<div class="mute">加選（明星球員，多為 3–6 星，主要在第 3、5 局後的選秀登場）：</div><div class="acts" style="margin-top:6px">${['tw', 'jp', 'mlb'].filter(k => LIBS[k]).map(k => `<button type="button" class="${L.add.includes(k) ? 'on' : ''}" data-act="pool-add" data-v="${k}">${L.add.includes(k) ? '✓ ' : ''}${esc(LIBS[k].title)}<span>${cnt(k)}</span></button>`).join('')}</div>`}</div>`;
 }
 /* 多人同樂：雙人同機、三人對戰放在同一個選項，進來再選 */
+const PVP_ON = false;   // PVP 只有中職版（MLB 版的翻譯會把這裡改成 false）
+function vSolo() {   // 單人遊戲：快速對戰、闖關挑戰
+  const g = prog();
+  return `${top(true)}<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><h2>Solo games</h2><p class="mute">Just you against the computer. New players should start with a quick game.</p>
+  <div class="modes">
+    <button class="mode m1" data-act="quick"><span class="mbadge">Start here</span><span class="mico">⚡</span><b>Quick game</b><small>Pick two teams and play right away, no draft, with tips along the way</small></button>
+    <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>Stage challenge</b><small>Five rounds against the computer, drafting as you play · unlocked through Stage ${Math.min(5, g.unlocked + 1)}</small></button>
+  </div></div></div>`;
+}
 function vLocal() {
   return `${top(true)}<div class="hero" style="grid-template-columns:minmax(0,1fr)"><div><h2>Play together</h2><p class="mute">Take turns on the same device, with drafts between innings to add players.</p>
   <div class="menu"><button class="go" data-act="setup-pvp">Two players<span>Two people play each other, taking turns</span></button>
@@ -1471,7 +1480,7 @@ function vSRoster() {
   <div class="card" style="margin-top:16px"><h3>Pitcher stamina and training</h3><p class="mute"><b>Pitcher stamina</b>: there are no fixed starters or relievers, it depends on how you use them. The rotation only sets the order of starters and can be changed at any time.<br>
   · Starting this game: −${S.STA_SP} per batter; in relief this game: −${S.STA_RP} more per batter. Bearing down costs another ${S.FOCUS_STA} per batter.<br>
   · Recovery depends on <b>his role in his last appearance</b>: after a start, +8 on the first day of rest, +10 on the second, +12 on the third and so on, reset if he pitches in between; after a relief outing, +14 a day. No recovery on a day he pitches. Maximum stamina ${S.STA_MAX}.<br>
-  · The rotation goes in order; anyone without enough stamina (${S.isNewL(L) ? 'not yet back to 3/4 of his max, e.g. a 45-stamina ace needs 34' : 'below 20, or 3+ below his max'}) is skipped.</p>
+  · The rotation goes in order; anyone without enough stamina (${S.isNewL(L) ? 'not yet back to 3/4 of his max, e.g. a 35-stamina ace needs 26' : 'below 20, or 3+ below his max'}) is skipped.</p>
   <p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
   <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
   return `${nav}${luEditor(L, t, ok)}
@@ -1780,7 +1789,7 @@ function render() {
   const v = G.view;
   if (['coin', 'draft', 'lineup', 'play', 'final'].includes(v) && s) {
     html = ((s.phase === 'final' && G.finalShown !== s) || (s.phase === 'draft' && v === 'play') ? vPlay : { coin: vCoin, draft: vDraft, lineup: vLineup, play: vPlay, final: vFinal }[s.phase])();   // 局間選秀：先停在比賽畫面看完最後一個出局
-  } else html = ({ home: vHome, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
+  } else html = ({ home: vHome, solo: vSolo, local: vLocal, quick: vQuick, levels: vLevels, setup: vSetup, rules: vRules, board: vBoard, admin: vAdmin, season: vSeason }[v] || vHome)();
   // 重畫畫面時保留可捲動區塊（選秀名單、市場、板凳、表格等）的捲動位置：同一個畫面才還原，換畫面就從頭開始
   const SCR = '.pool,.scroll,.bench,.tvb,.log,.modal .card', key = [v, G.sv, G.rtab, G.stv, G.sf && G.sf.kind, G.modal && G.modal.kind].join('|');
   let keep = null; try { if (G.scrKey === key) keep = [...app.querySelectorAll(SCR)].map(e => e.scrollTop); } catch (e) { }
@@ -1979,6 +1988,7 @@ app.addEventListener('click', ev => {
     case 'home': window.YQA.stop(); G.paused = true; if (G.s && G.s.season) { G.s = null; G.view = G.L ? 'season' : 'home'; G.sv = 'hub'; G.modal = null; render(); break; } if (G.s && G.s.phase !== 'final') G.saved = G.s; G.view = 'home'; G.modal = null; render(); break;
     case 'resume': G.paused = false; G.s = G.saved; G.seen = G.s.evn; G.cur = null; G.recorded = false; G.view = G.s.phase; render(); pump(); break;
     case 'levels': G.view = 'levels'; render(); break;
+    case 'solo': G.view = 'solo'; render(); break;
     case 'quick': G.view = 'quick'; G.qa = null; render(); break;
     case 'local': G.view = 'local'; render(); break;
     case 'qpick': G.qa = +v; render(); break;
