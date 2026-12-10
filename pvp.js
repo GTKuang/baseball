@@ -112,8 +112,15 @@ function vMe() {
 }
 function vDraft() {
   const d = G.draft, ids = d.ids, p = pay(ids), nF = ids.filter(id => PLX[id].kind === 'F').length, nP = ids.length - nF, hasC = ids.some(id => PLX[id].kind === 'F' && PLX[id].pos.includes('C'));
-  const ok = p <= BUDGET && nF >= S.MINF && nP >= S.MINP && ids.length <= S.MAXT && hasC;
+  const why = [];   // 還不能送出的原因（直接寫出來，不然按鈕反灰不知道為什麼）
+  if (p > BUDGET) why.push(`月薪超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員`);
+  if (nF < S.MINF) why.push(`野手還差 ${S.MINF - nF} 人`);
+  if (nP < S.MINP) why.push(`投手還差 ${S.MINP - nP} 人`);
+  if (ids.length > S.MAXT) why.push(`總人數超過 ${S.MAXT} 人`);
+  if (!hasC) why.push('至少要有一位捕手');
+  const ok = !why.length;
   return `<div class="card"><h2>🆕 報名選秀</h2>
+    ${p > BUDGET ? `<p class="err">⚠️ 超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員才能報名</p>` : ''}
     <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${S.MINF}）・投手 ${nP}（至少 ${S.MINP}）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
     <div class="bar ${p > BUDGET ? 'over' : ''}"><i style="width:${Math.min(100, p / BUDGET * 100)}%"></i></div>
     <div class="row"><button data-a="auto">🤖 剩下的電腦幫我選</button><button data-a="clear">全部清空</button></div>
@@ -121,6 +128,7 @@ function vDraft() {
     ${ids.length ? rosterTable(ids, null, 'del') : ''}</div>
   <div class="card"><h2>選球員</h2>${poolTable(d, ids, 'add')}</div>
   <div class="card"><h2>取隊名、設密碼，送出報名</h2><div class="row"><input id="rn" placeholder="隊名（最多 12 字）" maxlength="12"><input id="rp" type="password" placeholder="密碼（至少 4 字）"><button class="go" data-a="register" ${ok && !G.busy ? '' : 'disabled'}>送出報名</button></div>
+  ${why.length ? `<p class="err">還不能送出：${why.join('；')}</p>` : ''}
   <p class="mute">密碼忘記就救不回來，請記好。之後用隊名＋密碼登入管理球隊。</p></div>`;
 }
 function render() {
