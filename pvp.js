@@ -14,7 +14,7 @@ const stars = n => '★'.repeat(Math.max(0, Math.min(6, n || 0)));
 const posOf = p => p.kind === 'P' ? (p.role || '投手') : (p.pos || []).join('/');
 const pay = ids => r1(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0));
 const pct = (w, l) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, '') : '—');
-const DEF_F = () => ({ kind: 'F', pos: 'all', sort: 'sc', q: '', asc: false });
+const DEF_F = () => ({ kind: 'F', pos: 'all', sort: 'sal', q: '', asc: false });
 const G = { tab: ld('pvp_tab') || 'board', board: null, me: null, auth: ld('pvp_auth'), msg: '', err: '', busy: false,
   draft: Object.assign(DEF_F(), { ids: [] }), edit: null, fa: DEF_F() };
 
@@ -44,7 +44,7 @@ const COLS = {
   F: [['sk', '技巧', p => p.sk], ['pw', '力量', p => p.pw], ['sp', '跑速', p => p.sp], ['ar', '肩力', p => p.ar], ['rng', '守備', (p, f) => rngW(p, defPos(p, f))]],
   P: [['ctl', '控球', p => p.ctl], ['vel', '球威', p => p.vel], ['mx', '體力', p => p.mx], ['k', '三振區', p => p.tb.K[1]], ['bb', '四壞區', p => 101 - p.tb.BB[0]], ['if', '內野區', p => zsz(p, IFZ)], ['of', '外野區', p => zsz(p, OFZ)]]
 };
-const BASE_COLS = [['sc', '評價', p => p.sc], ['sal', '月薪', p => TPL.sal[p.id]]];
+const BASE_COLS = [['sal', '月薪', p => TPL.sal[p.id]]];   // 評價欄拿掉（使用者覺得沒用）
 function poolTable(f, have, act) {
   let ids = Object.keys(PLX).filter(id => PLX[id].kind === f.kind && !have.includes(id));
   if (f.pos !== 'all') ids = ids.filter(id => f.kind === 'F' ? PLX[id].pos.includes(f.pos) : (PLX[id].role || '') === f.pos);
@@ -65,9 +65,9 @@ function rosterTable(ids, me, mark) {
   const rows = k => ids.filter(id => PLX[id] && PLX[id].kind === k).sort((a, b) => PLX[b].sc - PLX[a].sc).map(id => {
     const p = PLX[id], inj = me && me.inj && me.inj[id], fm = me && me.form && me.form[id], sta = me && me.sta && me.sta[id];
     return `<tr><td>${mark ? `<button data-${mark}="${id}">${mark === 'del' ? '移除' : '釋出'}</button>` : ''}</td><td>${esc(p.n)} ${inj ? '<span class="pill inj">傷</span>' : ''}${G.edit && me && !me.roster.includes(id) ? '<span class="pill add">新</span>' : ''}</td><td>${esc(posOf(p))}</td>
-      <td class="n">${k === 'P' ? `${sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx}・內 ${zsz(p, IFZ)}／外 ${zsz(p, OFZ)}` : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${Math.round(p.sc)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
-  return `<table><tr><th></th><th>球員</th><th>守位／定位</th><th class="n">野手：技巧/力量/跑速/肩力/守備・投手：體力・內野／外野區</th><th>狀況</th><th class="n">評價</th><th class="n">月薪</th></tr>
-    <tr><th colspan="7">野手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'F').length} 人</th></tr>${rows('F')}<tr><th colspan="7">投手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'P').length} 人</th></tr>${rows('P')}</table>`;
+      <td class="n">${k === 'P' ? `${sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx}・內 ${zsz(p, IFZ)}／外 ${zsz(p, OFZ)}` : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
+  return `<table><tr><th></th><th>球員</th><th>守位／定位</th><th class="n">野手：技巧/力量/跑速/肩力/守備・投手：體力・內野／外野區</th><th>狀況</th><th class="n">月薪</th></tr>
+    <tr><th colspan="6">野手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'F').length} 人</th></tr>${rows('F')}<tr><th colspan="6">投手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'P').length} 人</th></tr>${rows('P')}</table>`;
 }
 function rules() {
   return `<div class="card notice"><b>🧪 測試版</b>：規則還在調整，資料可能會重置，請多包涵。<br>
@@ -117,7 +117,7 @@ function vMe() {
     <div class="row">${T.alive ? `<button class="${T.paused ? 'go' : 'warn'}" data-a="pause">${T.paused ? '▶ 恢復出賽' : '😴 暫停出賽'}</button>` : ''}<button data-a="logout">登出</button><button class="warn" data-a="disband">解散球隊、重新選秀</button></div>
     <p class="mute">每 ${S.WEEK} 場發一次週薪（月薪的 1/4${lux ? `，另繳豪華稅每月 ${lux} 萬的 1/4` : ''}）。已打 ${T.g || 0} 場，${T.g ? `再 ${S.WEEK - (T.g % S.WEEK)} 場發薪` : ''}。</p></div>
   ${T.alive ? `<div class="card"><h2>名單調度</h2>
-    <p class="mute">兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>這一小時已經補過了</b>）' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
+    <p class="mute">投手少於 ${P.PVP.MIN_P} 人、野手少於 ${S.MINF} 人或沒有捕手時，下一輪開打前系統會自動補進最低薪的球員，之後你可以自己換掉。兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>這一小時已經補過了</b>）' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
     ${rosterTable(ed, T, 'rel')}
     <div class="row">調整後月薪 <b class="${p1 > HARD ? 'err' : ''}">${p1}</b> 萬${p1 > LINE ? `（超過稅線，每月豪華稅 ${lux} 萬）` : ''}・${added.length ? `補進：${added.map(id => esc(PLX[id].n)).join('、')}` : '還沒補人'}
       <button class="go" data-a="save" ${chg && !G.busy ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>
@@ -185,7 +185,7 @@ app.addEventListener('click', e => {
   const ds = b.dataset;
   if (ds.tab) return setTab(ds.tab);
   const f = G.tab === 'draft' ? G.draft : G.fa;
-  if (ds.k) { f.kind = ds.k; f.pos = 'all'; f.sort = 'sc'; f.asc = false; return render(); }
+  if (ds.k) { f.kind = ds.k; f.pos = 'all'; f.sort = 'sal'; f.asc = false; return render(); }
   if (ds.asc) { f.asc = !f.asc; return render(); }
   if (ds.add) { G.draft.ids.push(ds.add); return render(); }
   if (ds.del) { G.draft.ids = G.draft.ids.filter(id => id !== ds.del); return render(); }
