@@ -37,11 +37,12 @@ setInterval(clock, 1000); clock();
 
 /* ---------- 球員清單（選秀、自由球員共用） ---------- */
 /* 欄位：可以點表頭排序（再點一次反過來）；守備＝主守位的守備範圍大小（上限−下限，越大越好） */
+const zsz = (p, zs) => zs.reduce((a, z) => a + p.tb[z][1] - p.tb[z][0] + 1, 0), IFZ = ['C', '1B', '2B', '3B', 'SS'], OFZ = ['LF', 'CF', 'RF'];   // 落點：內野、外野各幾格
 const rngW = (p, pos) => { const [lo, hi] = E.fieldRange(p, pos); return hi - lo; };
 const defPos = (p, f) => f.pos !== 'all' && f.kind === 'F' && p.pos.includes(f.pos) ? f.pos : p.pos[0];
 const COLS = {
   F: [['sk', '技巧', p => p.sk], ['pw', '力量', p => p.pw], ['sp', '跑速', p => p.sp], ['ar', '肩力', p => p.ar], ['rng', '守備', (p, f) => rngW(p, defPos(p, f))]],
-  P: [['ctl', '控球', p => p.ctl], ['vel', '球威', p => p.vel], ['mx', '體力', p => p.mx], ['k', '三振區', p => p.tb.K[1]], ['bb', '四壞區', p => 101 - p.tb.BB[0]]]
+  P: [['ctl', '控球', p => p.ctl], ['vel', '球威', p => p.vel], ['mx', '體力', p => p.mx], ['k', '三振區', p => p.tb.K[1]], ['bb', '四壞區', p => 101 - p.tb.BB[0]], ['if', '內野區', p => zsz(p, IFZ)], ['of', '外野區', p => zsz(p, OFZ)]]
 };
 const BASE_COLS = [['sc', '評價', p => p.sc], ['sal', '月薪', p => TPL.sal[p.id]]];
 function poolTable(f, have, act) {
@@ -55,7 +56,7 @@ function poolTable(f, have, act) {
     <select data-f="sort">${cols.map(c => `<option value="${c[0]}" ${col[0] === c[0] ? 'selected' : ''}>${c[1]}優先</option>`).join('')}</select>
     <button data-asc="1">${f.asc ? '↑ 低→高' : '↓ 高→低'}</button>
     <input data-f="q" placeholder="搜尋姓名" value="${esc(f.q)}" size="8"></div>
-  <p class="mute">點表頭也可以排序${f.kind === 'F' ? '；守備＝守備範圍大小（選了守位就看那個守位，否則看第一個守位）' : '；三振區、四壞區＝骰子落在三振、四壞的格數'}</p>
+  <p class="mute">點表頭也可以排序${f.kind === 'F' ? '；守備＝守備範圍大小（選了守位就看那個守位，否則看第一個守位）' : '；三振區、四壞區、內野區、外野區＝第一顆骰子（1–100）落在那裡的格數：內野區大的是滾地球型（容易出局、少長打），外野區大的是飛球型（長打多）'}</p>
   <div class="scroll"><table><thead><tr><th></th><th>球員</th><th>${f.kind === 'F' ? '守位' : '定位'}</th>${cols.map(c => `<th class="n sort${col[0] === c[0] ? ' on' : ''}" data-sort="${c[0]}">${c[1]}${col[0] === c[0] ? (f.asc ? '↑' : '↓') : ''}</th>`).join('')}</tr></thead><tbody>
   ${ids.slice(0, 150).map(id => { const p = PLX[id]; return `<tr><td><button data-${act}="${id}">${act === 'add' ? '選' : '簽'}</button></td><td>${esc(p.n)}</td><td>${esc(posOf(p))}</td>${cols.map(c => `<td class="n">${Math.round(c[2](p, f))}</td>`).join('')}</tr>`; }).join('')}
   </tbody></table>${ids.length > 150 ? `<p class="mute">只列前 150 位，請用篩選或搜尋</p>` : ''}</div>`;
@@ -64,8 +65,8 @@ function rosterTable(ids, me, mark) {
   const rows = k => ids.filter(id => PLX[id] && PLX[id].kind === k).sort((a, b) => PLX[b].sc - PLX[a].sc).map(id => {
     const p = PLX[id], inj = me && me.inj && me.inj[id], fm = me && me.form && me.form[id], sta = me && me.sta && me.sta[id];
     return `<tr><td>${mark ? `<button data-${mark}="${id}">${mark === 'del' ? '移除' : '釋出'}</button>` : ''}</td><td>${esc(p.n)} ${inj ? '<span class="pill inj">傷</span>' : ''}${G.edit && me && !me.roster.includes(id) ? '<span class="pill add">新</span>' : ''}</td><td>${esc(posOf(p))}</td>
-      <td class="n">${k === 'P' ? (sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx) : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${Math.round(p.sc)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
-  return `<table><tr><th></th><th>球員</th><th>守位／定位</th><th class="n">野手：技巧/力量/跑速/肩力/守備・投手：體力</th><th>狀況</th><th class="n">評價</th><th class="n">月薪</th></tr>
+      <td class="n">${k === 'P' ? `${sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx}・內 ${zsz(p, IFZ)}／外 ${zsz(p, OFZ)}` : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${Math.round(p.sc)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
+  return `<table><tr><th></th><th>球員</th><th>守位／定位</th><th class="n">野手：技巧/力量/跑速/肩力/守備・投手：體力・內野／外野區</th><th>狀況</th><th class="n">評價</th><th class="n">月薪</th></tr>
     <tr><th colspan="7">野手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'F').length} 人</th></tr>${rows('F')}<tr><th colspan="7">投手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'P').length} 人</th></tr>${rows('P')}</table>`;
 }
 function rules() {
