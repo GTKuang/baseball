@@ -19,6 +19,7 @@
     // 開季照一般季賽選秀（12 隊從球員池輪流選）；preset: true 可改成直接分隊
   };
   var lg = null; try { lg = JSON.parse(localStorage.getItem('yq_lg')); } catch (e) { }
+  if (window.YQ_FORCE_LG) lg = window.YQ_FORCE_LG;   // PVP 頁面固定用夢幻聯盟（不改玩家季賽的選擇）
   /* 季賽三種玩法：中職 2026 直接開打、中職 2026 選秀（同一個聯盟、同一份存檔，只差開季方式）、夢幻台灣大聯盟 */
   window.YQ_LGS = [{ id: 'cpbl', open: 'preset', title: '中職 2026・直接開打', sub: '六隊照 2026 真實陣容，每隊約 1000 萬月薪、26 人直接開季' },
     { id: 'cpbl', open: 'draft', title: '中職 2026・S 型選秀', sub: '六隊從 2026 中職 270 位球員 S 型選秀組隊' },

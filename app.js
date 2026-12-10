@@ -138,6 +138,7 @@ function vHome() {
     <button class="mode m3" data-act="local"><span class="mico">👥</span><b>多人同樂</b><small>雙人同機或三人對戰，在同一台裝置輪流操作</small></button>
     <button class="mode m4" data-act="season"><span class="mico">📅</span><b>季賽模式</b><small>${LGID === 'tw' ? '夢幻台灣大聯盟・' : ''}${G.L ? `繼續：${esc(G.L.teams[G.L.human].name)}・第 ${G.L.year} 季${G.L.phase === 'regular' ? `・${S.dayText(G.L.day)}` : ''}` : LGID === 'tw' ? '12 隊四分區經營一整季：薪水、門票、訓練、季後賽' : LGS.length ? '中職 2026 直接開打或選秀，也有夢幻台灣大聯盟：經營一整季' : '六隊選秀經營一整季：薪水、門票、訓練、季後賽'}</small></button>
   </div>
+  <a class="hfb hpvp" href="pvp.html"><span class="mico">⚔️</span><span><b>PVP 對戰（測試版）</b><small>選秀組隊後交出去，每小時整點自動跟其他玩家的球隊打一場，搶日冠軍、週冠軍</small></span><span class="harr">→</span></a>
   <a class="hfb" href="https://www.facebook.com/profile.php?id=61597046324656" target="_blank" rel="noopener"><span class="mico">💬</span><span><b>臉書粉絲專頁</b><small>來跟其他玩家討論戰術、分享戰績、回報問題</small></span><span class="harr">↗</span></a>
   <a class="hmlb" href="mlb/"><span class="mico">🇺🇸</span><span><b>也有美國職棒 MLB 版！</b><small>同樣的骰子規則，換成大聯盟球員，英文介面・點這裡去玩</small></span><span class="harr">→</span></a>
   <div class="hlinks"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button><button data-act="bug">🐞 回報問題</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
@@ -150,6 +151,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/10', '新增 PVP 對戰（測試版）：用夢幻台灣大聯盟球員池、945 萬月薪預算選秀組隊（同一位球員可以被很多隊選走），開場現金 500 萬；每小時整點自動跟其他玩家的球隊打一場（電腦用地獄等級的頭腦代你指揮），照季賽規則算收入、薪水、體力、傷病和手感；兩場之間可以補 1 位球員；現金變負就淘汰；每天、每週勝率第一名有獎金；睡覺時可以暫停出賽'],
+  ['2026/12/09', '打擊落點調整：打到中線的球變多了，游擊、二壘的機率約是一壘、三壘的 1.5 倍，中外野約是左右外野的 1.5 倍，打到捕手的機率變得很低。所有球員庫都一起調整，每位投手原本偏滾地或偏飛球、偏哪個方向的特色都保留；舊存檔讀取時會自動換算'],
   ['2026/12/09', '地獄難度的電腦變聰明了：每場依對手先發投手和球員狀況調整先發名單與棒次；七局後比分接近會派代打、領先時換上守備好的人；王牌後援留給關鍵局面；每週跟全聯盟比，找出最弱的位置用自由球員補強；錢夠時會有計畫地請教練、買設備、成立情蒐小組；同時拿掉地獄電腦的金錢補貼（每場收入 +20%、訓練進步機會加成），難度完全靠電腦的頭腦（模擬：勝率仍比困難電腦高約一成）'],
   ['2026/12/09', '季賽親自指揮時，牛棚不再設限：輪值先發、體力沒滿的投手也都能叫上來後援（體力不夠會投不久，自己判斷）'],
   ['2026/12/09', '換投手視窗改成兩個按鈕：「回到球場」關掉視窗（保留剛才的熱身安排）；「取消」把這次在視窗裡做的熱身、坐下還原'],

@@ -3,7 +3,8 @@
 'use strict';
 const E = root.YQ || (typeof require !== 'undefined' ? require('./engine.js') : null);
 const LGX = root.YQ_LEAGUE || {}, SD0 = root.YQ_SEASON, LGD = LGX.data || (LGX.dataVar && root[LGX.dataVar]) || null;   // 夢幻聯盟：自己的球員池（tw_data.js）
-const SD = LGD ? Object.assign({}, SD0, LGD) : SD0;   // 夢幻聯盟可以有自己的球員資料
+const SD = LGD ? Object.assign({}, SD0, LGD) : SD0;
+if (SD0) E.centerPool(SD0.pitchers); if (LGD) E.centerPool(LGD.pitchers);   // 中線的球比較多（每個投手只換算一次）   // 夢幻聯盟可以有自己的球員資料
 const POS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
 const INF = { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1 };
 const POS_ZH = E.POS_ZH;
@@ -245,6 +246,7 @@ function pickLineup(pl, ids) {
 let QP = null;
 function poolPlayers(D) {
   D = D || root.YQ_CP26; if (!D) return { pl: {}, spk: 1 };
+  E.centerPool(D.pitchers);
   if (QP && QP.D === D) return QP;
   const sc = calcScale(D), keepGS = Object.assign({}, GS), keepSCN = { F: SCN.F, P: SCN.P };
   Object.assign(GS, sc.GS); SCN.F = sc.SCN.F; SCN.P = sc.SCN.P;
@@ -1496,6 +1498,7 @@ function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績�
 }
 function mgmtFix(L) {   // 舊存檔補欄位
   tstatBackfill(L);
+  E.centerPool(Object.values(L.pl).filter(p => p.kind === 'P'));   // 12/09 中線的球比較多：舊存檔的投手換算一次
   const nw = useScale(L);
   ageFix(L);
   if (!nw) for (const id in L.pl) if (L.pl[id].kind === 'F' && !L.pl[id].cap) { E.starCap(L.pl[id]); L.capNews = 1; }   // 頂級打者壓縮（舊存檔、新秀、洋將都只壓一次）；新球員庫照 Excel 原值
@@ -1762,7 +1765,7 @@ function genForeign(L, kind, pos, style, yr, i) {
   const p = { kind: 'P', id, n: foreignName(L), tm: '洋將', role: start ? '先發' : '後援', ty, sta: start ? 6 + ri(L, 2) : 3,
     ctl: Math.max(1, Math.round(clip(gauss(L, 17, 6), 4, 36) * 0.6) + A[3] + (style === 'ctl' ? 3 : 0)), vel: Math.max(1, Math.round(clip(gauss(L, 23, 7), 8, 42) * 0.5) + A[4]),
     th: rnd(L) < 0.3 ? 'L' : 'R', fr: 1, age: 24 + ri(L, 10), tag: '洋將' };
-  p.tb = makeTable(L, ty); p.mx = p.ssta = Math.min(STA_MAX, start ? 24 + ri(L, 8) + (style === 'sta' ? 6 : 0) : 20 + ri(L, 4) + (style === 'sta' ? 4 : 0));
+  p.tb = makeTable(L, ty); p._ctr = 1; p.mx = p.ssta = Math.min(STA_MAX, start ? 24 + ri(L, 8) + (style === 'sta' ? 6 : 0) : 20 + ri(L, 4) + (style === 'sta' ? 4 : 0));
   if (zOn()) zForeign(L, p, style);
   return gsScale(p);
 }
@@ -2177,7 +2180,7 @@ function poolTable(L, ty) {
 function makeTable(L, ty) {
   if (SC_NEW && LGD) return poolTable(L, ty);
   const [k, bb, inf] = SD.arch[ty], mid = (bb - 1) - k;
-  const w = { C: 0.5, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 1, CF: 1, RF: 1 };
+  const w = { C: 0.15, '1B': 1, '2B': 1.5, '3B': 1, SS: 1.5, LF: 1, CF: 1.5, RF: 1 };   // 中線的球比較多
   for (const p in w) w[p] *= 0.85 + rnd(L) * 0.3;
   const infw = ['C', '1B', '2B', '3B', 'SS'].reduce((a, p) => a + w[p], 0), ofw = w.LF + w.CF + w.RF;
   const raw = {}; for (const p of POS) raw[p] = (INF[p] ? w[p] / infw * inf : w[p] / ofw * (1 - inf)) * mid;
@@ -2211,7 +2214,7 @@ function makeRookies(L, kind) {
     const p = { kind: 'P', id: `SR${yr}${tg}P${i + 1}`, n: rookieName(L), tm: '新秀', role: start ? '先發' : '後援', ty, sta: start ? 5 + ri(L, 2) : 3,
       ctl: Math.max(1, Math.round(clip(gauss(L, 16, 6), 4, 34) * 0.6) + A[3] + tl), vel: Math.max(1, Math.round(clip(gauss(L, 22, 6), 8, 40) * 0.5) + A[4] + tl),
       th: rnd(L) < 0.3 ? 'L' : 'R', rookie: yr, pot, age: 20, tag: '新秀' };
-    p.tb = makeTable(L, ty); p.mx = p.ssta = start ? 22 + ri(L, 8) : 20 + ri(L, 4);
+    p.tb = makeTable(L, ty); p._ctr = 1; p.mx = p.ssta = start ? 22 + ri(L, 8) : 20 + ri(L, 4);
     if (zOn()) zRookie(L, p, lv);
     gsScale(p); p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta, k: p.tb.K[1] }; p.dctl = 1.07; p.dvel = 2.67;
     p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
@@ -2271,12 +2274,67 @@ function startNext(L) {
   return true;
 }
 
+/* ================= PVP（非同步對戰，測試版） =================
+   每位玩家的球隊各自獨立：同一位球員可以同時在很多隊。後台每小時把兩隊拿來打一場。
+   做法：用一個「空殼聯盟」（夢幻聯盟球員池、例行賽狀態、所有球隊名單清空）當範本，每場比賽把兩隊的球員換上「a~／b~」開頭的編號放進去，
+   照季賽的 buildGame／simGame／recordGame 打完，再把現金、體力、狀況、成績寫回兩隊。兩隊都由地獄等級的電腦代管（沒有金錢補貼）。 */
+function pvpTemplate(seed) {
+  const L = newLeague({ seed: seed || 20261210, names: TEAM_NAMES, diff: 2, human: 0, preset: true });
+  for (const T of L.teams) { T.roster = []; T.lu = null; T.rot = []; T.rotI = 0; }
+  L.own = {}; L.free = Object.keys(L.pl); L.sta = {}; L.rest = {}; L.form = {}; L.streak = {}; L.inj = {}; L.stats = {}; L.log = []; L.news = []; L.role = {};
+  L.human = -1; L.gm = 1; L.gmY = L.year;
+  return L;
+}
+const PVP_KEYS = ['sta', 'rest', 'form', 'streak', 'inj', 'role'];
+function pvpMatch(tplJSON, X, Y, seed) {
+  const L = JSON.parse(tplJSON); L.rng = seed | 0 || 1; L.diff = 2; L.human = -1;
+  const sides = [X, Y], base = {};
+  sides.forEach((Z, k) => {
+    const pre = k ? 'b~' : 'a~', m = id => pre + id, T = L.teams[k];
+    for (const id of Z.roster) {
+      const nid = m(id), b = L.pl[id]; if (!b) continue;
+      L.pl[nid] = Object.assign({}, b, { id: nid }); L.sal[nid] = L.sal[id]; L.own[nid] = k; base[nid] = id;
+      for (const key of PVP_KEYS) { const v = Z[key] && Z[key][id]; if (v != null) L[key][nid] = v; }
+      if (b.kind === 'P' && L.sta[nid] == null) L.sta[nid] = b.mx;
+      const st = Z.stats && Z.stats[id]; if (st) L.stats[nid] = JSON.parse(JSON.stringify(st));
+    }
+  });
+  apply(L);   // 先把兩隊的球員放進比賽引擎，自動排打線才找得到人
+  sides.forEach((Z, k) => {
+    const pre = k ? 'b~' : 'a~', m = id => pre + id, T = L.teams[k];
+    Object.assign(T, { name: Z.name, roster: Z.roster.filter(id => L.pl[id]).map(m), rot: (Z.rot || []).filter(id => L.pl[id]).map(m), rotI: Z.rotI || 0, tac: Z.tac || null, cash: Z.cash, fac: {}, eq: {}, eqA: {}, coach: {}, cheer: false,
+      lu: Z.lu ? { field: Object.fromEntries(Object.entries(Z.lu.field).map(([pos, id]) => [pos, m(id)])), order: Z.lu.order.map(m) } : null });
+    if (!T.lu || !lineupOK(L, k)) autoLineup(L, k);
+    if (!T.rot.length) autoRotation(L, k);
+  });
+  const s = simGame(buildGame(L, { a: 0, h: 1, kind: 'reg' }));
+  const item = recordGame(L, s);
+  const back = L.pool || 0; L.teams[0].cash = r1(L.teams[0].cash + back / 2); L.teams[1].cash = r1(L.teams[1].cash + back / 2);   // 收入分享：兩隊平分（等於沒有分享）
+  const used = s.season.used || [];
+  for (const id in L.sta) if (!used.includes(id) && !injured(L, id)) { L.rest[id] = (L.rest[id] || 0) + 1; L.sta[id] = Math.min(L.pl[id].mx, L.sta[id] + staRecover(L, id)); }
+  else if (!used.includes(id)) L.rest[id] = (L.rest[id] || 0) + 1;
+  sides.forEach((Z, k) => {
+    const T = L.teams[k];
+    Z.cash = T.cash; Z.rotI = T.rotI;
+    for (const key of PVP_KEYS) Z[key] = Z[key] || {};   // 不在名單上的人保留舊紀錄（釋出再簽回來，體力不會變滿）
+    Z.stats = Z.stats || {};
+    for (const nid of T.roster) { const id = base[nid];
+      for (const key of PVP_KEYS) { if (L[key][nid] != null) Z[key][id] = L[key][nid]; else delete Z[key][id]; }
+      if (L.stats[nid]) Z.stats[id] = L.stats[nid]; }
+  });
+  const nm = id => (L.pl[id] ? L.pl[id].n : id);
+  const nw = E.news(s);
+  return { sc: s.score.slice(), w: s.result.winner, inn: s.result.innings, line: s.line, rev: item.rev, head: nw.head, body: [].concat(nw.body || []).join('\n').replace(/^【[^】]*】/, '【PVP 對戰】'),
+    sp: [0, 1].map(i => nm(s.teams[i].usedP[0])), feats: E.feats(s).map(f => ({ t: f.t, k: f.k, txt: f.txt })) };
+}
+function pvpPayroll(tpl, Z) { return r1(Z.roster.reduce((a, id) => a + (tpl.sal[id] || 0), 0)); }
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, SAL_CAP_PCT, salMax, raiseAgeK, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, get DRAFT_ROOM() { return DRAFT_ROOM; }, get PAYK() { return PAYK; }, useScale, isNewL, presetPick, pickLineup, poolPlayers, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
+  pvpTemplate, pvpMatch, pvpPayroll, presetPick,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;

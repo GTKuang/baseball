@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>野球司令 PVP 對戰（測試版）</title>
+<link rel="icon" href="logo.png">
+<script src="analytics.js"></script>
+<style>
+:root { --bg: #0b2a1b; --card: #fffdf6; --ink: #1d2a22; --mute: #6b776f; --line: #e3ddcc; --go: #1f8a4c; --red: #c9413f; --gold: #c98a1a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Noto Sans TC", system-ui, sans-serif; font-size: 15px; }
+header { color: #fff; padding: 12px 14px 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header img { width: 40px; height: 40px; border-radius: 50%; background: #fff; }
+header h1 { font-size: 20px; margin: 0; }
+header .beta { background: var(--gold); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 12px; }
+header a { color: #cfe8d8; margin-left: auto; font-size: 14px; }
+.clock { color: #cfe8d8; font-size: 13px; padding: 0 14px 8px; }
+main { max-width: 980px; margin: 0 auto; padding: 0 10px 40px; }
+.card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+.card h2 { margin: 0 0 8px; font-size: 17px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { flex: 1; min-width: 90px; }
+button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+button.on, button.go { background: var(--go); color: #fff; border-color: var(--go); }
+button.warn { background: var(--red); color: #fff; border-color: var(--red); }
+button:disabled { opacity: .45; cursor: default; }
+input, select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { color: var(--mute); font-weight: 500; }
+td.n, th.n { text-align: right; }
+tr.me td { background: #eef8f1; font-weight: 700; }
+.scroll { max-height: 460px; overflow: auto; }
+.mute { color: var(--mute); font-size: 13px; }
+.err { color: var(--red); font-weight: 700; }
+.ok { color: var(--go); font-weight: 700; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.stars { color: var(--gold); letter-spacing: -1px; }
+.bar { height: 10px; background: #eee; border-radius: 5px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--go); }
+.bar.over i { background: var(--red); }
+.game { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.game summary { cursor: pointer; }
+.game pre { white-space: pre-wrap; font-family: inherit; margin: 6px 0; font-size: 14px; }
+.W { color: var(--go); font-weight: 700; } .L { color: var(--red); font-weight: 700; }
+.pill { display: inline-block; border-radius: 10px; padding: 0 7px; font-size: 12px; background: #eee; }
+.pill.inj { background: #fde2e1; color: var(--red); } .pill.add { background: #e2f4e8; color: var(--go); } .pill.del { background: #fde2e1; color: var(--red); }
+.notice { background: #fff6dc; border: 1px solid #f0d58a; }
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt=""><h1>PVP 對戰</h1><span class="beta">測試版</span><a href="./">← 回首頁</a></header>
+<div class="clock" id="clock"></div>
+<main id="app"><div class="card">載入中…</div></main>
+<script>window.YQ_FORCE_LG = 'tw';</script>
+<script src="data.js"></script>
+<script src="season_data.js"></script>
+<script src="league.js"></script>
+<script src="engine.js"></script>
+<script src="season.js"></script>
+<script src="pvp_round.js"></script>
+<script src="pvp.js"></script>
+</body>
+</html>
