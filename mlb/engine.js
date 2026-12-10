@@ -29,7 +29,37 @@ function starCap(f) {
   if (f.sk > CAP_SK) f.sk = Math.round(CAP_SK + (f.sk - CAP_SK) * 0.5);
   return f;
 }
+/* 2026/12/09 中線的球比較多：游擊、二壘的區塊約是一壘、三壘的 1.5 倍，中外野約是左右外野的 1.5 倍，捕手區很小（平均約 1 格）。
+   每位投手的內野總格數、外野總格數不變（滾地／飛球型照舊），個人偏向也保留（比球員庫平均大的區塊換算後仍然比較大）。
+   每個投手物件只換算一次（_ctr 做記號，存檔也會帶著） */
+const CTR_IF = { C: 0, '1B': 1, '2B': 1.5, '3B': 1, SS: 1.5 }, CTR_OF = { LF: 1, CF: 1.5, RF: 1 };
+function centerPool(list) {
+  const ps = (list || []).filter(p => p && p.tb && p.tb.SS && !p._ctr); if (!ps.length) return;
+  const sz = (p, z) => p.tb[z][1] - p.tb[z][0] + 1, avg = {};
+  for (const z of POS) avg[z] = Math.max(0.5, ps.reduce((a, p) => a + sz(p, z), 0) / ps.length);
+  const ifT = ['C', '1B', '2B', '3B', 'SS'].reduce((a, z) => a + avg[z], 0), ofT = avg.LF + avg.CF + avg.RF;
+  const tgt = { C: 1 };   // 每個區塊的目標平均格數
+  for (const z of ['1B', '2B', '3B', 'SS']) tgt[z] = (ifT - 1) * CTR_IF[z] / 5;
+  for (const z of ['LF', 'CF', 'RF']) tgt[z] = ofT * CTR_OF[z] / 3.5;
+  for (const p of ps) {
+    const cnt = {};
+    for (const grp of [['C', '1B', '2B', '3B', 'SS'], ['LF', 'CF', 'RF']]) {
+      const tot = grp.reduce((a, z) => a + sz(p, z), 0), raw = {};
+      for (const z of grp) raw[z] = sz(p, z) / avg[z] * tgt[z];
+      const rs = grp.reduce((a, z) => a + raw[z], 0) || 1;
+      for (const z of grp) { raw[z] = raw[z] / rs * tot; cnt[z] = Math.max(1, Math.floor(raw[z])); }
+      const sum = () => grp.reduce((a, z) => a + cnt[z], 0);
+      while (sum() < tot) { const z = grp.slice().sort((a, b) => (raw[b] - cnt[b]) - (raw[a] - cnt[a]))[0]; cnt[z]++; }
+      while (sum() > tot) { const z = grp.filter(z => cnt[z] > 1).sort((a, b) => (cnt[b] - raw[b]) - (cnt[a] - raw[a]))[0]; cnt[z]--; }
+    }
+    let at = p.tb.C[0]; const nt = { K: p.tb.K.slice() };
+    for (const z of ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF']) { nt[z] = [at, at + cnt[z] - 1]; at += cnt[z]; }
+    nt.BB = p.tb.BB.slice();
+    p.tb = nt; p._ctr = 1;
+  }
+}
 function init(data, libs) {
+  centerPool(data.pitchers); for (const L of Object.values(libs || {})) centerPool(L.pitchers);
   PL = new Proxy({}, { get(t, k) { if (isPP(k) && !t[k] && t[k.slice(2)]) t[k] = mkPP(t[k.slice(2)], k); return t[k]; } });
   for (const f of data.fielders) PL[f.id] = starCap(Object.assign({ kind: 'F' }, f));
   for (const p of data.pitchers) PL[p.id] = Object.assign({ kind: 'P' }, p);
@@ -1600,7 +1630,7 @@ function summary(s) {      // 給後台的精簡紀錄
 }
 
 const api = { TEST, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
-  act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, paEV, pWin, fatigue, curBatter, offT, defT,
+  act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, paEV, centerPool, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
 })(typeof window !== 'undefined' ? window : globalThis);
