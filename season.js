@@ -83,6 +83,9 @@ function rnd(L) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const ri = (L, n) => Math.floor(rnd(L) * n);
+const r3 = v => Math.round(v * 3) / 3;
+// 2026/12/12 體力差異：球數少的類型體力多一點、球數多的少一點（畫面點數；滾地球、控球好、軟投省球，三振、暴投費球）
+const TY_STA = { 滾地球: 1, 滾地球高手: 2, 精準控球: 1, 軟投: 1, 三振型: -1, 三振王: -2, 火球暴投: -2 };   // 體力存成 1/3 的倍數（畫面 ×3 是整數）
 function shuffle(L, a) { for (let i = a.length - 1; i > 0; i--) { const j = ri(L, i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function gauss(L, m, sd) { let u = 0; for (let i = 0; i < 6; i++) u += rnd(L); return m + (u - 3) * sd * 0.7071 * 1.414; }
 
@@ -164,13 +167,17 @@ function newLeague(opt) {
   for (let p of SD.pitchers) {
     const q = Object.assign({ kind: 'P' }, JSON.parse(JSON.stringify(p)));
     if (LGD) { q.sc = pScore(q); q.st = starOf(q, q.sc); q.dctl = SD.pmodel.coef[1] * SCN.P[0]; q.dvel = SD.pmodel.coef[2] * SCN.P[0]; p = Object.assign({}, p, { sc: q.sc }); }
-    if (q.role !== '先發' && !LGD) q.ssta = relBump(q.ssta); q.ssta = Math.min(STA_MAX, q.ssta);   // 新球員庫的體能照 Excel
+    if (q.role !== '先發' && !LGD) q.ssta = relBump(q.ssta);
+    q.ssta = r3(Math.min(STA_MAX, q.ssta));   // 新球員庫的體能照 Excel（1/3 的倍數）
     q.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: q.ssta, k: (q.tb || p.tb).K[1] }; q.mx = q.ssta; L.pl[q.id] = q;
   }
   for (const id in L.pl) { L.sal[id] = L.pl[id].sal; L.free.push(id); }
   ageFix(L);
   for (let t = 0; t < NT; t++) L.teams.push({ name: opt.names[t], human: t === (opt.human || 0), cash: START_CASH, roster: [], lu: null, rot: [], rotI: 0, train: {}, raise: {}, tier: {} });
   mgmtFix(L);
+  if (!LGD) for (const id in L.pl) { const p = L.pl[id]; if (p.kind !== 'P') continue;   // 原始資料球員庫：體力依投手類型微調＋每人固定 −1～+1（畫面點數；夢幻／中職 2026 在 build_tw.py 已經做過）。放在 mgmtFix 之後，避免牛棚加成又捨入成整數
+    const d = ((TY_STA[p.ty] || 0) + Math.min(1, Math.floor((E.idNoise(id) + 0.5) * 3) - 1)) / 3;
+    p.mx = p.ssta = r3(Math.max(6, Math.min(STA_MAX, p.mx + d))); if (p.base) p.base.ssta = p.ssta; }
   apply(L);
   if (opt.preset != null ? opt.preset : LG.preset) presetRosters(L);   // 直接開打：照名單分隊開季
   else startDraft(L, 'main');
@@ -979,7 +986,8 @@ function train(L, t, skip) {
     else if (a === 'rng') {
       if (rnd(L) < 0.5) p.lo = Math.max(4, Math.min(p.hi - 40, p.lo - d)); else p.hi = Math.min(95, Math.max(p.lo + 40, p.hi + d));
     } else if (a === 'k') { if (!kShift(p, d)) continue;
-    } else if (a === 'ssta') { if (d > 0 && p.mx >= STA_MAX) continue; p.mx = Math.max(6, Math.min(STA_MAX, p.mx + d)); L.sta[id] = Math.min(p.mx, L.sta[id] + Math.max(0, d)); }
+    } else if (a === 'ssta') { if (d > 0 && p.mx >= STA_MAX) continue; const dd = d * (1 + ri(L, 3)) / 3;   // 2026/12/12：體力每次進退步畫面 1～3 點（內部 1/3～1），不再固定 3 的倍數
+      p.mx = r3(Math.max(6, Math.min(STA_MAX, p.mx + dd))); L.sta[id] = r3(Math.min(p.mx, L.sta[id] + Math.max(0, dd))); }
     else p[a] = Math.max(0, p[a] + d);
     p.grow = (p.grow || 0) + d;
   }
@@ -1493,7 +1501,7 @@ function ageDecline(L) {
       if (roll() && E.erOf(p) < 6) { p.er = E.erOf(p) + 1; n++; }   // 失誤也會隨年紀變多
     } else {
       for (const a of ['ctl', 'vel']) if (p[a] > 0 && roll()) { p[a]--; n++; }
-      if (roll() && p.mx > 6) { p.mx--; if (L.sta[id] > p.mx) L.sta[id] = p.mx; n++; }
+      if (roll() && p.mx > 6) { p.mx = r3(Math.max(6, p.mx - (1 + ri(L, 3)) / 3)); if (L.sta[id] > p.mx) L.sta[id] = p.mx; n++; }   // 老化：畫面體力 −1～−3
       if (roll() && kShift(p, -1)) n++;
     }
     if (n) { p.grow = (p.grow || 0) - n; if (L.own[id] === L.human) mine.push(`${p.n} −${n}`); }
@@ -1520,7 +1528,7 @@ function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績�
 function mgmtFix(L) {   // 舊存檔補欄位
   tstatBackfill(L);
   if (L.staV === 2 && !L.sta35) {   // 12/10 先發體力上限 45 → 35：舊存檔的投手 28 以上照比例壓縮（45→35、32→30），28 以下不變
-    const sq = v => v > 28 ? Math.round(28 + (v - 28) * 7 / 17) : v;
+    const sq = v => v > 28 ? r3(28 + (v - 28) * 7 / 17) : v;
     for (const id in L.pl) { const p = L.pl[id]; if (p.kind !== 'P') continue;
       p.mx = sq(p.mx); if (p.ssta != null) p.ssta = sq(p.ssta); if (p.base && p.base.ssta != null) p.base.ssta = sq(p.base.ssta);
       if (L.sta[id] != null) L.sta[id] = Math.min(p.mx, L.sta[id]); }
@@ -1794,7 +1802,7 @@ function genForeign(L, kind, pos, style, yr, i) {
   const p = { kind: 'P', id, n: foreignName(L), tm: '洋將', role: start ? '先發' : '後援', ty, sta: start ? 6 + ri(L, 2) : 3,
     ctl: Math.max(1, Math.round(clip(gauss(L, 17, 6), 4, 36) * 0.6) + A[3] + (style === 'ctl' ? 3 : 0)), vel: Math.max(1, Math.round(clip(gauss(L, 23, 7), 8, 42) * 0.5) + A[4]),
     th: rnd(L) < 0.3 ? 'L' : 'R', fr: 1, age: 24 + ri(L, 10), tag: '洋將' };
-  p.tb = makeTable(L, ty); p._ctr = 1; p.mx = p.ssta = Math.min(STA_MAX, start ? 24 + ri(L, 8) + (style === 'sta' ? 6 : 0) : 20 + ri(L, 4) + (style === 'sta' ? 4 : 0));
+  p.tb = makeTable(L, ty); p._ctr = 1; p.mx = p.ssta = Math.min(STA_MAX, (start ? 24 + ri(L, 8) + (style === 'sta' ? 6 : 0) : 20 + ri(L, 4) + (style === 'sta' ? 4 : 0)) + (ri(L, 3) - 1) / 3);   // 畫面體力不一定是 3 的倍數
   if (zOn()) zForeign(L, p, style);
   return gsScale(p);
 }
@@ -1818,7 +1826,7 @@ function gsScale(p) {   // 新球員庫：新秀、洋將的能力依球員池�
     if (SC_NEW && GZ) { const [mo, so, mn, sn] = GZ[k]; p[k] = Math.max(1, Math.round(mn + (p[k] - mo) / so * sn)); }   // 新球員庫：照分散程度換算（只乘平均比例的話，技巧、力量、控球的新秀會分散兩三倍，前段新秀變怪物；球威反而太集中）
     else p[k] = Math.max(1, Math.round(p[k] * GS[k]));
   }
-  if (p.kind === 'P' && SC_NEW) p.mx = p.ssta = p.role === '先發' ? Math.max(24, Math.min(45, Math.round(24 + (p.ssta - 22) * 2))) : Math.max(20, Math.min(32, Math.round(20 + (p.ssta - 20) * 2.5)));   // 體力換成新球員庫的範圍：先發 24–45、後援 20–32
+  if (p.kind === 'P' && SC_NEW) p.mx = p.ssta = p.role === '先發' ? Math.max(24, Math.min(45, r3(24 + (p.ssta - 22) * 2))) : Math.max(20, Math.min(32, r3(20 + (p.ssta - 20) * 2.5)));   // 體力換成新球員庫的範圍：先發 24–45、後援 20–32
   return p;
 }
 function rateP(p) {   // 依數值算分數、星級、月薪
@@ -2254,7 +2262,7 @@ function makeRookies(L, kind) {
     const p = { kind: 'P', id: `SR${yr}${tg}P${i + 1}`, n: rookieName(L), tm: '新秀', role: start ? '先發' : '後援', ty, sta: start ? 5 + ri(L, 2) : 3,
       ctl: Math.max(1, Math.round(clip(gauss(L, 16, 6), 4, 34) * 0.6) + A[3] + tl), vel: Math.max(1, Math.round(clip(gauss(L, 22, 6), 8, 40) * 0.5) + A[4] + tl),
       th: rnd(L) < 0.3 ? 'L' : 'R', rookie: yr, pot, age: 20, tag: '新秀' };
-    p.tb = makeTable(L, ty); p._ctr = 1; p.mx = p.ssta = start ? 22 + ri(L, 8) : 20 + ri(L, 4);
+    p.tb = makeTable(L, ty); p._ctr = 1; p.mx = p.ssta = (start ? 22 + ri(L, 8) : 20 + ri(L, 4)) + (ri(L, 3) - 1) / 3;
     if (zOn()) zRookie(L, p, lv);
     gsScale(p); p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta, k: p.tb.K[1] }; p.dctl = 1.07; p.dvel = 2.67;
     p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
@@ -2441,6 +2449,7 @@ function pvpTrain(tplJSON, Z) {
     if (b.kind === 'F' && L.pl[nid].er == null) L.pl[nid].er = E.erOf(L.pl[nid]);
   }
   const before = {}; for (const nid of T.roster) before[nid] = JSON.stringify(PVP_AB.map(k => L.pl[nid][k]));
+  const mx0 = {}; for (const nid of T.roster) mx0[nid] = L.pl[nid].mx;
   train(L, 0);
   Z.ab = Z.ab || {};
   for (const nid of T.roster) {
@@ -2449,7 +2458,8 @@ function pvpTrain(tplJSON, Z) {
     for (const k of PVP_AB) if (JSON.stringify(q[k]) !== JSON.stringify(b[k]) && !(k === 'er' && b.er == null && q.er === E.erOf(b))) d[k] = q[k];
     if (Object.keys(d).length) Z.ab[id] = d; else delete Z.ab[id];
     const a = T.train[nid] || cpuTrainPick(L, q), lab = (q.kind === 'F' ? TRAIN_F : TRAIN_P)[a] || a;
-    out.push(`${q.n} ${lab}${a === 'er' ? ' −1' : ' +1'}`);
+    const dv = a === 'ssta' ? Math.round((q.mx - mx0[nid]) * 3) : null;
+    out.push(`${q.n} ${lab}${a === 'er' ? ' −1' : dv != null ? (dv < 0 ? ' −' + -dv : ' +' + dv) : ' +1'}`);
   }
   return out;
 }

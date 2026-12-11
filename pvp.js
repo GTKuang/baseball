@@ -177,38 +177,63 @@ function luErr(lu) {
   const miss = SLOT9.filter(k => !ps.includes(k)); if (miss.length) return `還沒有人守：${miss.map(k => PZH[k]).join('、')}`;
   return '';
 }
+/* 球隊設定卡（2026/12/12 改版）：分成「打線／投手／替補／戰術／訓練」五個分頁，一次只看一件事。
+   打線：每一棒一列，選球員＋選守位（選到別棒的人或別人的守位會自動互換）；替補：只從板凳挑；投手：先發 1～6 號、終結者，其他自動是牛棚 */
+const STABS = [['lu', '📋 打線'], ['pit', '⚾ 投手'], ['sub', '🔄 替補'], ['tac', '🎛️ 戰術'], ['tr', '📈 訓練']];
 function setCard(T) {
   const st = G.set; if (!st) return '';
+  const tab = G.stab || 'lu', locked = !!T.lock;
   const ros = G.edit.roster.filter(id => PLX[id]), F = ros.filter(id => PLX[id].kind === 'F').sort((a, b) => PLX[b].sc - PLX[a].sc), Ps = ros.filter(id => PLX[id].kind === 'P').sort((a, b) => PLX[b].sc - PLX[a].sc);
-  const lu = st.lu || { field: {}, order: [] }, posOfLu = id => Object.keys(lu.field).find(k => lu.field[k] === id) || '', le = luErr(st.lu);
-  const opt = (v, cur, lab) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${lab}</option>`;
-  const trSel = (id, k) => `<select data-set="train" data-id="${id}">${opt('', st.train[id] || '', '電腦挑')}${Object.entries(k === 'F' ? S.TRAIN_F : S.TRAIN_P).map(([v, l]) => opt(v, st.train[id] || '', l)).join('')}</select>`;
+  const lu = st.lu || { field: {}, order: [] }, posOfLu = id => Object.keys(lu.field).find(k => lu.field[k] === id) || '';
+  const inLu = id => lu.order.includes(id), bench = F.filter(id => !inLu(id));
+  const opt = (v, cur, lab) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`;
+  const fLab = id => { const p = plOf(id); return `${p.n}（${p.pos.join('/')}・技${p.sk} 力${p.pw} 速${p.sp}）`; };
+  const pLab = id => { const p = plOf(id); return `${p.n}（${p.role || ''}・控${p.ctl} 威${p.vel} 體${SX(p.mx)}）`; };
+  const fInfo = id => { const p = plOf(id); return `<span class="mute">${esc(p.pos.join('/'))}・技${p.sk} 力${p.pw} 速${p.sp}・守${rngW(p, p.pos[0])} 誤${E.erOf(p)}</span>`; };
+  const nav = `<div class="row stabs">${STABS.map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const modeBtns = (k, cur, a, b) => `<div class="row"><button class="${cur === 'mine' ? 'on' : ''}" data-mode="${k}:mine">${a}</button><button class="${cur === 'ai' ? 'on' : ''}" data-mode="${k}:ai">${b}</button></div>`;
-  const fRows = F.map(id => { const p = plOf(id), bo = lu.order.indexOf(id), ps = posOfLu(id), phI = st.ph.indexOf(id);
-    return `<tr><td>${esc(p.n)}</td><td>${esc(p.pos.join('/'))}</td><td class="n">${p.sk}/${p.pw}/${p.sp}・守${rngW(p, p.pos[0])}・誤${E.erOf(p)}</td>
-      <td><select data-set="bo" data-id="${id}">${opt('', bo < 0 ? '' : bo, '板凳')}${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => opt(i, bo < 0 ? '' : bo, `第 ${i + 1} 棒`)).join('')}</select></td>
-      <td><select data-set="pos" data-id="${id}" ${bo < 0 ? 'disabled' : ''}>${opt('', ps, '—')}${SLOT9.map(k => opt(k, ps, PZH[k])).join('')}</select></td>
-      <td><select data-set="ph" data-id="${id}">${opt('', phI < 0 ? '' : phI, '—')}${[0, 1, 2, 3, 4].map(i => opt(i, phI < 0 ? '' : phI, `第 ${i + 1} 代打`)).join('')}</select></td>
-      <td><input type="checkbox" data-set="pr" data-id="${id}" ${st.pr.includes(id) ? 'checked' : ''}></td><td><input type="checkbox" data-set="ds" data-id="${id}" ${st.ds.includes(id) ? 'checked' : ''}></td><td>${trSel(id, 'F')}</td></tr>`; }).join('');
-  const roleOf = id => st.cl === id ? 'cl' : st.rot.includes(id) ? 'r' + st.rot.indexOf(id) : 'pen';
-  const pRows = Ps.map(id => { const p = plOf(id), r = roleOf(id), sta = T.sta && T.sta[id];
-    return `<tr><td>${esc(p.n)}</td><td>${esc(p.role || '')}</td><td class="n">控${p.ctl}・威${p.vel}・體力 ${sta != null ? SX(sta) + '/' : ''}${SX(p.mx)}</td>
-      <td><select data-set="role" data-id="${id}">${opt('pen', r, '牛棚')}${[0, 1, 2, 3, 4, 5].map(i => opt('r' + i, r, `先發第 ${i + 1} 號`)).join('')}${opt('cl', r, '終結者')}</select></td><td>${trSel(id, 'P')}</td></tr>`; }).join('');
-  const tacRows = TACS.map(([k, n, ls, ds]) => { const v = st.tac[k] || 0;
-    return `<div class="row"><b style="min-width:7em">${n}</b>${ls.map((l, i) => l === '—' ? '' : `<button class="${v === i - 1 ? 'on' : ''}" data-tac="${k}:${i - 1}" ${st.tacMode === 'ai' ? 'disabled' : ''}>${l}</button>`).join('')}<span class="mute">${esc(ds[v + 1])}</span></div>`; }).join('');
-  const locked = !!T.lock, tr = T.trained;
-  return `<div class="card"><h2>⚙️ 球隊設定</h2>
-    <p class="mute"><b>先發打線、投手分組</b>：自己指揮和被挑戰（電腦代管）都照這裡。<b>代打、代跑、防守組、終結者、戰術</b>：只在電腦代管時使用（被挑戰、或按「模擬剩下的比賽」之後）；自己指揮時由你自己換人。</p>
-    <h3>先發打線</h3>${modeBtns('lu', st.luMode, '📋 照我排的打線', '🤖 電腦依對手先發調整')}
-    ${le ? `<p class="err">${esc(le)}（沒排好的話，比賽時由電腦自動排）</p>` : '<p class="ok">打線 OK</p>'}
-    <div class="scroll"><table><tr><th>野手</th><th>守位</th><th class="n">技/力/速・守備・失誤</th><th>打序</th><th>守位</th><th>代打順位</th><th>代跑</th><th>防守組</th><th>訓練</th></tr>${fRows}</table></div>
-    <p class="mute">代打：七局以後比分接近的關鍵打席，照順位找第一位比原打者有利的人上。代跑：七局以後比分接近，腳比壘上跑者快 10 以上就換。防守組：八局以後領先 1～3 分，守備範圍比場上的人大 5 以上就換上去守。沒有指定就由電腦自己判斷。</p>
-    <h3>投手</h3><div class="scroll"><table><tr><th>投手</th><th>定位</th><th class="n">能力</th><th>分組</th><th>訓練</th></tr>${pRows}</table></div>
-    <p class="mute">先發組照號碼輪值，電腦代管時不會拿去後援；牛棚組不會先發（先發組全部沒體力時，才由體力最多的人臨時先發）。終結者：九局以後領先 1～3 分時上場。</p>
-    <h3>戰術</h3>${modeBtns('tac', st.tacMode, '🎛️ 照我的設定', '🤖 電腦代管（地獄等級的最佳化戰術）')}${tacRows}
-    <h3>訓練</h3><p class="mute">每天晚上 11 點結算時全隊各練一次，照季賽的進步機率（那一項在聯盟裡越高越難進步、有上限；失誤進步機會較低）。PVP 沒有球季：不看年紀、不會老化，練出來的能力月薪不變。「電腦挑」＝電腦幫你選項目。</p>
-    ${tr && tr.list ? `<p>📈 ${esc(tr.day)} 訓練結果：${tr.list.length ? tr.list.map(esc).join('、') : '這次沒有人進步'}</p>` : ''}
-    <div class="row"><button class="go" data-a="saveset" ${st.dirty && !G.busy && !locked ? '' : 'disabled'}>儲存設定</button>${st.dirty ? '<button data-a="undoset">復原</button>' : ''}${locked ? '<span class="mute">比賽進行中，結束後才能改</span>' : ''}</div></div>`;
+  let body = '';
+  if (tab === 'lu') {
+    const le = luErr(st.lu);
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => { const id = lu.order[i] || '', ps = id ? posOfLu(id) : '', p = id && plOf(id), off = p && ps && ps !== 'DH' && !p.pos.includes(ps);
+      return `<div class="slot"><b class="bo">${i + 1}</b><select data-set="slotp" data-i="${i}">${opt('', id, '（選球員）')}${F.map(x => opt(x, id, fLab(x) + (inLu(x) && x !== id ? ` ← 第 ${lu.order.indexOf(x) + 1} 棒` : ''))).join('')}</select>
+        <select data-set="slotpos" data-i="${i}" ${id ? '' : 'disabled'}>${opt('', ps, '（守位）')}${SLOT9.map(k => opt(k, ps, PZH[k] + (lu.field[k] && lu.field[k] !== id ? `（${plOf(lu.field[k]).n}）` : ''))).join('')}</select>${off ? '<span class="err sm">不熟的守位</span>' : ''}</div>`; }).join('');
+    body = `<p class="mute">自己指揮和被挑戰時都用這份打線。選到已經在別棒的人，兩棒會互換；選到別人的守位，兩人守位互換。</p>
+      ${modeBtns('lu', st.luMode, '📋 照我排的打線', '🤖 電腦依對手先發調整')}
+      <p class="mute sm">${st.luMode === 'ai' ? '比賽前電腦會看對手先發投手重新排，下面這份只是參考。' : '比賽一律照下面這份打線上場。'}</p>
+      <div class="slots">${rows}</div>
+      <div class="row">${le ? `<span class="err">${esc(le)}（沒排好的話，比賽時由電腦自動排）</span>` : '<span class="ok">✔ 打線完整</span>'}<button data-a="luauto" class="sm">🔄 依能力重排一次</button></div>
+      <h3>板凳（${bench.length} 人）</h3>${bench.length ? bench.map(id => `<div class="brow">${esc(plOf(id).n)} ${fInfo(id)}</div>`).join('') : '<p class="mute">沒有板凳球員</p>'}`;
+  } else if (tab === 'pit') {
+    const rot = st.rot, pen = Ps.filter(id => !rot.includes(id) && st.cl !== id);
+    const rotRow = i => { const id = rot[i] || ''; return `<div class="slot"><b class="bo">${i + 1}</b><select data-set="rot" data-i="${i}">${opt('', id, i < rot.length ? '（拿掉）' : '（空著）')}${Ps.filter(x => x === id || !rot.includes(x)).map(x => opt(x, id, pLab(x) + (st.cl === x ? ' ← 終結者' : ''))).join('')}</select>${T.sta && id && T.sta[id] != null ? `<span class="mute sm">今天體力 ${SX(T.sta[id])}/${SX(plOf(id).mx)}</span>` : ''}</div>`; };
+    body = `<p class="mute">自己指揮和被挑戰時都照這裡分組。先發組照號碼輪值，電腦代管時不會拿去後援；牛棚組不會先發（先發組全部沒體力時，才由體力最多的人臨時先發）。</p>
+      <h3>先發輪值</h3><div class="slots">${[0, 1, 2, 3, 4, 5].slice(0, Math.min(6, rot.length + 1)).map(rotRow).join('')}</div>
+      <h3>終結者</h3><p class="mute">電腦代管時，九局以後領先 1～3 分換他上場；其他時候留著不用。</p>
+      <div class="slot"><select data-set="cl">${opt('', st.cl || '', '（不指定，電腦判斷）')}${Ps.filter(x => !rot.includes(x)).map(x => opt(x, st.cl || '', pLab(x))).join('')}</select></div>
+      <h3>牛棚（${pen.length} 人）</h3>${pen.map(id => { const p = plOf(id); return `<div class="brow">${esc(p.n)} <span class="mute">${esc(p.role || '')}・控${p.ctl} 威${p.vel} 體${SX(p.mx)}</span></div>`; }).join('') || '<p class="mute">牛棚沒有人</p>'}`;
+  } else if (tab === 'sub') {
+    const pick = (k, i, label) => { const cur = st[k][i] || ''; return `<div class="slot"><b class="bo">${label}</b><select data-set="sub" data-k="${k}" data-i="${i}">${opt('', cur, '（不指定）')}${bench.filter(x => x === cur || !st[k].includes(x)).map(x => opt(x, cur, fLab(x))).join('')}</select></div>`; };
+    const n = (k, max) => Math.min(max, st[k].filter(x => bench.includes(x)).length + 1);
+    body = `<p class="mute">只在<b>電腦代管</b>時使用（被挑戰、自動挑戰、模擬剩下的比賽）；自己指揮時由你自己換人。只能從板凳挑；沒有指定就由電腦自己判斷。</p>
+      <h3>代打順位</h3><p class="mute">七局以後比分接近的關鍵打席，照順位找第一位比原打者有利的人上。</p><div class="slots">${Array.from({ length: n('ph', 5) }, (_, i) => pick('ph', i, `第 ${i + 1}`)).join('')}</div>
+      <h3>代跑</h3><p class="mute">七局以後比分接近，腳比壘上跑者快 10 以上就換上去跑。</p><div class="slots">${Array.from({ length: n('pr', 3) }, (_, i) => pick('pr', i, `${i + 1}`)).join('')}</div>
+      <h3>防守組</h3><p class="mute">八局以後領先 1～3 分，守備範圍比場上的人大 5 以上就換上去守。</p><div class="slots">${Array.from({ length: n('ds', 5) }, (_, i) => pick('ds', i, `${i + 1}`)).join('')}</div>
+      ${bench.length ? '' : '<p class="err">板凳沒有野手，先到「打線」把一些人留在板凳</p>'}`;
+  } else if (tab === 'tac') {
+    const tacRows = TACS.map(([k, nm, ls, ds]) => { const v = st.tac[k] || 0;
+      return `<div class="tacr"><b>${nm}</b><div class="row">${ls.map((l, i) => l === '—' ? '' : `<button class="${v === i - 1 ? 'on' : ''}" data-tac="${k}:${i - 1}" ${st.tacMode === 'ai' ? 'disabled' : ''}>${l}</button>`).join('')}</div><span class="mute sm">${esc(ds[v + 1])}</span></div>`; }).join('');
+    body = `<p class="mute">只在電腦代管時使用。選「電腦代管」就用地獄等級的最佳化戰術，下面的設定暫時不生效。</p>${modeBtns('tac', st.tacMode, '🎛️ 照我的設定', '🤖 電腦代管（地獄等級）')}${tacRows}`;
+  } else {
+    const tr = T.trained;
+    const row = id => { const p = plOf(id), k = p.kind; return `<div class="slot"><span class="nm">${esc(p.n)} <span class="mute sm">${esc(k === 'F' ? p.pos[0] : (p.role || ''))}</span></span><select data-set="train" data-id="${id}">${opt('', st.train[id] || '', '電腦挑')}${Object.entries(k === 'F' ? S.TRAIN_F : S.TRAIN_P).map(([v, l]) => opt(v, st.train[id] || '', l)).join('')}</select></div>`; };
+    body = `<p class="mute">每天晚上 11 點結算時全隊各練一次，照季賽的進步機率（那一項在聯盟裡越高越難進步、有上限；失誤進步機會較低）。PVP 沒有球季：不看年紀、不會老化，練出來的能力月薪不變。</p>
+      ${tr && tr.list ? `<p>📈 ${esc(tr.day)} 訓練結果：${tr.list.length ? tr.list.map(esc).join('、') : '這次沒有人進步'}</p>` : ''}
+      <div class="row"><button data-a="trall">全部改回「電腦挑」</button></div>
+      <h3>野手</h3><div class="slots two">${F.map(row).join('')}</div><h3>投手</h3><div class="slots two">${Ps.map(row).join('')}</div>`;
+  }
+  return `<div class="card"><h2>⚙️ 球隊設定</h2>${nav}<div class="stbody">${body}</div>
+    <div class="row savebar"><button class="go" data-a="saveset" ${st.dirty && !G.busy && !locked ? '' : 'disabled'}>💾 儲存設定</button>${st.dirty ? '<button data-a="undoset">復原</button><span class="err sm">有還沒儲存的變更</span>' : '<span class="mute sm">設定都已儲存</span>'}${locked ? '<span class="mute">比賽進行中，結束後才能改</span>' : ''}</div></div>`;
 }
 function teamPayload() {   // 送到後台的完整隊伍設定（後台會再檢查一次）
   const st = G.set, ros = G.edit.roster;
@@ -217,20 +242,22 @@ function teamPayload() {   // 送到後台的完整隊伍設定（後台會再�
     ph: keep(st.ph), pr: keep(st.pr), ds: keep(st.ds), cl: st.cl && ros.includes(st.cl) ? st.cl : null, train: Object.fromEntries(Object.entries(st.train).filter(([id]) => ros.includes(id))) };
 }
 function setChange(t) {
-  const st = G.set, id = t.dataset.id, v = t.value, k = t.dataset.set; if (!st) return;
-  if (k === 'train') { if (v) st.train[id] = v; else delete st.train[id]; }
-  else if (k === 'bo') {
-    const lu = st.lu = st.lu || { field: {}, order: [] }, old = lu.order.indexOf(id), pos0 = Object.keys(lu.field).find(x => lu.field[x] === id);
-    if (v === '') { if (old >= 0) lu.order[old] = null; if (pos0) delete lu.field[pos0]; }
-    else { const i = +v, other = lu.order[i]; if (old >= 0) lu.order[old] = other || null; else if (other) { const po = Object.keys(lu.field).find(x => lu.field[x] === other); if (po) { lu.field[po] = id; } } lu.order[i] = id;
-      if (old < 0 && !Object.values(lu.field).includes(id)) { const free = SLOT9.find(x => !lu.field[x] && plOf(id).pos.includes(x)) || SLOT9.find(x => !lu.field[x]); if (free) lu.field[free] = id; } }
-    while (lu.order.length < 9) lu.order.push(null); lu.order = lu.order.slice(0, 9);
-  } else if (k === 'pos') { const lu = st.lu; if (!lu) return; const cur = Object.keys(lu.field).find(x => lu.field[x] === id), other = v && lu.field[v];
-    if (cur) delete lu.field[cur]; if (v) { lu.field[v] = id; if (other && other !== id && cur) lu.field[cur] = other; } }
-  else if (k === 'ph') { st.ph = st.ph.filter(x => x !== id); if (v !== '') st.ph.splice(Math.min(+v, st.ph.length), 0, id); }
-  else if (k === 'pr' || k === 'ds') { st[k] = st[k].filter(x => x !== id); if (t.checked) st[k].push(id); }
-  else if (k === 'role') { st.rot = st.rot.filter(x => x !== id); if (st.cl === id) st.cl = null;
-    if (v === 'cl') st.cl = id; else if (v[0] === 'r') st.rot.splice(Math.min(+v.slice(1), st.rot.length), 0, id); }
+  const st = G.set, k = t.dataset.set, v = t.value, i = +t.dataset.i; if (!st) return;
+  if (k === 'train') { const id = t.dataset.id; if (v) st.train[id] = v; else delete st.train[id]; }
+  else if (k === 'slotp') {   // 第 i 棒換人：選到別棒的人就互換（守位跟著棒次走）
+    const lu = st.lu = st.lu || { field: {}, order: [] }; while (lu.order.length < 9) lu.order.push(null);
+    const old = lu.order[i], j = v ? lu.order.indexOf(v) : -1, posOf = id => Object.keys(lu.field).find(x => lu.field[x] === id);
+    const pOld = old && posOf(old), pNew = v && posOf(v);
+    if (j >= 0) { lu.order[j] = old || null; lu.order[i] = v; if (pOld) lu.field[pOld] = v; if (pNew) { if (old) lu.field[pNew] = old; else delete lu.field[pNew]; } }
+    else { lu.order[i] = v || null; if (pOld) { if (v) lu.field[pOld] = v; else delete lu.field[pOld]; }
+      else if (v) { const free = SLOT9.find(x => !lu.field[x] && plOf(v).pos.includes(x)) || SLOT9.find(x => !lu.field[x]); if (free) lu.field[free] = v; } }
+  } else if (k === 'slotpos') {   // 第 i 棒換守位：選到別人的守位就互換
+    const lu = st.lu; if (!lu) return; const id = lu.order[i]; if (!id) return;
+    const cur = Object.keys(lu.field).find(x => lu.field[x] === id), other = v && lu.field[v];
+    if (cur) delete lu.field[cur]; if (v) { lu.field[v] = id; if (other && other !== id && cur) lu.field[cur] = other; }
+  } else if (k === 'rot') { const r = st.rot.slice(); if (v) { if (st.cl === v) st.cl = null; r[i] = v; } else r.splice(i, 1); st.rot = r.filter(Boolean).filter((x, n, a) => a.indexOf(x) === n).slice(0, 6); }
+  else if (k === 'cl') st.cl = v || null;
+  else if (k === 'sub') { const key = t.dataset.k, a = st[key].slice(); if (v) a[i] = v; else a.splice(i, 1); st[key] = a.filter(Boolean).filter((x, n, arr) => arr.indexOf(x) === n); }
   st.dirty = true; render();
 }
 function vDraft() {
@@ -329,6 +356,9 @@ app.addEventListener('click', e => {
   if (a === 'saveset') { const team = teamPayload(); const v = P.validateTeam(S, TPL, G.me, team, {}); if (v.err) { G.err = v.err; return render(); }
     return run(async () => { const r = await api({ a: 'save', name: G.auth.name, pw: G.auth.pw, team }); if (r.ok) { setMe(r); G.msg = '設定已儲存，下一場比賽生效'; } else G.err = r.err; }); }
   if (a === 'undoset') { G.set = setOf(G.me); return render(); }
+  if (ds.stab) { G.stab = ds.stab; return render(); }
+  if (a === 'luauto') { const T2 = Object.assign({}, G.me, { roster: G.edit.roster.slice(), lu: null }); const l2 = autoLu(T2); if (l2) { G.set.lu = l2; G.set.dirty = true; } return render(); }
+  if (a === 'trall') { G.set.train = {}; G.set.dirty = true; return render(); }
   if (ds.mode) { const [k, v] = ds.mode.split(':'); G.set[k === 'lu' ? 'luMode' : 'tacMode'] = v; G.set.dirty = true; return render(); }
   if (ds.tac) { const [k, v] = ds.tac.split(':'); G.set.tac[k] = +v; G.set.dirty = true; return render(); }
   if (a === 'challenge') return challenge(false);
