@@ -10,6 +10,20 @@ const pct = p => p == null ? '' : Math.round(p * 100) + '%';
 const KMAP = (window.YQ_LEAGUE && window.YQ_LEAGUE.keys) || {}, km = k => KMAP[k] || k;   // 夢幻聯盟的季賽存檔用另一組名稱
 const ld = k => { try { return JSON.parse(localStorage.getItem(km(k))); } catch (e) { return null; } };
 const sv = (k, v) => { try { localStorage.setItem(km(k), JSON.stringify(v)); } catch (e) { } };
+/* 12/11：存檔失敗（瀏覽器空間不足，Safari 上限比較小）不能再默默失敗：先刪掉最舊的自動存檔再試，還是不行就提醒玩家 */
+function svSafe(k, v) {
+  const js = JSON.stringify(v);
+  for (let i = 0; i < 5; i++) {
+    try { localStorage.setItem(km(k), js); return true; } catch (e) {
+      const a = (ld(CK_KEY) || []).filter(x => x && x.data);
+      if (k !== CK_KEY && a.length) { try { if (a.length > 1) localStorage.setItem(km(CK_KEY), JSON.stringify(a.slice(0, a.length - 1))); else localStorage.removeItem(km(CK_KEY)); } catch (e2) { localStorage.removeItem(km(CK_KEY)); } continue; }
+      try { for (const x of ['yqm2_save']) if (x !== k) localStorage.removeItem(km(x)); } catch (e3) { }
+      if (i >= 2) break;
+    }
+  }
+  return false;
+}
+let svWarned = 0;
 const LGID = window.YQ_LGID || '', LGS = window.YQ_LGS || [];
 
 const G = {
@@ -148,6 +162,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/11', 'Fixed: after 3 or 4 seasons, Safari (Mac, iPad, iPhone) could stop saving Season mode without any warning because the saves outgrew the browser storage limit. Saves are now smaller, fewer automatic backups are kept when space runs low, and you get a warning if a save really fails'],
   ['2026/12/10', 'Fixed: in Season mode, if you picked any team other than the first one, trades between computer teams could take your players without asking. Computer teams now only trade among themselves, and any trade with you is always offered for your approval first'],
   ['2026/12/09', 'Batted ball direction update: more balls now go up the middle. Shortstop and second base get about 1.5 times as many as first and third, center field about 1.5 times as many as left and right, and very few go to the catcher. Every player pool was updated, each pitcher keeps his own ground ball or fly ball and directional tendencies, and old saves convert automatically when loaded'],
   ['2026/12/09', 'Hell difficulty computer teams are smarter now: they adjust the lineup and batting order for each opposing starter and player form, use pinch hitters and defensive replacements late in close games, save the best reliever for high-leverage spots, upgrade their weakest position with free agents every week, and invest in coaches and equipment when they have cash to spare ; the Hell money bonus (20 percent more revenue per game and better training odds) is gone, so the difficulty now comes from the computer brains alone (in simulations they still win about 10 percent more often than Hard computer teams)'],
@@ -808,7 +823,7 @@ const fIcM = (id, full) => {   // 陣容調度頁面用（不在比賽中）：�
   const f = S.formOf(G.L, id); return ` <span class="form f${f.lv}" title="Form: ${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}</span>`;
 };
 const money = x => $M(Math.round(x));
-function saveL() { if (G.L) sv('yqm2_season', G.L); }
+function saveL() { if (G.L && !svSafe('yqm2_season', G.L) && Date.now() - svWarned > 60000) { svWarned = Date.now(); toast('⚠️ Save failed: your browser is out of storage space. Export a copy from Back up saves, or clear saves from other modes'); } }
 function loadL() { const L = ld('yqm2_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yqm2_season', L); return L; } return null; }
 function myT() { return G.L.teams[G.L.human]; }
 const TN = t => esc(G.L.teams[t].name);
@@ -831,7 +846,7 @@ function autoCk(L) {   // 每 16 天（一個月）自動存一次
   if (L.ckLast === key) return;
   if (L.day % 16 !== 0 && L.phase === 'regular') return;
   L.ckLast = key;
-  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { }
+  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); for (let n = 3; n >= 1; n--) { try { localStorage.setItem(km(CK_KEY), JSON.stringify(a.slice(0, n))); break; } catch (e) { if (n === 1) try { localStorage.removeItem(km(CK_KEY)); } catch (e2) { } } }   // 空間不夠就少留幾份自動存檔
 }
 function ckLoad(x) {
   if (!x || !x.data) return toast('Save not found');
@@ -1731,7 +1746,7 @@ function seasonClick(a, v) {
     case 'sdautoall': { let k = 0; while (L.phase === 'draft' && k++ < 3000) S.cpuDraftStep(L); runCpuDraft(); return true; }
     case 'sdpass': if (S.draftPass(L, t)) runCpuDraft(); else toast(`You need at least ${S.MINF} position players (including a catcher) and ${S.MINP} pitchers to finish`); return true;
     case 'ssim': simUntil(v); return true;
-    case 'ssave': { try { sv(MS_KEY, ckSnap(G.L)); toast('Saved'); } catch (e) { toast('Save failed: browser storage is full'); } render(); return true; }
+    case 'ssave': { if (svSafe(MS_KEY, ckSnap(G.L))) toast('Saved'); else toast('⚠️ Manual save failed: your browser is out of storage space. Export a copy from Back up saves'); render(); return true; }
     case 'sload': { if (G.ckAsk !== v) { G.ckAsk = v; render(); return true; } const x = v === 'm' ? ld(MS_KEY) : (ld(CK_KEY) || [])[+v.slice(1)]; ckLoad(x); return true; }
     case 'sscout': {
       const L = G.L, me = L.human, f = G.scf;

@@ -1405,6 +1405,7 @@ function finClose(L, t, label) {
   const T = L.teams[t], c = T.fcur || { i: {}, o: {}, g: 0, w: 0 };
   (T.fin = T.fin || []).push({ y: L.year, wk: label || weekOf(L.day - 1), ph: L.phase, cash: r1(T.cash), i: c.i, o: c.o, g: c.g, w: c.w });
   if (T.fin.length > 300) T.fin.splice(0, T.fin.length - 300);
+  if (t !== L.human) T.fin = T.fin.filter(e => e.y >= L.year - 1);   // 12/11：電腦球隊只留今年和去年的週報表（存檔太大，Safari 會存不進去）
   T.fcur = { i: {}, o: {}, g: 0, w: 0 };
 }
 /* ---------- 年齡：30 歲為基準 ---------- */
