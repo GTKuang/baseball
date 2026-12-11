@@ -611,17 +611,17 @@ function buildGame(L, g, humanSlots) {
   s.season = { gm: gmOf(L), day: L.day, kind: g.kind, noGhost: g.kind === 'po' && !!LG.poNoGhost, teams, year: L.year, sta: {}, cheer: teams.map(t => !NO_CHEER && !!L.teams[t].cheer), seat: teams.map(t => !!(L.teams[t].fac && L.teams[t].fac.seat)) };   // 啦啦隊：開賽前決定
   s.human = humanSlots || [false, false];
   s.season.hell = teams.map((t, i) => !s.human[i] && hellAI(L, t, 'tac')); if (L.aiOff) s.season.hOff = L.aiOff;   // 地獄電腦：關鍵打席的戰術
-  s.tac = teams.map(t => smartT(L, t) ? smartTac(L, t) : (L.teams[t].tac || null));   // 模擬戰術；困難以上的電腦用最佳化的戰術
+  s.tac = teams.map(t => L.teams[t].tacFix ? (L.teams[t].tac || null) : smartT(L, t) ? smartTac(L, t) : (L.teams[t].tac || null));   // PVP：玩家選「照我的戰術」時，電腦代管也照玩家設定   // 模擬戰術；困難以上的電腦用最佳化的戰術
   const PL = E.PLmap(), sps = teams.map(t => pickStarter(L, t));
   teams.forEach((t, i) => {
     const T = L.teams[t], sp = sps[i];
-    const lu = (hellAI(L, t, 'lu') && !s.human[i] && hellLineup(L, t, sps[1 - i], L.teams[teams[1 - i]])) || gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
+    const lu = (hellAI(L, t, 'lu') && !s.human[i] && !T.luFix && hellLineup(L, t, sps[1 - i], L.teams[teams[1 - i]])) || gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
     const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id));
     (s.season.nine || (s.season.nine = []))[i] = nine;
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2 * staCost(L, t, id, false));
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= staCost(L, t, id, false));
     const nextSP = T.rot.includes(sp) ? T.rot[(T.rot.indexOf(sp) + 1) % Math.max(1, T.rot.length)] : T.rot[T.rotI % Math.max(1, T.rot.length)];   // 明天輪到誰（臨時先發不在輪值裡，輪值照原本順序）
-    const spPen = ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發）
+    const spPen = T.grpFix && !s.human[i] ? [] : ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發）
     pen = pen.concat(spPen); (s.season.spPen = s.season.spPen || []).push(...spPen);
     if (s.human[i]) {   // 玩家的球隊：牛棚不設限，健康、體力還有剩的投手都能叫上來（輪值先發、體力沒滿的也可以），自己判斷
       const extra = ps.filter(id => !pen.includes(id) && L.sta[id] > 0);
@@ -2315,7 +2315,7 @@ function pvpSetup(tplJSON, X, Y, seed, humanSlots) {
     const pre = k ? 'b~' : 'a~', m = id => pre + id;
     for (const id of Z.roster) {
       const nid = m(id), b = L.pl[id]; if (!b) continue;
-      L.pl[nid] = Object.assign({}, b, { id: nid }); L.sal[nid] = L.sal[id]; L.own[nid] = k; base[nid] = id;
+      L.pl[nid] = Object.assign({}, b, Z.ab && Z.ab[id] ? JSON.parse(JSON.stringify(Z.ab[id])) : {}, { id: nid }); L.sal[nid] = L.sal[id]; L.own[nid] = k; base[nid] = id;   // Z.ab：這隊練出來的能力（PVP 訓練）
       for (const key of PVP_KEYS) { const v = Z[key] && Z[key][id]; if (v != null) L[key][nid] = v; }
       if (b.kind === 'P') L.sta[nid] = L.sta[nid] == null ? b.mx : Math.min(b.mx, L.sta[nid]);   // 體力上限調整過時，存的體力不超過現在的上限
       const st = Z.stats && Z.stats[id]; if (st) L.stats[nid] = JSON.parse(JSON.stringify(st));
@@ -2328,8 +2328,11 @@ function pvpSetup(tplJSON, X, Y, seed, humanSlots) {
       lu: Z.lu ? { field: Object.fromEntries(Object.entries(Z.lu.field).map(([pos, id]) => [pos, m(id)])), order: Z.lu.order.map(m) } : null });
     if (!T.lu || !lineupOK(L, k)) autoLineup(L, k);
     if (!T.rot.length) autoRotation(L, k);
+    T.luFix = Z.luMode !== 'ai'; T.tacFix = Z.tacMode === 'mine'; T.grpFix = true;   // 打線：預設照玩家排的；戰術：預設電腦（地獄）代管；先發組不後援
   });
   const s = buildGame(L, { a: 0, h: 1, kind: 'reg' }, humanSlots || [false, false]); s.season.pvp = true;   // PVP 有提前結束規則
+  s.season.subs = sides.map((Z, k) => { const pre = k ? 'b~' : 'a~', m = ids => (Array.isArray(ids) ? ids : []).filter(id => L.pl[pre + id]).map(id => pre + id);   // 電腦代管時的指定代打、代跑、防守組、終結者
+    return { ph: m(Z.ph), pr: m(Z.pr), ds: m(Z.ds), cl: Z.cl && L.pl[pre + Z.cl] ? pre + Z.cl : null }; });
   return { L, s, base };
 }
 function pvpFinish(L, s, X, Y, base) {
@@ -2384,13 +2387,14 @@ function pvpStep(s, side, op) {
     case 'pp': return E.posPitch(s, side, String(a[0])) ? null : '不能派這位野手投球';
     case 'sub': return E.substitute(s, side, a[0] | 0, String(a[1])) ? null : '不能換這位球員';
     case 'swap': E.swapPositions(s, side, a[0] | 0, a[1] | 0); return null;
-    case 'auto': s.human[side] = false; simGame(s); return null;
+    case 'auto': s.human[side] = false; if (s.season.hell) s.season.hell[side] = true; simGame(s); return null;   // 交給電腦：跟被挑戰時一樣用地獄等級的頭腦
   }
   return null;
 }
 function pvpReplay(tplJSON, X, Y, seed, side, log) {
-  const R = pvpSetup(tplJSON, X, Y, seed, [side === 0, side === 1]);
   if (!Array.isArray(log) || log.length > 20000) return { err: '比賽紀錄格式錯誤' };
+  const allAuto = log.length === 1 && Array.isArray(log[0]) && log[0][0] === 'auto';   // 自動挑戰：一開始就交給電腦，牛棚照電腦代管的規則（先發組不後援）
+  const R = pvpSetup(tplJSON, X, Y, seed, allAuto ? [false, false] : [side === 0, side === 1]);
   for (let i = 0; i < log.length; i++) {
     const op = log[i]; if (!Array.isArray(op)) return { err: '比賽紀錄格式錯誤' };
     let e; try { e = pvpStep(R.s, side, op); } catch (x) { e = '重播出錯：' + x.message; }
@@ -2399,6 +2403,33 @@ function pvpReplay(tplJSON, X, Y, seed, side, log) {
   if (R.s.phase !== 'final') return { err: '比賽還沒打完' };
   return R;
 }
+/* PVP 訓練（每天晚上 11 點結算時全隊練一次）：照季賽的訓練規則（聯盟排名越高越難進步、上限），但不看年紀（PVP 不老化），沒指定項目的由電腦挑。
+   練出來的能力存在 Z.ab[球員] 裡（只存跟原始資料不同的欄位），之後每場比賽建隊時套上。回傳 ['名字 項目+1', ...] */
+const PVP_AB = ['sk', 'pw', 'sp', 'ar', 'lo', 'hi', 'er', 'ctl', 'vel', 'mx', 'tb'];
+function pvpTrain(tplJSON, Z) {
+  const L = JSON.parse(tplJSON); L.rng = (Z.g || 0) * 7919 + (Z.w || 0) * 31 + String(Z.key || '').length || 1; L.human = -1; L.diff = 1;
+  const T = L.teams[0], base = {}, out = [];
+  T.roster = []; T.train = {};
+  for (const id of Z.roster || []) {
+    const b = L.pl[id]; if (!b) continue; const nid = 'a~' + id;
+    L.pl[nid] = Object.assign({}, b, Z.ab && Z.ab[id] ? JSON.parse(JSON.stringify(Z.ab[id])) : {}, { id: nid, age: 28 }); L.own[nid] = 0; base[nid] = id; T.roster.push(nid);   // PVP 沒有球季、不會老化：訓練不看年紀（夢幻聯盟多數球星 36 歲以上，照季賽規則幾乎練不動）
+    L.sta[nid] = b.kind === 'P' ? L.pl[nid].mx : 0;
+    const a = Z.train && Z.train[id]; if (a && (b.kind === 'F' ? TRAIN_F : TRAIN_P)[a]) T.train[nid] = a;
+    if (b.kind === 'F' && L.pl[nid].er == null) L.pl[nid].er = E.erOf(L.pl[nid]);
+  }
+  const before = {}; for (const nid of T.roster) before[nid] = JSON.stringify(PVP_AB.map(k => L.pl[nid][k]));
+  train(L, 0);
+  Z.ab = Z.ab || {};
+  for (const nid of T.roster) {
+    if (JSON.stringify(PVP_AB.map(k => L.pl[nid][k])) === before[nid]) continue;
+    const id = base[nid], q = L.pl[nid], b = L.pl[id], d = {};
+    for (const k of PVP_AB) if (JSON.stringify(q[k]) !== JSON.stringify(b[k]) && !(k === 'er' && b.er == null && q.er === E.erOf(b))) d[k] = q[k];
+    if (Object.keys(d).length) Z.ab[id] = d; else delete Z.ab[id];
+    const a = T.train[nid] || cpuTrainPick(L, q), lab = (q.kind === 'F' ? TRAIN_F : TRAIN_P)[a] || a;
+    out.push(`${q.n} ${lab}${a === 'er' ? ' −1' : ' +1'}`);
+  }
+  return out;
+}
 function pvpPayroll(tpl, Z) { return r1(Z.roster.reduce((a, id) => a + (tpl.sal[id] || 0), 0)); }
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
@@ -2406,7 +2437,7 @@ const api = {
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
-  pvpTemplate, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, presetPick,
+  pvpTemplate, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;

@@ -54,10 +54,15 @@ function closePeriod(state, kind, now) {   // 日冠軍／週冠軍結算：勝�
 function addNews(state, t, now) { state.news.unshift({ t, at: now }); if (state.news.length > 100) state.news.length = 100; }
 function addRec(P, k, rs, ra, win) { const r = P.rec[k] || (P.rec[k] = { w: 0, l: 0, rs: 0, ra: 0 }); if (win) r.w++; else r.l++; r.rs += rs; r.ra += ra; }
 /* 日、週換期：每次有動作時檢查（後台每小時也會檢查一次，冠軍準時結算） */
-function settle(state, now) {
+function settle(state, now, onDay) {
   state.champs = state.champs || []; state.news = state.news || []; state.teams = state.teams || {}; state.matches = state.matches || {};
   const dId = dayId(now), wId = weekId(now);
-  if (state.day && state.day.id !== dId) closePeriod(state, 'day', now);
+  if (state.day && state.day.id !== dId) {
+    closePeriod(state, 'day', now);
+    if (onDay) for (const T of Object.values(state.teams)) if (T.alive && !T.house && T.roster && T.roster.length) {   // 每天結算後全隊訓練一次
+      try { const r = onDay(T); T.trained = { day: state.day.id, at: now, list: r || [] }; } catch (e) { }
+    }
+  }
   if (state.week && state.week.id !== wId) closePeriod(state, 'week', now);
   if (!state.day || state.day.id !== dId) state.day = { id: dId, rec: {} };
   if (!state.week || state.week.id !== wId) state.week = { id: wId, rec: {} };
@@ -199,9 +204,16 @@ function validateTeam(S, tpl, old, nu, state) {
     if (pay > Math.round(capLine(S) * 1.5)) return { err: `月薪 ${pay} 萬超過硬上限 ${Math.round(capLine(S) * 1.5)} 萬` };
     const rel = old.relG || {}; if (added.some(id => rel[id] != null && (old.g || 0) - rel[id] < S.WEEK)) return { err: '剛釋出的球員要等球隊再打 ' + S.WEEK + ' 場後才能簽回來' };
   }
-  const team = { roster: ids, rot: [], lu: null, tac: null };
+  const team = { roster: ids, rot: [], lu: null, tac: null, luMode: nu.luMode === 'ai' ? 'ai' : 'mine', tacMode: nu.tacMode === 'mine' ? 'mine' : 'ai', ph: [], pr: [], ds: [], cl: null, train: {} };
   const rot = Array.isArray(nu.rot) ? nu.rot.map(String).filter(id => Pp.includes(id)) : [];
   team.rot = [...new Set(rot)].slice(0, 6);
+  // 電腦代管時的指定名單：代打順位、代跑、防守組（野手、最多 5 位）、終結者（投手、不能是先發組）
+  const fl = k => Array.isArray(nu[k]) ? [...new Set(nu[k].map(String).filter(id => F.includes(id)))].slice(0, 5) : [];
+  team.ph = fl('ph'); team.pr = fl('pr'); team.ds = fl('ds');
+  if (nu.cl && Pp.includes(String(nu.cl)) && !team.rot.includes(String(nu.cl))) team.cl = String(nu.cl);
+  // 訓練項目：野手 sk/pw/sp/ar/rng/er、投手 ctl/vel/k/ssta
+  const TF = { sk: 1, pw: 1, sp: 1, ar: 1, rng: 1, er: 1 }, TP = { ctl: 1, vel: 1, k: 1, ssta: 1 };
+  if (nu.train && typeof nu.train === 'object') for (const id of ids) { const a = nu.train[id]; if (typeof a === 'string' && (tpl.pl[id].kind === 'F' ? TF : TP)[a]) team.train[id] = a; }
   if (nu.lu && nu.lu.field && Array.isArray(nu.lu.order)) {
     const fld = {}; let ok = true;
     for (const k of SLOTS) { const id = String(nu.lu.field[k] || ''); if (!F.includes(id)) ok = false; fld[k] = id; }
@@ -209,7 +221,7 @@ function validateTeam(S, tpl, old, nu, state) {
     if (vals.size !== 9 || ord.length !== 9 || new Set(ord).size !== 9 || ord.some(id => !vals.has(id))) ok = false;
     if (ok) team.lu = { field: fld, order: ord };
   }
-  if (nu.tac && typeof nu.tac === 'object') { team.tac = {}; for (const k in nu.tac) if (/^[a-z]{1,8}$/i.test(k) && typeof nu.tac[k] === 'number' && Math.abs(nu.tac[k]) <= 2) team.tac[k] = nu.tac[k]; }
+  if (nu.tac && typeof nu.tac === 'object') { team.tac = {}; for (const k of ['st', 'rn', 'bt', 'gr', 'pc', 'rest', 'dv']) if (nu.tac[k] === -1 || nu.tac[k] === 0 || nu.tac[k] === 1) team.tac[k] = nu.tac[k]; }
   return { team, added, pay };
 }
 /* 套用合法的變動到後台的隊伍 */

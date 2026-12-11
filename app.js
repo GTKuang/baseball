@@ -152,6 +152,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/11', 'PVP 新增「球隊設定」：先發打線（照我排的／電腦依對手調整）、投手分組（先發組照號碼輪值、電腦代管時不後援；牛棚組；指定終結者九局領先 1～3 分上場）、代打順位、代跑、防守組、戰術（照我的設定／電腦代管）、每位球員的訓練項目（每天晚上 11 點全隊練一次，不看年紀）。挑戰分成「手動」（自己指揮）和「自動」（整場交給電腦照你的設定打，馬上出結果）；比賽中的「模擬剩下的比賽」按鈕移到操作區最上面'],
   ['2026/12/11', 'PVP 改成「主動挑戰制」（測試版）：按「⚔️ 挑戰」隨機抽一支其他玩家的球隊，自己指揮比賽（像季賽一樣），對手由地獄電腦代管；想打幾場就打幾場。你不在線上時別人可以挑戰你的球隊（電腦代你指揮）；比賽進行中兩隊都鎖住，體力不會亂掉，體力照場數回復。每場結算：先收門票、再扣這場薪水（月薪 ÷ 16）。比賽中 15 分鐘沒動作判棄權（記一敗、罰 50 萬）；打到一半可以「模擬剩下的比賽」。每天晚上 11 點結算日冠軍（勝率冠軍至少 20 場、勝場冠軍各 50 萬），星期日晚上 11 點結算週冠軍（勝率至少 100 場、勝場各 100 萬），只算主動挑戰的場次。兩天沒上線的隊伍不會被抽到。取消每小時自動比賽和暫停出賽'],
   ['2026/12/11', '新增「失誤」：每位野手多一個失誤值（1–6，越小越穩）。守備範圍決定跑不跑得到球，失誤決定跑到了能不能處理乾淨：本來會出局的球再擲一次百分骰，≤ 失誤值就是失誤。外野掉球：打者一壘、跑者各推進一個壘；內野接球失誤：打者一壘、被迫進壘的跑者推進；內野傳球失誤：先由一壘手用守備範圍擲骰救球，救不到打者上二壘、跑者各推進兩個壘。失誤值依主守位給基準（三壘、游擊多，一壘、外野、捕手少）再依守備範圍調整，所有球員庫都有。季賽可以練失誤（進步機會較低）、會隨年紀變多、手感好壞 ±1，薪水評價也會算進去。比分板加上 E（失誤）欄，賽後紀錄列出失誤的守備員'],
   ['2026/12/11', '防禦率改用「自責分」：失誤上壘的跑者得分、以及本來應該三出局之後才得的分都不算自責；換投時留在壘上的跑者得分算在原本的投手身上（敗投也記在超前分跑者的責任投手）。賽後投手紀錄加上「自責」欄；舊紀錄沒有自責分的部分當作全部自責'],
@@ -698,10 +699,10 @@ function vPlay() {
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? '左打' : bt.b === 'S' ? '兩打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
     <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('體力', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return s.season ? `${bfShow} 人次・體力 ${sp.left}/${sp.max}${sp.c > 1 ? `・每人 −${sp.c}` : ''}` : `${bfShow}/${pt.sta} 人次`; })()}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} 進攻</span>${diceView()}</div>
-  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
+  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${PVPG && G.pvp && s.phase !== 'final' ? '<button class="go pvpauto" data-act="pvpauto" style="width:100%;margin-bottom:10px;font-size:16px;padding:10px">⏩ 模擬剩下的比賽（交給電腦打完）</button>' : ''}${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
   <div class="a-tools row"><span class="mute">${esc(s.names[o])} 進攻・${esc(s.names[d])} 防守</span>
-    <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? '音效：開' : '音效：關'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? '觀眾加油：開' : '觀眾加油：關'}</button><button class="ghost" data-act="speed">${fast() ? '速度：快' : '速度：一般'}</button>${PVPG && G.pvp && s.phase !== 'final' ? '<button class="ghost" data-act="pvpauto">⏩ 模擬剩下的比賽</button>' : ''}</span></div>
+    <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? '音效：開' : '音效：關'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? '觀眾加油：開' : '觀眾加油：關'}</button><button class="ghost" data-act="speed">${fast() ? '速度：快' : '速度：一般'}</button></span></div>
   <div class="a-log log" aria-live="polite">${shown.map(e => `<div class="${logCls(e)}">${esc(logText(e))}</div>`).join('')}</div>
   </div>`;
 }
@@ -2334,7 +2335,7 @@ function pvpClick(a, v) {
       if (!P || !s || s.phase === 'final' || G.busy) return true;
       if (!window.confirm('剩下的比賽交給電腦（地獄等級）幫你打完？之後就不能再自己指揮了。')) return true;
       window.YQA.stop();
-      P.log.push(['auto']); P.mute = true; try { s.human[P.side] = false; S.simGame(s); } finally { P.mute = false; }
+      P.log.push(['auto']); P.mute = true; try { S.pvpStep(s, P.side, ['auto']); } finally { P.mute = false; }   // 跟後台重播用同一個函式，結果才會一樣
       pvpSave(); G.seen = s.evn; G.cur = null; G.view = 'final'; render(); pump(); return true; }
   }
   return false;
