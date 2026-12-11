@@ -107,6 +107,28 @@ function fieldRange(f, pos) {
   return [lo2, hi2];
 }
 
+/* ---------- 失誤（2026/12/11） ----------
+   失誤值 1–6＝本來會出局的球，處理失敗（失誤）的百分比。守備範圍＝跑不跑得到球；失誤＝跑到了能不能處理乾淨。
+   球員庫沒有寫失誤值的球員，依主守位給基準（三壘 4.5、游擊 4、二壘 3、一壘 1.5、外野 2、捕手 2），守備範圍大的少一點、小的多一點，
+   再依球員編號固定加一點起伏（同一位球員每次算出來都一樣），四捨五入到 1–6。季賽訓練、老化會直接寫進 p.er。 */
+const ER_BASE = { C: 2, '1B': 1.5, '2B': 3, '3B': 4.5, SS: 4, LF: 2, CF: 2, RF: 2 };
+function idNoise(id) { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000 - 0.5; }   // −0.5～+0.5，固定
+function erOf(p) {
+  if (!p || p.kind === 'P') return null;
+  if (p.er != null) return p.er;
+  const pos0 = (p.pos && p.pos[0]) || 'LF', base = ER_BASE[pos0] != null ? ER_BASE[pos0] : 3;
+  const dv = ((p.hi - p.lo) - (INF[pos0] && pos0 !== 'C' ? 64 : 59)) / 6;   // 守備範圍比一般大幾級（同季賽評價的算法）
+  const v = base - Math.max(-1, Math.min(1, (dv || 0) * 0.4)) + idNoise(p.id) * 1.2;
+  return Math.max(1, Math.min(6, Math.round(v)));
+}
+/* 比賽中的失誤值：不熟的守位 +1、帶傷 +1（季賽手感已經改在 p.er 上）；界外飛球、內野小飛球比較好接 −1（可以到 0） */
+function errVal(s, f, pos, easy) {
+  let v = erOf(f) + (f.pos.includes(pos) ? 0 : 1) + (isHurt(s, f.id) ? 1 : 0);
+  v = Math.min(8, v);
+  return easy ? Math.max(0, v - 1) : Math.max(1, v);
+}
+const ern = x => (x && x.er != null ? x.er : (x && x.r) || 0);   // 自責分：舊紀錄沒有自責分就當全部自責
+
 /* ---------- 建立比賽 ---------- */
 function newGame(opt) {
   const n = opt.mode === 'three' ? 3 : 2;
@@ -347,7 +369,9 @@ function boxF(s, t, id, pos) {
   const B = s.box.fld || (s.box.fld = s.teams.map(() => ({}))), X = B[t][id] || (B[t][id] = {});
   return X[pos] || (X[pos] = [0, 0, 0, 0]);
 }
-function boxP(s, t, id) { return s.box.pit[t][id] || (s.box.pit[t][id] = { outs: 0, bf: 0, h: 0, r: 0, bb: 0, k: 0, hr: 0 }); }
+function boxP(s, t, id) { return s.box.pit[t][id] || (s.box.pit[t][id] = { outs: 0, bf: 0, h: 0, r: 0, er: 0, bb: 0, k: 0, hr: 0 }); }
+/* 責任投手：換投時，壘上還沒記錄的跑者都算剛下場投手的責任（之後回來得分記在他身上） */
+function pinResp(s, t) { if (t !== defT(s)) return; const R = s.resp || (s.resp = {}), cur = s.teams[t].pitcher; for (const r of s.bases) if (r && R[r] == null) R[r] = cur; }
 
 /* ---------- 半局 ---------- */
 /* 每局的半局表：[進攻, 防守]。兩隊：上、下。三隊：上、中、下，奇數局 A→B→C→A 守，偶數局反過來，
@@ -361,7 +385,7 @@ function halfName(s, h, len) { len = len || halves(s).length; h = h == null ? s.
 const offT = s => s.cur.off;
 const defT = s => s.cur.def;
 function startHalf(s) {
-  s.outs = 0; s.bases = [null, null, null]; s.halfRuns = 0; s.stole = false;
+  s.outs = 0; s.bases = [null, null, null]; s.halfRuns = 0; s.stole = false; s.eo = 0; s.ue = {}; s.resp = {};
   const H = halves(s); s.cur = { off: H[s.half][0], def: H[s.half][1] }; s.top = s.half === 0;
   const o = offT(s);
   if (s.line[o][s.inning - 1] == null) s.line[o][s.inning - 1] = 0;
@@ -418,7 +442,7 @@ function prePA(s) {
   s.pending = { type: 'offense', team: o, options: offenseOptions(s) };
 }
 function offenseOptions(s) {
-  const b = s.bases, ops = [{ a: 'bat', label: '打擊' }, { a: 'power', label: '強振', sub: '技巧 −15、力量 +10' }], c = arm(s, 'C');
+  const b = s.bases, ops = [{ a: 'bat', label: '打擊' }, { a: 'power', label: '強振', sub: `技巧 −${POW_SK}、力量 +${POW_PW}・四壞球算三振` }], c = arm(s, 'C');
   if (s.season && !isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手多耗 2 點體力' });   // 季賽：干擾投手體力
   if (!s.stole) {
     if (b[0] && !b[1]) ops.push({ a: 'steal2', label: '盜二壘', p: pWin(spd(s, b[0]), c) });
@@ -477,10 +501,12 @@ function scoreRun(s, rid, rbiId) {
   const o = offT(s);
   const d0 = defT(s), before = s.score[o] - s.score[d0];
   s.score[o]++; s.halfRuns++; s.line[o][s.inning - 1] = (s.line[o][s.inning - 1] || 0) + 1;
-  if (s.n === 2) leadChange(s, o, d0, before);
+  const rp = (s.resp && s.resp[rid] != null) ? s.resp[rid] : s.teams[d0].pitcher;   // 責任投手
+  if (s.n === 2) leadChange(s, o, d0, before, rp);
   boxB(s, o, rid).r++;
   if (rbiId) boxB(s, o, rbiId).rbi++;
-  boxP(s, defT(s), s.teams[defT(s)].pitcher).r++;
+  const px = boxP(s, d0, rp); px.r++;
+  if (!(s.ue && s.ue[rid]) && s.outs + (s.eo || 0) < 3) px.er = (px.er || 0) + 1;   // 自責分：失誤上壘的跑者、或本來三出局之後才得的分都不算
   s.maxDef = s.maxDef || {};
   for (const t of TEAMS(s)) { const best = Math.max(...TEAMS(s).filter(u => u !== t).map(u => s.score[u])); s.maxDef[t] = Math.max(s.maxDef[t] || 0, best - s.score[t]); }
   emit(s, { k: 'run', text: `${PL[rid].n} 跑回本壘得分！`, score: s.score.slice() });
@@ -492,9 +518,9 @@ function addApp(s, t, pid) {
   const lead = s.score[t] - s.score[1 - t], on = s.bases.filter(Boolean).length;
   (s.apps || (s.apps = [])).push({ t, id: pid, lead, on, blew: false });
 }
-function leadChange(s, o, d, before) {
+function leadChange(s, o, d, before, rp) {
   const after = s.score[o] - s.score[d];
-  if (before <= 0 && after > 0) (s.goAh || (s.goAh = {}))[o] = { pw: s.teams[o].pitcher, pl: s.teams[d].pitcher };   // 取得領先：當下兩隊場上的投手
+  if (before <= 0 && after > 0) (s.goAh || (s.goAh = {}))[o] = { pw: s.teams[o].pitcher, pl: rp != null ? rp : s.teams[d].pitcher };   // 敗投記在超前分跑者的責任投手   // 取得領先：當下兩隊場上的投手
   if (before < 0 && after >= 0) for (const a of s.apps || []) if (a.t === d && a.id === s.teams[d].pitcher) a.blew = true;   // 守方的領先沒了
 }
 /* 救援機會：上場時領先，且領先 3 分以內，或追平分已在壘上、打擊區或準備區 */
@@ -784,6 +810,7 @@ function cpuFocus(s, d) {   // 電腦：關鍵時刻（得點圈有人或後段�
 function intelSk(s, o, d) { const v = s.intel; if (!v) return 0; return (v[o] && v[o].p ? INTEL : 0) - (v[d] && v[d].b ? INTEL : 0); }
 
 /* ---------- 打擊 ---------- */
+const POW_SK = 15, POW_PW = 12;   // 強振：技巧 −15、力量 +12，四壞球算三振（2026/12/11 模擬：打擊率降、長打率升，強打者划算、弱打者吃虧）
 function bat(s, mode) {
   const power = mode === 'power', grind = mode === 'grind', hnr = mode === 'hitrun' && s.bases[0] && !s.bases[1];
   s.stole = false;
@@ -796,14 +823,14 @@ function bat(s, mode) {
   warmTick(s);
   D.bf += (grind ? 3 : 1) + (focus ? FOCUS_STA / ((s.season && s.season.cost && s.season.cost[D.pitcher]) || 1) : 0); const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
   const hurt = isHurt(s, bt) ? HURT_F : 0;
-  const SK = B.sk - hurt + intelSk(s, o, d) - (power ? 15 : grind ? 10 : hnr ? HNR_SK : 0), PW = B.pw - hurt + (power ? 10 : grind ? -10 : hnr ? -HNR_PW : 0);
+  const SK = B.sk - hurt + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = B.pw - hurt + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
   if (hnr) say(s, `打帶跑！${PL[s.bases[0]].n} 投手一出手就起跑`);
   const r1 = d100(s), d1 = r1 - ctl + SK;
   const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, hurt: !!hurt, phurt: isHurt(s, D.pitcher), cold: ctlCold };
   let res, pos = null, d2 = null, extra = 0;
   if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
-  else if (d1 >= tb.BB[0]) res = 'BB';
+  else if (d1 >= tb.BB[0]) res = power ? 'K' : 'BB';   // 強振見球就揮：四壞球區也算三振（2026/12/11）
   else pos = POS.find(q => tb[q][0] <= d1 && d1 <= tb[q][1]);
   e.zone = res || pos; e.over100 = extra;
   if (!res) {
@@ -819,18 +846,53 @@ function bat(s, mode) {
     else if (d2 < lo) res = inf ? '1B_IF' : '1B_OF';
     else res = inf ? '1B_OVER' : '2B_OF';
   }
-  e.res = res; e.text = resText(res, pos, d2);
+  const er = (res === 'GO' || res === 'FLY' || res === 'POP') ? errCheck(s, pos, res, d2) : null;   // 本來會出局的球：擲失誤骰
+  if (er) { e.base = res; res = er.res; Object.assign(e, { ev: er.v, er1: er.roll, efn: er.fname }); if (er.kind !== 'S') e.err = er.kind; if (er.scoop) e.scoop = er.scoop; }
+  e.res = res; e.text = er ? er.text : resText(res, pos, d2);
   const dv = s.season && pos ? diveChance(res, pos, d2, e.lo, e.hi) : null;
   if (dv) { const f = fielder(s, pos); e.dive = dv.diff; e.text = `${DIR_ZH[pos] || ''}的強勁擊球，${f.n} 有機會撲接！`; }
-  else if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos], pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; }
+  else if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos], pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; if (e.err) F[4] = (F[4] || 0) + 1; }
   emit(s, e);
-  s.ctx = { bt, pos, d2, res, hnr: hnr ? s.bases[0] : null };
+  s.ctx = { bt, pos, d2, res, hnr: hnr ? s.bases[0] : null, scoop: !!(er && er.kind === 'S') };
   if (dv) {
     s.ctx.dive = dv;
     s.pending = { type: 'dive', team: d, options: [{ a: true, label: '撲接', sub: `擊球方 +${dv.diff * 10}（超出守備範圍 ${dv.diff} 點 ×10）・不管接沒接到都要擲受傷骰`, p: 1 - pWin(dv.diff * 10, 0) }, { a: false, label: '不撲接', sub: resText(res, pos, d2) }] };
     return;
   }
   return finishPA(s);
+}
+/* 失誤檢定（2026/12/11）：本來會出局的球擲百分骰，≤ 失誤值就是失誤。界外飛球不檢定（掉了也只是好球）。
+   外野飛球掉球（E_O）。內野：一壘手一律接球失誤；捕手區傳球失誤 7 成；其他內野手接球、傳球各 5 成。
+   傳球失誤先由一壘手用他的守備範圍擲骰救球：範圍內＝救起來（打者照樣出局，kind 'S'），範圍外＝傳球失誤成立（E_T）。 */
+function errCheck(s, pos, res, d2) {
+  const fair = res === 'GO' || (res === 'FLY' && (d2 > 0 || pos === 'CF')) || (res === 'POP' && MID[pos]);
+  if (!fair) return null;
+  const f = fielder(s, pos), easy = res === 'POP' || d2 <= 0;
+  const v = errVal(s, f, pos, easy), roll = d100(s);
+  if (roll > v) return null;
+  const dz = DIR_ZH[pos], o = { v, roll, fname: f.n, pos };
+  if (res === 'FLY' && OFp[pos]) return Object.assign(o, { kind: 'O', res: 'E_O', text: `${dz}${d2 <= 0 ? '小飛球' : '飛球'}，${f.n} 掉球失誤！` });
+  if (res !== 'GO') return Object.assign(o, { kind: 'C', res: 'E_C', text: `${dz}小飛球，${f.n} 漏接失誤！` });
+  const thr = pos === '1B' ? false : pos === 'C' ? rnd(s) < 0.7 : rnd(s) < 0.5;
+  if (!thr) return Object.assign(o, { kind: 'C', res: 'E_C', text: `${dz}滾地球，${f.n} 接球失誤！` });
+  const f1 = fielder(s, '1B'), [lo, hi] = rangeAt(s, f1, '1B'), r = d100(s);
+  o.scoop = { roll: r, lo, hi, name: f1.n, ok: r >= lo && r <= hi };
+  if (o.scoop.ok) return Object.assign(o, { kind: 'S', res: 'GO', text: `${dz}滾地球，${f.n} 傳球偏了，一壘手 ${f1.n} 把球救起來！` });
+  return Object.assign(o, { kind: 'T', res: 'E_T', text: `${dz}滾地球，${f.n} 傳球失誤，球滾到界外區！` });
+}
+/* 失誤送壘：接球失誤＝打者一壘、被迫進壘的跑者推進一個壘；傳球失誤＝打者二壘、跑者全部推進兩個壘；外野掉球＝打者一壘、跑者全部推進一個壘。
+   打點：只有三壘跑者在兩出局前回來才算（本來滾地球、高飛犧牲打也回得來）。自責分：這個失誤本來是出局（s.eo +1），打者是非自責跑者 */
+function errorAdvance(s, kind, bt) {
+  const b = s.bases, rbi3 = s.outs < 2 ? bt : null;
+  s.eo = (s.eo || 0) + 1; (s.ue || (s.ue = {}))[bt] = 1;
+  if (kind === 'C') {
+    const loaded = b[0] && b[1] && b[2];
+    forceAdvance(s, bt, loaded ? rbi3 : null);
+    return;
+  }
+  const n = kind === 'T' ? 2 : 1, nb = [null, null, null];
+  for (let i = 2; i >= 0; i--) if (b[i]) { const j = i + n; if (j >= 3) scoreRun(s, b[i], i === 2 ? rbi3 : null); else nb[j] = b[i]; }
+  nb[n - 1] = bt; s.bases = nb;
 }
 /* 撲接（季賽）：內野球超過守備範圍上限 5 點以內；外野球低於下限或超過上限 5 點以內 */
 function diveChance(res, pos, d2, lo, hi) {
@@ -924,6 +986,11 @@ function finishPA(s) {
     case 'POP': addOut(s); return after(s);
     case 'FLY': addOut(s); if (c.hnr && OFp[pos]) hnrBack(s); return flyAfter(s);
     case 'GO': return groundOut(s);
+    case 'E_C': case 'E_T': case 'E_O': {   // 失誤上壘：算打數，不算安打
+      bx.roe = (bx.roe || 0) + 1;
+      errorAdvance(s, res === 'E_C' ? 'C' : res === 'E_T' ? 'T' : 'O', bt);
+      say(s, res === 'E_C' ? `${B.n} 因失誤上一壘` : res === 'E_T' ? `${B.n} 趁傳球失誤跑上二壘，跑者各推進兩個壘` : `${B.n} 因失誤上一壘，跑者各推進一個壘`, 'good');
+      return after(s); }
     case '1B_IF': {   // 內野安打：被迫進壘的跑者推進；右半邊（一壘、二壘方向）的滾地球，二壘跑者沒被迫也會推進到三壘（跟滾地球出局一樣）
       bx.h++; px.h++;
       const r2 = !b[0] && b[1] && !b[2] && (pos === '1B' || pos === '2B') ? b[1] : null;
@@ -965,6 +1032,9 @@ function resText(res, pos, d2) {
     case 'POP': return MID[pos] ? `${dz}鳥飛接殺` : `${dz}界外接殺`;
     case 'FLY': return d2 <= 0 ? (pos === 'CF' ? '中外野鳥飛接殺' : `${dz}界外接殺`) : `${dz}飛球接殺`;
     case 'GO': return `${dz}滾地球`;
+    case 'E_C': return `${dz}失誤（接球）`;
+    case 'E_T': return `${dz}失誤（傳球）`;
+    case 'E_O': return `${dz}掉球失誤`;
     case '1B_IF': return `${dz}內野安打`;
     case '1B_OF': return `${dz}鳥飛安打`;
     case '1B_OVER': return pos === 'C' ? '沿著邊線滾出去的安打，捕手來不及處理' : `飛越${POS_ZH[pos]}的一壘安打`;
@@ -1048,6 +1118,7 @@ function dpLefty(s, bt) { const b = PL[bt].b; return b === 'L' || (b === 'S' && 
 function dpRunAtt(s, bt) { return PL[bt].sp + (dpLefty(s, bt) ? LEFT_DP : 0); }
 function groundOut(s) {
   const b = s.bases, c0 = s.ctx;
+  if (c0.scoop) { if (b[2] && !(b[0] && b[1])) c0.go3 = false; return groundResolve(s, 'first'); }   // 一壘手救起暴傳：就是傳一壘的出局，三壘跑者沒被迫就留在三壘
   if (s.outs === 2 || (!b[0] && !b[2])) return groundResolve(s, 'first');
   // 三壘有人、沒被迫進壘：先問進攻方三壘跑者要不要衝本壘
   if (b[2] && !(b[0] && b[1]) && c0.go3 == null) {
@@ -1259,7 +1330,7 @@ function changePitcher(s, t, pid, forced) {
     else { pen = w ? w.need : WARM_NEED; if (pen) note = `（還沒熱開，前 ${pen} 位打者控球、球威 −${COLD_PEN}）`; }
     delete W[pid];
   }
-  T.pen.splice(T.pen.indexOf(pid), 1); T.pitcher = pid; T.usedP.push(pid); boxP(s, t, pid);
+  pinResp(s, t); T.pen.splice(T.pen.indexOf(pid), 1); T.pitcher = pid; T.usedP.push(pid); boxP(s, t, pid);
   const wp = (s.wpts && s.wpts[t] && s.wpts[t][pid]) || 0, cst = (s.season && s.season.cost && s.season.cost[pid]) || 1;
   T.bf = wp / cst;   // 熱身花掉的體力（換算成人次）
   if (pen) (s.cold = s.cold || {})[pid] = pen;
@@ -1276,7 +1347,7 @@ function posPitchOK(s, t) {
 function posPitch(s, t, fid, emergency) {
   const T = s.teams[t];
   if (!((emergency && s.season && t === defT(s)) || posPitchOK(s, t)) || !T.bench.includes(fid) || PL[fid].kind !== 'F') return false;
-  const pid = 'PP' + fid; PL[pid];
+  const pid = 'PP' + fid; PL[pid]; pinResp(s, t);
   T.bench.splice(T.bench.indexOf(fid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid); addApp(s, t, pid);
   say(s, `${s.names[t]}換投：野手 ${PL[fid].n} 上去投球（控球、球威 ${PP_CV}）`);
   if (s.pending && s.pending.type === 'offense') s.pending.options = offenseOptions(s);
@@ -1289,7 +1360,7 @@ function substitute(s, t, slot, newId) {
   T.order[slot] = newId; T.field[pos] = newId; T.bench.splice(T.bench.indexOf(newId), 1); T.removed.push(old);
   const bi = s.bases.indexOf(old);
   let kind = '代守';
-  if (bi >= 0 && t === offT(s)) { s.bases[bi] = newId; kind = '代跑'; }
+  if (bi >= 0 && t === offT(s)) { s.bases[bi] = newId; kind = '代跑'; if (s.resp && s.resp[old] != null) s.resp[newId] = s.resp[old]; if (s.ue && s.ue[old]) s.ue[newId] = 1; }   // 代跑繼承責任投手、非自責
   else if (t === offT(s) && curBatter(s) === newId) kind = '代打';
   boxB(s, t, newId);
   say(s, `${s.names[t]}${kind}：${PL[newId].n} 換下 ${PL[old].n}（${POS_ZH[pos]}）`);
@@ -1512,7 +1583,7 @@ function cpuDecide(s) {
         if (bestDir('bunthit') && bt.sp >= 30 * SPK && weak <= 30 && rnd(s) < 0.3) return bestDir('bunthit');
       }
       if (ba > 0) {   // 強攻：力量夠就常強振，不觸擊
-        if (bt.pw >= 22 && !(b[2] && s.outs < 2) && rnd(s) < 0.55) return 'power';
+        if (bt.pw >= 26 && !(b[2] && s.outs < 2) && rnd(s) < 0.55) return 'power';
       } else if (bt.pw >= 24 && ((s.outs === 2 && !b[0] && !b[1] && !b[2]) || (s.inning >= 7 && behind >= 1 && behind <= 3 && !b[1] && !b[2])) && rnd(s) < (ba < 0 ? 0.25 : 0.5)) return 'power';
       if (find('grind') && gr >= 0) {   // 對方投手快累了、壘上沒有得點機會時，打者纏鬥消耗體力
         const D0 = s.teams[defT(s)], left = PL[D0.pitcher].sta - D0.bf;
@@ -1638,7 +1709,7 @@ function summary(s) {      // 給後台的精簡紀錄
   };
 }
 
-const api = { TEST, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
+const api = { TEST, erOf, errVal, ern, ER_BASE, idNoise, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
   act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, paEV, centerPool, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;

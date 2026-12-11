@@ -54,9 +54,9 @@ function bar2(e, anim, T) {
   segs += seg(100, 100, '#f2d06b', '');
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
-  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? '骰到 100！不扣球威' : `骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}`}${e.power ? '（強振 +10）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −4）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? '骰到 100！不扣球威' : `骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}`}${e.power ? '（強振 +12）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −4）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
   <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '一安' : inf ? '二安' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
-  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? '骰到 100：沿邊線滾出的一壘安打' : inf ? '骰到 100：強勁穿越的二壘安打' : '骰到 100：飛出全壘打牆') : e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (e.pos === 'C' ? '沿邊線滾出' : inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div></div>`;
+  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? '骰到 100：沿邊線滾出的一壘安打' : inf ? '骰到 100：強勁穿越的二壘安打' : '骰到 100：飛出全壘打牆') : e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (e.pos === 'C' ? '沿邊線滾出' : inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div>${e.ev != null ? `<div class="zl${anim ? ' fade' : ''} ${e.err ? 'good' : 'bad'}" style="animation-delay:${(L.c2 + 0.3) * T}s">失誤骰 ${e.er1} ≤ 失誤值 ${e.ev}：${esc(e.efn || '')} 失誤${e.scoop ? `・一壘手救球骰 ${e.scoop.roll}（範圍 ${e.scoop.lo}–${e.scoop.hi}）${e.scoop.ok ? '救起來，出局！' : '沒救到'}` : ''}</div>` : ''}</div>`;
 }
 function buntBar(e, anim, T) {
   const L = timeline(e);
@@ -74,7 +74,7 @@ function panel(e, anim, T) {
   if (!e) return '<div class="dice"><p class="mute">按下「打擊」開始這個打席。</p></div>';
   const L = timeline(e);
   let body = '', res = '', cls = '';
-  if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = e.dive ? '' : HITS.includes(e.res) ? 'good' : 'bad'; }
+  if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = e.dive ? '' : HITS.includes(e.res) || e.err ? 'good' : 'bad'; }
   else if (e.k === 'bunt') { body = buntBar(e, anim, T); res = e.inside ? (e.kind === 'drag' ? '很快接到球，肩膀 +30' : '守備員處理到球') : (e.kind === 'drag' ? '點到空檔！拼一壘' : e.kind === 'sq' ? '強迫取分成功' : '犧牲觸擊成功'); cls = e.inside ? 'bad' : 'good'; }
   else if (e.k === 'duel') { body = `<div class="mute">${esc(e.what)}${e.extra ? '・' + esc(e.extra) : ''}</div>` + duelBox(e, anim, T); res = (e.ovr ? '改判' : '') + (e.win ? '安全！' : '出局！'); cls = e.win ? 'good' : 'bad'; }
   else return `<div class="dice"><p>${esc(e.text || '')}</p></div>`;
@@ -87,6 +87,7 @@ const H = [200, 318], B1 = [272, 250];
 const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 function landing(e, FP) {
   const P = FP[e.pos]; if (!P) return null;
+  if (e.err) { const L0 = landing(Object.assign({}, e, { err: null, res: e.base }), FP); if (L0) { L0.out = false; if (e.err === 'T') L0.throwTo = [B1[0] + 40, B1[1] + 25]; } return L0; }   // 失誤：照原本的出局路線，標成上壘；傳球失誤球飛過一壘
   switch (e.res) {
     case 'GO': return { to: P, ground: true, throwTo: B1, out: true };
     case 'FLY': return { to: e.d2 <= 49 ? lerp(H, P, 0.8) : P, out: true };
@@ -115,7 +116,7 @@ function ballSVG(e, anim, T, FP, n) {
   }
   if (e.k !== 'pa' || !e.pos) return '';
   const L = landing(e, FP); if (!L) return '';
-  const lab = e.dive ? '撲接？' : e.res === 'HR' ? '全壘打！' : L.out ? '出局' : '安打';
+  const lab = e.dive ? '撲接？' : e.err ? '失誤！' : e.res === 'HR' ? '全壘打！' : L.out ? '出局' : '安打';
   if (!anim) return ring(L.to, L.out) + label(L.to, lab, L.out);
   const tl = timeline(e), b = tl.ball * T, d = (L.ground ? 0.55 : tl.fly) * T;
   let path;
@@ -602,12 +603,13 @@ function play(e, T) {
     if (e.res === 'K') at(L.c1, () => umpire(T, UMP));
     if (e.r2 != null) {
       at(L.ball, () => Snd.crack());
-      const flyEnd = L.ball + (['GO', '1B_IF', '1B_OVER', '2B_IF'].includes(e.res) ? 0.55 : L.fly);
+      const rb = e.base || e.res, flyEnd = L.ball + (['GO', '1B_IF', '1B_OVER', '2B_IF'].includes(rb) ? 0.55 : L.fly);
       if (['GO', 'FLY', 'POP'].includes(e.res)) at(flyEnd + (e.res === 'GO' ? L.thr : 0), () => Snd.mitt());
+      if (e.err) at(flyEnd + (rb === 'GO' ? L.thr : 0), () => cheer('失誤！', 1));
       if (e.res === 'HR') { at(flyEnd - 0.2, () => cheer('全壘打！', 3)); at(flyEnd + 0.3, () => batFlip(e, T, FLIP)); }
       else if (e.dive) { }
       else if (e.res === '2B_OF' || e.res === '2B_IF') at(flyEnd, () => cheer('二壘安打！', 1));
-      else if (e.res.startsWith('1B')) at(flyEnd, () => cheer('安打！', 1));
+      else if (!e.err && e.res.startsWith('1B')) at(flyEnd, () => cheer('安打！', 1));
     }
   } else if (e.k === 'bunt') {
     ticker('tk1', e.x, 0, (L.c1 - 0.15) * T); at(0.2, () => Snd.crack());
