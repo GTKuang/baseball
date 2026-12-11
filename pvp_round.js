@@ -13,6 +13,7 @@ const PVP = {
   HB_MIN: 15,               // 比賽中 15 分鐘沒有回報＝棄權
   FORFEIT: 50,              // 棄權罰金
   LOG_N: 30,
+  LOG_BOX: 10,               // 最近 10 場保留完整比賽紀錄（box score）
   MIN_P: 11,                // 投手至少 11 人
   DEBT_PAY: 900,            // 現金變負＝整頓中：月薪總額要在這條線以下才能出賽（2026/12/12：取代淘汰）
   VER: 6,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓）：網頁和後台不一致時請玩家重新整理
@@ -151,8 +152,9 @@ function bookGame(state, S, tpl, X, Y, g, now, attSide) {
     const mp = S.pvpPayroll(tpl, Z), pay = r1(mp / PVP.PAY_DIV + S.luxTaxLine(S.capOf(1), mp) / PVP.PAY_DIV);
     Z.cash = r1(Z.cash - pay);
     if (att && !neg[me]) { addRec(state.day, Z.key, g.sc[me], g.sc[1 - me], win); addRec(state.week, Z.key, g.sc[me], g.sc[1 - me], win); }
-    (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, att, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win, inn: g.inn, rev: inc, pay, head: g.head, body: g.body, line: g.line, sp: g.sp, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
+    (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, att, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win, inn: g.inn, rev: inc, pay, head: g.head, body: g.body, line: g.line, sp: g.sp, box: g.box, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
     if (Z.log.length > PVP.LOG_N) Z.log.length = PVP.LOG_N;
+    for (let i = PVP.LOG_BOX; i < Z.log.length; i++) delete Z.log[i].box;   // 比賽紀錄只留最近幾場，雲端存檔才不會太大
     bust(state, Z, now);
   });
   for (const f of g.feats) if (['perfect', 'nohit', 'cycle'].includes(f.k)) addNews(state, `${f.k === 'perfect' ? '🏆 完全比賽' : f.k === 'nohit' ? '🚫 無安打比賽' : '🔄 完全打擊'}！${[X, Y][f.t].name}的${f.txt}`, now);

@@ -111,6 +111,23 @@ function vLogin() {
   return `<div class="card"><h2>登入我的球隊</h2><div class="row"><input id="ln" placeholder="隊名" value="${esc(G.auth ? G.auth.name : '')}"><input id="lp" type="password" placeholder="密碼"><button class="go" data-a="login">登入</button></div>
   <p class="mute">還沒有球隊？到「🆕 報名選秀」組一隊。</p></div>`;
 }
+/* 戰報裡的比賽紀錄（box score）：後台存精簡格式，最近 10 場才有 */
+function gameBox(g, myName) {
+  if (!g.box) return '';
+  const me = g.home ? 1 : 0, names = me ? [g.opp, myName] : [myName, g.opp], nm = id => (PLX[id] ? PLX[id].n : id);
+  const H = t => g.box[t].b.reduce((a, r) => a + r[3], 0), Er = t => g.box[t].e.reduce((a, r) => a + r[2], 0), R = t => g.box[t].b.reduce((a, r) => a + r[7], 0);
+  const line = g.line || [[], []], n = Math.max(9, line[0].length, line[1].length), cols = [...Array(n).keys()];
+  const ls = `<div class="scroll"><table class="ls"><tr><th></th>${cols.map(i => `<th class="n">${i + 1}</th>`).join('')}<th class="n">R</th><th class="n">H</th><th class="n">E</th></tr>${[0, 1].map(t => `<tr class="${t === me ? 'me' : ''}"><td>${esc(names[t])}</td>${cols.map(i => `<td class="n">${line[t][i] == null ? '' : line[t][i]}</td>`).join('')}<td class="n"><b>${R(t)}</b></td><td class="n">${H(t)}</td><td class="n">${Er(t)}</td></tr>`).join('')}</table></div>`;
+  const ip = o => `${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}`;
+  const team = t => { const B = g.box[t], tot = [2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => B.b.reduce((a, r) => a + r[k], 0));
+    return `<h3>${esc(names[t])}</h3><div class="scroll"><table><tr><th>打者</th><th class="n">打數</th><th class="n">安打</th><th class="n">二安</th><th class="n">全壘打</th><th class="n">打點</th><th class="n">得分</th><th class="n">四壞</th><th class="n">三振</th><th class="n">盜壘</th></tr>
+      ${B.b.map(r => `<tr><td>${esc(nm(r[0]))} <span class="mute">${r[1] ? PZH[r[1]] || r[1] : '替補'}</span></td>${r.slice(2).map(v => `<td class="n">${v}</td>`).join('')}</tr>`).join('')}
+      <tr><td><b>合計</b></td>${tot.map(v => `<td class="n"><b>${v}</b></td>`).join('')}</tr></table></div>
+      <div class="scroll"><table><tr><th>投手</th><th class="n">局數</th><th class="n">打者</th><th class="n">安打</th><th class="n">失分</th><th class="n">自責</th><th class="n">四壞</th><th class="n">三振</th><th class="n">全壘打</th></tr>
+      ${B.p.map(r => `<tr><td>${PLX[r[0]] && PLX[r[0]].kind === 'F' ? '（野手）' : ''}${esc(nm(r[0]))}</td><td class="n">${ip(r[1])}</td>${r.slice(2).map(v => `<td class="n">${v}</td>`).join('')}</tr>`).join('')}</table></div>
+      ${B.e.length ? `<p class="mute">失誤：${B.e.map(r => `${esc(nm(r[0]))}（${PZH[r[1]] || r[1]}）${r[2] > 1 ? ' ×' + r[2] : ''}`).join('、')}</p>` : ''}`; };
+  return `<div class="gbox">${ls}${team(0)}${team(1)}</div>`;
+}
 /* 球員成績（PVP 累計）：打者打擊率、上壘率、全壘打…；投手防禦率（自責分算）、局數、勝敗救援、WHIP */
 function statsCard(T) {
   const st = T.stats || {}, f3 = v => v.toFixed(3).replace(/^0/, ''), ip = o => `${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}`;
@@ -152,7 +169,7 @@ function vMe() {
   <div class="card"><h2>簽自由球員</h2>${neg ? '<p class="mute">現金是負數，整頓期間不能簽人</p>' : added.length || acqUsed ? '<p class="mute">已經選好要補的人了，上傳後下一場生效；打完下一場才能再補</p>' : poolTable(G.fa, ed, 'sign')}</div>` : ''}
   ${T.alive ? setCard(T) : ''}
   ${statsCard(T)}
-  <div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => g.forfeit ? `<div class="game"><span class="L">敗</span> 挑戰 ${esc(g.opp)} 中途離開，判棄權（罰 ${g.pay} 萬）<span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>` : `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.att === false ? '🛡️ 被挑戰' : g.att ? '⚔️ 挑戰' : ''} ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・薪水 −${g.pay}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b></summary><pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，按「⚔️ 挑戰」開始</p>'}</div>`;
+  <div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => g.forfeit ? `<div class="game"><span class="L">敗</span> 挑戰 ${esc(g.opp)} 中途離開，判棄權（罰 ${g.pay} 萬）<span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>` : `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.att === false ? '🛡️ 被挑戰' : g.att ? '⚔️ 挑戰' : ''} ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・薪水 −${g.pay}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b>${g.box ? ' <span class="mute">📋 點開看比賽紀錄</span>' : ''}</summary>${gameBox(g, T.name)}<pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，按「⚔️ 挑戰」開始</p>'}</div>`;
 }
 /* ---------- 球隊設定（2026/12/11）：打線、投手分組、代打／代跑／防守組、戰術、訓練 ----------
    打線、投手分組：自己指揮和電腦代管都照這裡；代打、代跑、防守組、終結者、戰術：只有電腦代管時用（被挑戰、或按「模擬剩下的比賽」之後） */
