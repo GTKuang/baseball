@@ -433,6 +433,7 @@ function prePA(s) {
   }
   const d = defT(s), o = offT(s), D = s.teams[d];
   if (!s.human[d] && hellOn(s, d, 'ds')) hellDefSub(s, d);
+  if (!s.human[d]) cpuCloser(s, d);
   if (!s.human[d]) cpuPitching(s, d);
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
   if (!s.human[d] && cpuIBB(s)) { s.pending = { type: 'offense', team: o, options: [] }; ibb(s); return; }
@@ -1427,25 +1428,30 @@ function hellPinchHit(s, o) {   // 地獄電腦：關鍵打席派代打（比較
   const rng = defRng(s, d), ev0 = paEV(PL[cur], P, rng), w = (risp ? 1.6 : 1) * (s.inning >= 9 ? 1.3 : 1);   // 得點圈、九局：這個打席更重要
   const left = Math.max(0.5, 10 - s.inning) / 9;   // 剩下的比賽比例
   let best = null, gain = 0.035;
-  for (const id of T.bench) {
-    const c = PL[id]; if (!c || c.kind !== 'F') continue;
-    if (pos === 'C' && !c.pos.includes('C')) continue;
-    const g = (paEV(c, P, rng) - ev0) * w - (pos === 'DH' ? 0 : (wid(cur, pos) - wid(id, pos)) * 0.028 * POS_SHARE[pos] * 10 * left);
-    if (g > gain) { gain = g; best = id; }
-  }
+  const gOf = id => { const c = PL[id]; if (!c || c.kind !== 'F' || (pos === 'C' && !c.pos.includes('C'))) return -9; return (paEV(c, P, rng) - ev0) * w - (pos === 'DH' ? 0 : (wid(cur, pos) - wid(id, pos)) * 0.028 * POS_SHARE[pos] * 10 * left); };
+  const phL = subsOf(s, o, 'ph');
+  if (phL) { for (const id of phL) if (T.bench.includes(id) && gOf(id) > gain) { best = id; break; } }   // 玩家排的代打順位：照順序，第一位比原打者有利的就上
+  else for (const id of T.bench) { const g = gOf(id); if (g > gain) { gain = g; best = id; } }
   if (best) substitute(s, o, T.order.indexOf(cur), best);
 }
 function hellDefSub(s, d) {   // 地獄電腦：後段領先，換上守備好的板凳
   if (s.inning < 8 || s.outs || s.bases.some(Boolean)) return;
   const lead = leadOf(s, d); if (lead < 1 || lead > 3) return;
-  const T = s.teams[d];
+  const T = s.teams[d], dsL = subsOf(s, d, 'ds');
   for (const pos of ['SS', 'CF', '2B', '3B', 'LF', 'RF', '1B']) {
     const cur = T.field[pos]; if (!cur || isPP(cur)) continue;
-    const c = T.bench.filter(id => PL[id] && PL[id].kind === 'F' && wid(id, pos) >= wid(cur, pos) + 10).sort((a, b) => wid(b, pos) - wid(a, pos))[0];
+    const c = (dsL ? dsL.filter(id => T.bench.includes(id)) : T.bench).filter(id => PL[id] && PL[id].kind === 'F' && wid(id, pos) >= wid(cur, pos) + (dsL ? 5 : 10)).sort((a, b) => wid(b, pos) - wid(a, pos))[0];   // 玩家指定的防守組：守備範圍大 5 點就換
     if (!c) continue;
     const dg = (wid(c, pos) - wid(cur, pos)) * 0.028 * POS_SHARE[pos] * 10 * (10 - s.inning) / 9, ol = Math.max(0, (PL[cur].sk + PL[cur].pw * 1.75) - (PL[c].sk + PL[c].pw * 1.75)) * 0.003;
     if (dg > ol + 0.01) substitute(s, d, T.order.indexOf(cur), c);
   }
+}
+/* 指定終結者（PVP）：九局以後領先 1～3 分、局首，終結者還在牛棚就換他上來 */
+function cpuCloser(s, d) {
+  const cl = subsOf(s, d, 'cl'), T = s.teams[d];
+  if (!cl || s.inning < 9 || s.outs || s.bases.some(Boolean) || T.pitcher === cl || !T.pen.includes(cl)) return;
+  const lead = leadOf(s, d); if (lead < 1 || lead > 3) return;
+  changePitcher(s, d, cl);
 }
 /* 季賽戰術（模擬時電腦照玩家設定）：1 積極、0 平衡、-1 保守 */
 const TEST = {};
@@ -1459,7 +1465,9 @@ function cpuPitching(s, t) {
   }
   const hook = PL[T.pitcher].sta + (T.usedP.length === 1 ? [2, 0, -3][tac(s, t, 'pc') + 1] : 0);   // 先發：投久多 2 人次、早換少 3 人次
   if (T.bf >= hook && T.pen.length) {
-    const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)), pool = rp.length ? rp : T.pen;   // 輪值投手最後才拿來後援
+    const sp = (s.season && s.season.spPen) || [], cl = subsOf(s, t, 'cl'), save = s.inning >= 9 && leadOf(s, t) >= 1 && leadOf(s, t) <= 3;
+    let rp = T.pen.filter(id => !sp.includes(id)); if (cl && !save && rp.some(id => id !== cl)) rp = rp.filter(id => id !== cl);   // 指定終結者留到救援局面
+    const pool = rp.length ? rp : T.pen;   // 輪值投手最後才拿來後援
     const W = (s.warm && s.warm[t]) || {}, hot = pool.filter(id => W[id] && !W[id].need);
     const best = hellOn(s, t, 'rp') && !hot.length ? hellRP(s, t, pool) : (hot.length ? hot : pool).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
     changePitcher(s, t, best);
@@ -1478,12 +1486,16 @@ function cpuBullpen(s, t) {
     warmUp(s, t, hellOn(s, t, 'rp') ? hellRP(s, t, pool) : pool.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]);
   } else for (const id in W) if (W[id].ready >= WARM_KEEP) sitDown(s, t, id);   // 快要再扣體力了，而且暫時用不到
 }
+/* PVP 指定名單（玩家設定，電腦代管時用）：s.season.subs[t] = { ph: 代打順位, pr: 代跑, ds: 防守組, cl: 終結者 }；沒指定就照電腦原本的判斷 */
+const subsOf = (s, t, k) => { const x = s.season && s.season.subs && s.season.subs[t]; return x && x[k] && (Array.isArray(x[k]) ? x[k].length : true) ? x[k] : null; };
 function cpuPinchRun(s, t) {
   if (s.inning < 7 || !closeGame(s)) return;
-  const T = s.teams[t];
-  for (const i of [2, 1]) {
+  const T = s.teams[t], prL = subsOf(s, t, 'pr');
+  for (const i of [2, 1, 0]) {
+    if (i === 0 && !prL) continue;   // 一壘跑者：只有玩家指定了代跑才換
     const r = s.bases[i]; if (!r) continue;
-    const fast = T.bench.filter(x => PL[x].kind === 'F' && PL[x].sp >= PL[r].sp + 15 * SPK);
+    const pool = prL ? prL.filter(x => T.bench.includes(x)) : T.bench;
+    const fast = pool.filter(x => PL[x].kind === 'F' && PL[x].sp >= PL[r].sp + (prL ? 10 : 15) * SPK);
     if (T.order.indexOf(r) < 0) continue;   // 不在打序上的跑者（保險）
     if (fast.length) { fast.sort((a, b) => PL[b].sp - PL[a].sp); substitute(s, t, T.order.indexOf(r), fast[0]); }
   }

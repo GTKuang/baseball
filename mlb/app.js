@@ -577,10 +577,10 @@ function vPlay() {
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? 'Bats L' : bt.b === 'S' ? 'Bats S' : 'Bats R'}</small></div>${bar('Contact', bt.sk)}${bar('Power', bt.pw)}${bar('Speed', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
     <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('Control', ctl)}${bar('Stuff', vel)}${pt.role === 'Hitters' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('Stamina', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === 'Hitters' ? `${bfShow} batters faced · unlimited stamina` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return s.season ? `${bfShow} batters · stamina ${sp.left}/${sp.max}${sp.c > 1 ? ` · −${sp.c}` : ''}` : `${bfShow}/${pt.sta} batters`; })()}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} batting</span>${diceView()}</div>
-  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
+  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${PVPG && G.pvp && s.phase !== 'final' ? '<button class="go pvpauto" data-act="pvpauto" style="width:100%;margin-bottom:10px;font-size:16px;padding:10px">⏩ Sim the rest of the game (computer finishes it)</button>' : ''}${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
   <div class="a-tools row"><span class="mute">${esc(s.names[o])} batting · ${esc(s.names[d])} in the field</span>
-    <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? 'Sound: on' : 'Sound: off'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? 'Crowd: on' : 'Crowd: off'}</button><button class="ghost" data-act="speed">${fast() ? 'Speed: fast' : 'Speed: normal'}</button>${PVPG && G.pvp && s.phase !== 'final' ? '<button class="ghost" data-act="pvpauto">⏩ Sim the rest of the game</button>' : ''}</span></div>
+    <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? 'Sound: on' : 'Sound: off'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? 'Crowd: on' : 'Crowd: off'}</button><button class="ghost" data-act="speed">${fast() ? 'Speed: fast' : 'Speed: normal'}</button></span></div>
   <div class="a-log log" aria-live="polite">${shown.map(e => `<div class="${logCls(e)}">${esc(logText(e))}</div>`).join('')}</div>
   </div>`;
 }
@@ -2213,7 +2213,7 @@ function pvpClick(a, v) {
       if (!P || !s || s.phase === 'final' || G.busy) return true;
       if (!window.confirm('Let the computer (Hell level) play out the rest of the game? You will not be able to manage it after that.')) return true;
       window.YQA.stop();
-      P.log.push(['auto']); P.mute = true; try { s.human[P.side] = false; S.simGame(s); } finally { P.mute = false; }
+      P.log.push(['auto']); P.mute = true; try { S.pvpStep(s, P.side, ['auto']); } finally { P.mute = false; }   // 跟後台重播用同一個函式，結果才會一樣
       pvpSave(); G.seen = s.evn; G.cur = null; G.view = 'final'; render(); pump(); return true; }
   }
   return false;
