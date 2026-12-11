@@ -779,7 +779,8 @@ function recordGame(L, s) {
     st.usedP.forEach((pid, j) => {
       if (E.isPP(pid)) return;
       const bx = s.box.pit[i][pid] || { bf: 0 }, bf = bx.bf - (bx.ibb || 0);   // 故意四壞不扣季賽體力
-      L.sta[pid] = Math.max(0, L.sta[pid] - bf * staCost(L, t, pid, j === 0) - FOCUS_STA * (bx.focus || 0) - 2 * (bx.grind || 0));   // 干擾投手：每次多扣 2 點
+      const used = bx.su != null ? bx.su * staCost(L, t, pid, j === 0) : bf * staCost(L, t, pid, j === 0) + FOCUS_STA * (bx.focus || 0) + 2 * (bx.grind || 0);   // su：這場用掉的人次（含專注、省力、得點圈、纏鬥，2026/12/11）；舊的進行中比賽沒有 su 照舊算
+      L.sta[pid] = Math.max(0, Math.round((L.sta[pid] - used) * 3) / 3);   // 內部點數 ×3 才是畫面上的點數，存到 1/3 點
       L.rest[pid] = 0; (L.role = L.role || {})[pid] = j === 0 ? 'S' : 'R'; g.used.push(pid);
     });
     const wp = (s.wpts && s.wpts[i]) || {};   // 牛棚熱身花掉的體力（不管有沒有上場）
@@ -799,6 +800,10 @@ function recordGame(L, s) {
     for (const [id, x] of Object.entries(s.box.bat[i])) {
       const S = L.stats[id] || (L.stats[id] = { g: 0, ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, k: 0, sb: 0, r: 0 });
       S.g++; S.ab += x.ab; S.h += x.h; S.hr += x.hr; S.rbi += x.rbi; S.bb += x.bb; S.k += x.k; S.sb += x.sb; S.r += x.r; S.d = (S.d || 0) + (x.d || 0);
+      // 依守位分開的打擊成績（最佳九人用）：先發記在先發守位，替補記在比賽結束時的守位（沒有守位＝指定打擊）
+      const nine = (s.season.nine || [])[i] || [], si = nine.indexOf(id), endPos = Object.keys(s.teams[i].field).find(k => s.teams[i].field[k] === id);
+      const pos = si >= 0 ? E.SLOTS[si] : endPos || 'DH', B = (S.bp || (S.bp = {}))[pos] || (S.bp[pos] = { g: 0, ab: 0, h: 0, d: 0, hr: 0, bb: 0, sb: 0, rbi: 0 });
+      B.g++; for (const k of ['ab', 'h', 'd', 'hr', 'bb', 'sb', 'rbi']) B[k] += x[k] || 0;
     }
     for (const [id, X] of Object.entries((s.box.fld || [])[i] || {})) {
       const S = L.stats[id] || (L.stats[id] = { g: 0, ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, k: 0, sb: 0, r: 0 }), F = S.fld || (S.fld = {});
@@ -1391,7 +1396,13 @@ let STA_MAX = 35; const STA_SP = 1, STA_RP = 3, STA_MIS = 0, FOCUS_STA = 3, FOCU
 const relBump = v => Math.max(v, Math.min(STA_MAX, Math.round(20 + (v - 12) * 0.75)));   // 牛棚投手原本 12～20 → 20～26
 function staCost(L, t, id, started) { return started ? STA_SP : STA_RP; }
 const lastRole = (L, id) => (L.role && L.role[id]) || (L.own[id] != null && L.teams[L.own[id]].rot.includes(id) ? 'S' : 'R');   // 還沒出賽過：輪值裡的當先發
-function staRecover(L, id) { const r = L.rest[id] || 1; return lastRole(L, id) === 'S' ? 8 + 2 * (r - 1) : RP_REC; }
+/* 2026/12/11：每天恢復另外隨機 ±2 點（畫面點數；後援 ±6），再依今天的手感：🔥 +4、😊 +2、😐 0、😟 −2、🥶 −4（後援 ×3）。手感在比賽結束後先更新，所以用的是新的手感 */
+const FORM_REC = [0, -4, -2, 0, 2, 4];
+function staRecover(L, id) {
+  const r = L.rest[id] || 1, sp = lastRole(L, id) === 'S', base = sp ? 8 + 2 * (r - 1) : RP_REC;
+  const x = ri(L, 5) - 2 + FORM_REC[formOf(L, id).lv || 3], bonus = sp ? x / 3 : x;   // 內部點數：畫面點數 ÷ 3
+  return Math.max(0, Math.round((base + bonus) * 3) / 3);
+}
 const staNext = (L, id) => { const r = (L.rest[id] || 0) + 1; return lastRole(L, id) === 'S' ? 8 + 2 * (r - 1) : RP_REC; };   // 明天沒上場的話會回幾點
 const RP_REC = 14;   // 上一場後援：每天恢復 14
 /* 輪值進出：季中改過之後要等一週（4 場）才能再改 */
@@ -2139,12 +2150,23 @@ function seasonAwards(L) {
   if ((b = best(pit, x => (x.k || 0) - era(x) / 100))) give('k', 'K King', b[0], `${L.stats[b[0]].k}`, AWARD.title);
   if ((b = best(pit, x => -era(x), qP))) give('era', 'ERA leader', b[0], era(L.stats[b[0]]).toFixed(2), AWARD.title);
   if ((b = best(pit, x => (x.sv || 0) - era(x) / 100)) && L.stats[b[0]].sv) give('sv', 'Saves leader', b[0], `${L.stats[b[0]].sv}`, AWARD.title);
-  // 最佳九人：依主守位，指定打擊從剩下的打者中選
-  const taken = new Set();
-  for (const pos of POS) {
-    if ((b = best(bat.filter(([id]) => L.pl[id].pos[0] === pos), bval, x => pa(x) >= 2 * G))) { taken.add(b[0]); const x = L.stats[b[0]]; give('nine', `All-MLB · ${POS_ZH[pos]}`, b[0], `${fmt3(avg(x))}・${x.hr} HR`, AWARD.nine); }
+  // 最佳九人（2026/12/11）：看「在那個守位上場時」的打擊成績，在該守位至少 2×場數 個打席；每人只拿一個守位（價值最高的先分配）
+  // 舊存檔沒有分守位的打擊紀錄：照舊用主守位，指定打擊從剩下的打者中選
+  const SL9 = POS.concat(['DH']), ZH9 = Object.assign({ DH: 'DH' }, POS_ZH);
+  if (bat.some(([, x]) => x.bp)) {
+    const cand = [];
+    for (const [id, x] of bat) for (const pos of SL9) { const B = x.bp && x.bp[pos]; if (B && pa(B) >= 2 * G) cand.push({ id, pos, v: bval(B), B }); }
+    cand.sort((a, c) => c.v - a.v);
+    const done = new Set(), used = new Set();
+    for (const c of cand) { if (done.has(c.pos) || used.has(c.id)) continue; done.add(c.pos); used.add(c.id);
+      give('nine', `All-MLB · ${ZH9[c.pos]}`, c.id, `${fmt3(avg(c.B))}・${c.B.hr} HR (at ${ZH9[c.pos]} ${c.B.g} games)`, AWARD.nine); }
+  } else {
+    const taken = new Set();
+    for (const pos of POS) {
+      if ((b = best(bat.filter(([id]) => L.pl[id].pos[0] === pos), bval, x => pa(x) >= 2 * G))) { taken.add(b[0]); const x = L.stats[b[0]]; give('nine', `All-MLB · ${POS_ZH[pos]}`, b[0], `${fmt3(avg(x))}・${x.hr} HR`, AWARD.nine); }
+    }
+    if ((b = best(bat.filter(([id]) => !taken.has(id)), bval, x => pa(x) >= 2 * G))) { const x = L.stats[b[0]]; give('nine', 'All-MLB · DH', b[0], `${fmt3(avg(x))}・${x.hr} HR`, AWARD.nine); }
   }
-  if ((b = best(bat.filter(([id]) => !taken.has(id)), bval, x => pa(x) >= 2 * G))) { const x = L.stats[b[0]]; give('nine', 'All-MLB · DH', b[0], `${fmt3(avg(x))}・${x.hr} HR`, AWARD.nine); }
   // 金手套：該守位的守備成功率（接殺＋對決勝）÷（機會＋對決），機會至少要該守位最多者的四成
   for (const pos of POS) {
     const c = bat.map(([id, x]) => [id, x.fld && x.fld[pos]]).filter(e => e[1]);
@@ -2364,7 +2386,7 @@ function pvpMatch(tplJSON, X, Y, seed) {
 }
 /* 玩家親自打的那場：照紀錄重播一次（後台防作弊）。log 每一筆是 [動作, ...參數]，side＝玩家那一隊（0 客隊、1 主隊）。
    每一步都檢查「這時候輪到誰」：玩家只能替自己那一隊做決定，電腦那一隊只能用 'cpu'（電腦自己想）。 */
-const PVP_OPS = { act: 1, cpu: 1, review: 1, norev: 1, ibb: 1, focus: 1, align: 1, chp: 1, warm: 1, sit: 1, pp: 1, sub: 1, swap: 1, auto: 1 };
+const PVP_OPS = { act: 1, cpu: 1, review: 1, norev: 1, ibb: 1, focus: 1, eco: 1, align: 1, chp: 1, warm: 1, sit: 1, pp: 1, sub: 1, swap: 1, auto: 1 };
 function pvpStep(s, side, op) {
   const f = op[0], a = op.slice(1), dT = E.defT(s), P = s.pending;
   if (!PVP_OPS[f]) return 'Unknown action ' + f;
@@ -2380,6 +2402,7 @@ function pvpStep(s, side, op) {
     case 'norev': if (!s.rev || s.rev.loser !== side) return 'No challenge allowed'; E.noReview(s); return null;
     case 'ibb': if (!P || P.type !== 'offense' || dT !== side || s.rev) return 'Cannot issue an intentional walk now'; E.ibb(s); return null;
     case 'focus': if (dT !== side || s.rev) return 'Cannot use full focus now'; E.setFocus(s, true); return null;
+    case 'eco': if (dT !== side || s.rev) return 'Cannot pace yourself now'; E.setEco(s, true); return null;
     case 'align': if (dT !== side) return 'You are not on defense'; E.setAlign(s, side, String(a[0]), a[0] === 'inf' ? !!a[1] : String(a[1])); return null;
     case 'chp': return E.changePitcher(s, side, String(a[0])) ? null : 'Cannot bring in this pitcher';
     case 'warm': E.warmUp(s, side, String(a[0])); return null;
