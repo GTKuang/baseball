@@ -9,7 +9,7 @@ const app = document.getElementById('app');
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
-const r1 = v => Math.round(v * 10) / 10;
+const r1 = v => Math.round(v * 10) / 10, SX = v => Math.round((+v || 0) * 3);   // 體力：畫面點數是內部的 3 倍
 const stars = n => '★'.repeat(Math.max(0, Math.min(6, n || 0)));
 const posOf = p => p.kind === 'P' ? (p.role || '投手') : (p.pos || []).join('/');
 const pay = ids => r1(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0));
@@ -51,7 +51,7 @@ const rngW = (p, pos) => { const [lo, hi] = E.fieldRange(p, pos); return hi - lo
 const defPos = (p, f) => f.pos !== 'all' && f.kind === 'F' && p.pos.includes(f.pos) ? f.pos : p.pos[0];
 const COLS = {
   F: [['sk', '技巧', p => p.sk], ['pw', '力量', p => p.pw], ['sp', '跑速', p => p.sp], ['ar', '肩力', p => p.ar], ['rng', '守備', (p, f) => rngW(p, defPos(p, f))], ['er', '失誤', p => E.erOf(p)]],
-  P: [['ctl', '控球', p => p.ctl], ['vel', '球威', p => p.vel], ['mx', '體力', p => p.mx], ['k', '三振區', p => p.tb.K[1]], ['bb', '四壞區', p => 101 - p.tb.BB[0]], ['if', '內野區', p => zsz(p, IFZ)], ['of', '外野區', p => zsz(p, OFZ)]]
+  P: [['ctl', '控球', p => p.ctl], ['vel', '球威', p => p.vel], ['mx', '體力', p => SX(p.mx)], ['k', '三振區', p => p.tb.K[1]], ['bb', '四壞區', p => 101 - p.tb.BB[0]], ['if', '內野區', p => zsz(p, IFZ)], ['of', '外野區', p => zsz(p, OFZ)]]
 };
 const BASE_COLS = [['sal', '月薪', p => TPL.sal[p.id]]];   // 評價欄拿掉（使用者覺得沒用）
 function poolTable(f, have, act) {
@@ -74,7 +74,7 @@ function rosterTable(ids, me, mark) {
   const rows = k => ids.filter(id => PLX[id] && PLX[id].kind === k).sort((a, b) => PLX[b].sc - PLX[a].sc).map(id => {
     const p = PLX[id], inj = me && me.inj && me.inj[id], fm = me && me.form && me.form[id], sta = me && me.sta && me.sta[id];
     return `<tr><td>${mark ? `<button data-${mark}="${id}">${mark === 'del' ? '移除' : '釋出'}</button>` : ''}</td><td>${esc(p.n)} ${inj ? '<span class="pill inj">傷</span>' : ''}${G.edit && me && !me.roster.includes(id) ? '<span class="pill add">新</span>' : ''}</td><td>${esc(posOf(p))}</td>
-      <td class="n">${k === 'P' ? `${sta != null ? `${Math.round(sta)}/${p.mx}` : p.mx}・內 ${zsz(p, IFZ)}／外 ${zsz(p, OFZ)}` : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
+      <td class="n">${k === 'P' ? `${sta != null ? `${SX(sta)}/${SX(p.mx)}` : SX(p.mx)}・內 ${zsz(p, IFZ)}／外 ${zsz(p, OFZ)}` : `${p.sk}/${p.pw}/${p.sp}/${p.ar}/${rngW(p, p.pos[0])}`}</td><td>${fm ? S.FORM_I[fm.lv] + S.FORM_N[fm.lv] : ''}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('');
   return `<table><tr><th></th><th>球員</th><th>守位／定位</th><th class="n">野手：技巧/力量/跑速/肩力/守備・投手：體力・內野／外野區</th><th>狀況</th><th class="n">月薪</th></tr>
     <tr><th colspan="6">野手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'F').length} 人</th></tr>${rows('F')}<tr><th colspan="6">投手 ${ids.filter(id => PLX[id] && PLX[id].kind === 'P').length} 人</th></tr>${rows('P')}</table>`;
 }
@@ -192,7 +192,7 @@ function setCard(T) {
       <td><input type="checkbox" data-set="pr" data-id="${id}" ${st.pr.includes(id) ? 'checked' : ''}></td><td><input type="checkbox" data-set="ds" data-id="${id}" ${st.ds.includes(id) ? 'checked' : ''}></td><td>${trSel(id, 'F')}</td></tr>`; }).join('');
   const roleOf = id => st.cl === id ? 'cl' : st.rot.includes(id) ? 'r' + st.rot.indexOf(id) : 'pen';
   const pRows = Ps.map(id => { const p = plOf(id), r = roleOf(id), sta = T.sta && T.sta[id];
-    return `<tr><td>${esc(p.n)}</td><td>${esc(p.role || '')}</td><td class="n">控${p.ctl}・威${p.vel}・體力 ${sta != null ? Math.round(sta) + '/' : ''}${p.mx}</td>
+    return `<tr><td>${esc(p.n)}</td><td>${esc(p.role || '')}</td><td class="n">控${p.ctl}・威${p.vel}・體力 ${sta != null ? SX(sta) + '/' : ''}${SX(p.mx)}</td>
       <td><select data-set="role" data-id="${id}">${opt('pen', r, '牛棚')}${[0, 1, 2, 3, 4, 5].map(i => opt('r' + i, r, `先發第 ${i + 1} 號`)).join('')}${opt('cl', r, '終結者')}</select></td><td>${trSel(id, 'P')}</td></tr>`; }).join('');
   const tacRows = TACS.map(([k, n, ls, ds]) => { const v = st.tac[k] || 0;
     return `<div class="row"><b style="min-width:7em">${n}</b>${ls.map((l, i) => l === '—' ? '' : `<button class="${v === i - 1 ? 'on' : ''}" data-tac="${k}:${i - 1}" ${st.tacMode === 'ai' ? 'disabled' : ''}>${l}</button>`).join('')}<span class="mute">${esc(ds[v + 1])}</span></div>`; }).join('');

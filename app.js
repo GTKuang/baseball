@@ -20,6 +20,7 @@ const G = {
 };
 window.YQA.Snd.on = ld('yq_snd') !== false; window.YQA.Snd.bgOn = ld('yq_bg') !== false;
 const SLOTC = ['ta', 'th', 'tg'], SLOTHEX = ['#e04646', '#3477e0', '#2fbf71'], SLOTHEX2 = ['#b83232', '#2a5fb8', '#23925a'];
+const SX = v => Math.round((+v || 0) * 3);   // 季賽體力：畫面上的點數是內部的 3 倍（2026/12/11）
 const slotOf = (s, t) => { const i = (s.order || [s.away, 1 - s.away]).indexOf(t); return i < 0 ? 0 : i; };
 const tcls = (s, t) => SLOTC[slotOf(s, t)];
 const slotLabel = (s, t) => s.n === 3 ? ['上（紅）', '中（藍）', '下（綠）'][slotOf(s, t)] : ['先攻（紅）', '後攻（藍）'][slotOf(s, t)];
@@ -152,7 +153,9 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
-  ['2026/12/11', '野手投球改成「平骰」：對方派野手上去投球時，兩顆骰子都不加減——打者的技巧、力量（含強振、纏鬥），投手的控球、球威、疲勞都不算，只看骰子，避免大比分落後時被打成籃球比分（原本是野手控球、球威 −8）'],
+  ['2026/12/11', '投手體力改版（季賽、PVP）：所有體力數字 ×3（王牌 35 → 105），先發每位打者扣 3 點、後援 9 點。新增「省力投球」：控球 −2、球威 −6，這位打者只扣 2 點（後援 6）；「專注投球」改成扣 5 點（後援 15，原本等於多扣 9 點，很不划算）；得點圈有人時投手壓力大，每位打者再多扣 1 點（後援 3）；對方纏鬥改成扣 6 點（後援 15），而且省力投球無效。恢復：上一場先發休第 1 天 +24、第 2 天 +30、第 3 天 +36，後援每天 +42；每天另外隨機 ±2（後援 ±6），手感也有影響：🔥 +4、😊 +2、😟 −2、🥶 −4（後援 ×3），每天先決定手感再算恢復。電腦會在壘上沒人、面對較弱打者時省力投球'],
+  ['2026/12/11', '季末「最佳九人」改看「在那個守位上場時」的打擊成績：整季打指定打擊的人只跟指定打擊比，不會再搶走一壘手的獎；每人只拿一個守位'],
+  ['2026/12/11', '野手投球改成「平骰」：對方派野手上去投球時，打者的技巧、力量（含強振、纏鬥），投手的控球、球威、疲勞都不算，只有打者兩顆骰子各 +5，避免大比分落後時被打成籃球比分（原本是野手控球、球威 −8，模擬每打席失分是真投手的 4 倍；現在約 1.3 倍）'],
   ['2026/12/11', '夢幻台灣大聯盟（季賽、PVP 共用）球員池擴充與重新定價：新增 136 位球員——2026 中職的張育成等 123 位（含洋將，數值由中職 2026 球員庫換算），以及王貞治、陽岱鋼、陳大豐、李灝宇、鄭宗哲、林家正、李杜軒、林維恩、高英傑、蔡仲南，台美混血的卡洛爾（Corbin Carroll）、費爾柴德（費仔）、強納森·龍（龍仔）（依生涯成績估計）；陳金鋒、陳偉殷、郭泓志、王建民等旅外球星加強，王貞治、陳金鋒、張泰山、王柏融、郭泓志、郭泰源等傳奇可以超過原本的數值上限。月薪全部依能力重新計算：跑速、守備範圍、能守的位置（捕手、游擊、中外野更值錢）都算進去，超過上限的傳奇另外加價，總預算不變；投手整體控球、球威微調，維持原本的得分水準。倪福德改為左投'],
   ['2026/12/11', 'PVP 新增「球隊設定」：先發打線（照我排的／電腦依對手調整）、投手分組（先發組照號碼輪值、電腦代管時不後援；牛棚組；指定終結者九局領先 1～3 分上場）、代打順位、代跑、防守組、戰術（照我的設定／電腦代管）、每位球員的訓練項目（每天晚上 11 點全隊練一次，不看年紀）。挑戰分成「手動」（自己指揮）和「自動」（整場交給電腦照你的設定打，馬上出結果）；比賽中的「模擬剩下的比賽」按鈕移到操作區最上面'],
   ['2026/12/11', 'PVP 改成「主動挑戰制」（測試版）：按「⚔️ 挑戰」隨機抽一支其他玩家的球隊，自己指揮比賽（像季賽一樣），對手由地獄電腦代管；想打幾場就打幾場。你不在線上時別人可以挑戰你的球隊（電腦代你指揮）；比賽進行中兩隊都鎖住，體力不會亂掉，體力照場數回復。每場結算：先收門票、再扣這場薪水（月薪 ÷ 16）。比賽中 15 分鐘沒動作判棄權（記一敗、罰 50 萬）；打到一半可以「模擬剩下的比賽」。每天晚上 11 點結算日冠軍（勝率冠軍至少 20 場、勝場冠軍各 50 萬），星期日晚上 11 點結算週冠軍（勝率至少 100 場、勝場各 100 萬），只算主動挑戰的場次。兩天沒上線的隊伍不會被抽到。取消每小時自動比賽和暫停出賽'],
@@ -442,8 +445,8 @@ function vRules() {
   <h3>跑壘對決</h3><p>跑者骰子 + 跑速，對上守備員骰子 + 肩膀，高者勝，平手算出局。盜三壘捕手 +10；點球傳非封殺壘包時跑者 +20；高飛犧牲打依飛球深度調整外野手肩膀：第二顆骰子比 50 每少 1 點 +2、每多 1 點 −2（越深越容易回來）；二壘跑者觸壘衝三壘也看飛球深度，但基準不同：左外野 60、中外野 50、右外野 40，每少 1 點肩膀 +2、每多 1 點 −2，跑者沒有加成；一壘安打時二壘跑者衝本壘 +20（兩出局 +30）；兩出局時其他安打後多搶壘的跑者 +10；高飛犧牲打三壘跑者回本壘 +20。</p>
   <h3>戰術</h3><p>盜二壘、盜三壘、一三壘雙盜壘（守方選觸殺二壘、傳本壘或不傳球；不傳球時一壘跑者直接上二壘，不記盜壘）、犧牲觸擊、強迫取分、偷點、高飛犧牲打、安打後最前面的跑者多搶一個壘；一壘有人的內野滾地球可抓雙殺：先傳二壘和一壘跑者對決（二遊接球肩膀 +70、一三壘手 +50，失手就是野手選擇全員安全），再轉傳一壘和打者對決（肩膀 +20，左打者離一壘較近，跑者 +5）；三壘有人時進攻方先決定三壘跑者要不要衝本壘（滿壘被迫跑），衝的話防守方可傳本壘，此時第二顆骰子離 50 每差 1 點，守備員肩膀 −1。</p>
   <h3>捕手</h3><p>守位清單裡沒有捕手的人去蹲捕，投手的控球 −5。</p>
-  <h3>受傷</h3><p>撲接後擲受傷骰（照原本規則）。另外：投手的四壞裡約一成是觸身球，被打中有 10% 會受傷；盜壘 1%、本壘攻防 1.5%，跑者和觸殺的守備員（盜二壘是游擊手、盜三壘是三壘手、本壘是捕手）各自有這個機率受傷；投手體力條變紅（剩 3 點以下：先發剩 3 人次、後援剩 1 人次）時每位打者 0.2%、體力透支時每位打者 1% 會受傷並立刻換下。帶傷上場（沒人可換）的野手技巧、力量、跑速 −5，投手控球、球威 −3。受傷後休息 1～6 場（1 場 35%、2 場 25%、3 場 17%、4 場 11%、5 場 7%、6 場 5%），休養中的投手體力不恢復。季賽野手連續先發超過 10 場，每多一場受傷機會 +1%（最多 8%），可以開自動輪休；運動傷害醫療團隊讓受傷少休 1 場。
-  <h3>季賽模式</h3><p>三種玩法：中職 2026 直接開打（六隊照真實陣容，留住主力、板凳用便宜的人補，每隊 26 人開季；月薪超過稅線要繳豪華稅）、中職 2026 S 型選秀（六隊從 270 位球員選秀）、夢幻台灣大聯盟（12 隊從歷代球星選秀）。名單總人數上限 28 人（野手至少 10、投手至少 7 人，其餘自由分配），中職 2026 月薪總額上限：選秀時 945 萬，開季後 1080 萬，之後每年約 +68 萬。開局資金 1350 萬，每 4 場發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的表現賺門票收入，進攻和防守一樣重要。進攻：安打、長打、全壘打、首打席全壘打、得分、盜壘；防守：零失分的局數、三振、雙殺、三上三下、優質先發（先發投滿 6 局、失分 3 分以內）、本壘觸殺跑者 3 萬、壘間傳殺跑者 1.5 萬、撲接成功 1 萬。另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 0.7 萬、雙響砲 2 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 2 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。從第 3 季起，所有比賽收入跟著全聯盟的平均月薪同比例成長（平均月薪比第 2 季開幕時多 10%，收入就多 10%）。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：投手不分先發、後援，看怎麼用。這場先發每面對一位打者 −1、後援 −3；恢復看上一場出賽的角色：上一場先發休第 1 天 +8、第 2 天 +10、第 3 天 +12…（中間有上場就重算），上一場後援每天 +14；上限最高 35。專注投球：防守時可以選，這位打者控球、球威 +2，體力每位多 −3。牛棚熱身：下令扣 1 點、2 個打席後熱好，熱好可待命 5 個打席（之後每 5 個打席自動再扣 1 點），沒熱好就上場前 2 位打者控球、球威 −5；局首換投和受傷換投不罰。比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：控球、球威 −8，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手要多消耗 2 點體力（比賽中算面對 3 位打者；季賽體力先發扣 3 點、後援扣 4 點）。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步（訓練不會退步）。每天最多補進一筆（簽自由球員、簽洋將或交易換來球員）。年齡：訓練進步的機會看那項能力在聯盟的等級（後 25% 每週 20%、25–50% 12%、50–75% 7%、75–90% 3.5%、前 10% 1.5%），31–35 歲減半，36 歲以上不再進步；退步改成每月老化：25 歲以下不退步，26–35 歲每個月每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每老一歲再 +1%（野手：技巧、力量、跑速、肩膀、守備範圍；投手：控球、球威、體力上限、三振區），每季長一歲。收入分享：每場門票收入 20% 進聯盟基金，每月平均分給六隊。新秀選秀一年兩次：上半季結束時（依上半季戰績）和休賽季（依全年戰績），每一輪都由戰績最差的先選，每次 20 位新秀，每隊最多 3 位，沒被選的新秀離開；新秀第一年訓練進步機會較高。聯盟補助：每月全年戰績最後一名 200 萬、倒數第二名 100 萬。${S.LUX ? '豪華稅：開季後原本的月薪上限變成「稅線」，可以超過，但超過的部分每月要繳稅（超過稅線 0–10% 的部分課 50%、10–20% 課 100%、20% 以上課 150%），跟著每週發薪扣；稅金月底平均分給沒超過稅線的球隊。月薪最多到稅線的 1.5 倍（硬上限），現金是負的不能簽人；開季選秀時還是固定預算。' : ''}交易：每週可以向一支球隊提出一次交易，每邊最多 3 位球員、可加 300 萬以內現金，交易後兩隊都要符合最低人數、${S.LUX ? '月薪硬上限' : '月薪上限'}、洋將上限和捕手規定；9 月起到季後賽結束禁止交易，休賽季調薪階段可以交易。季末依表現自動調薪（單年最多 ±25%${S.SAL_CAP_PCT ? '；31–35 歲加薪打 7 折、36 歲以上打 5 折；個人月薪上限是下一季球隊月薪上限的 15%，超過的人不減薪但不會再加' : ''}），薪資超過上限要釋出或交易球員。</p>
+  <h3>受傷</h3><p>撲接後擲受傷骰（照原本規則）。另外：投手的四壞裡約一成是觸身球，被打中有 10% 會受傷；盜壘 1%、本壘攻防 1.5%，跑者和觸殺的守備員（盜二壘是游擊手、盜三壘是三壘手、本壘是捕手）各自有這個機率受傷；投手體力條變紅（季賽剩 9 點以下：先發剩 3 人次、後援剩 1 人次）時每位打者 0.2%、體力透支時每位打者 1% 會受傷並立刻換下。帶傷上場（沒人可換）的野手技巧、力量、跑速 −5，投手控球、球威 −3。受傷後休息 1～6 場（1 場 35%、2 場 25%、3 場 17%、4 場 11%、5 場 7%、6 場 5%），休養中的投手體力不恢復。季賽野手連續先發超過 10 場，每多一場受傷機會 +1%（最多 8%），可以開自動輪休；運動傷害醫療團隊讓受傷少休 1 場。
+  <h3>季賽模式</h3><p>三種玩法：中職 2026 直接開打（六隊照真實陣容，留住主力、板凳用便宜的人補，每隊 26 人開季；月薪超過稅線要繳豪華稅）、中職 2026 S 型選秀（六隊從 270 位球員選秀）、夢幻台灣大聯盟（12 隊從歷代球星選秀）。名單總人數上限 28 人（野手至少 10、投手至少 7 人，其餘自由分配），中職 2026 月薪總額上限：選秀時 945 萬，開季後 1080 萬，之後每年約 +68 萬。開局資金 1350 萬，每 4 場發一次薪水（月薪的四分之一），現金變負的就出局。每場依自己球隊的表現賺門票收入，進攻和防守一樣重要。進攻：安打、長打、全壘打、首打席全壘打、得分、盜壘；防守：零失分的局數、三振、雙殺、三上三下、優質先發（先發投滿 6 局、失分 3 分以內）、本壘觸殺跑者 3 萬、壘間傳殺跑者 1.5 萬、撲接成功 1 萬。另有特別獎金：再見 5 萬、滿貫砲 4 萬、猛打賞（單人 3 安）每人 0.7 萬、雙響砲 2 萬、完投 4 萬、完封 8 萬、救援成功 2 萬、阻殺盜壘每次 2 萬、落後 4 分以上逆轉勝 5 萬、延長賽勝利 3 萬，季末另有個人獎項獎金（MVP、最佳投手各 30 萬，各項個人成績王各 10 萬，最佳九人、金手套各 5 萬，新人王 10 萬，發給球員所屬球隊），主場基本門票 17 萬、客場 12 萬，輸贏不影響收入。從第 3 季起，所有比賽收入跟著全聯盟的平均月薪同比例成長（平均月薪比第 2 季開幕時多 10%，收入就多 10%）。一季 120 場全部三連戰，上、下半季各 60 場；兩位半季冠軍加上全年勝率最好的另一隊進季後賽：全年勝率較高的半季冠軍直接進台灣大賽（七戰四勝），另外兩隊打五戰三勝的挑戰賽，半季冠軍先帶 1 勝。同一隊包辦兩個半季冠軍時，全年第 2、3 名打挑戰賽。投手體力：投手不分先發、後援，看怎麼用。這場先發每面對一位打者 −3、後援 −9，得點圈有人再 −1（後援 −3）；恢復看上一場出賽的角色：上一場先發休第 1 天 +24、第 2 天 +30、第 3 天 +36…（中間有上場就重算），上一場後援每天 +42，另外隨機 ±2（後援 ±6）、手感好壞 ±2～4（後援 ×3）；上限最高 105。專注投球：這位打者控球、球威 +2，體力 −5（後援 −15）。省力投球：這位打者控球 −2、球威 −6，體力只 −2（後援 −6），對方纏鬥時無效。牛棚熱身：下令扣 3 點、2 個打席後熱好，熱好可待命 5 個打席（之後每 5 個打席自動再扣 3 點），沒熱好就上場前 2 位打者控球、球威 −5；局首換投和受傷換投不罰。比賽中剩下的體力用完後照疲勞規則每位打者 −10。落後 6 分以上時可以讓板凳野手上去投球：平骰（打者技巧、力量和投手控球、球威都不算），只有打者兩顆骰子各 +5，體力無限，不消耗季賽體力。干擾投手：打擊前可以選擇纏鬥，這個打席打者技巧 −10、力量 −10，但投手這位打者扣 6 點體力（後援 15 點，比賽中先發算面對 2 位打者），投手的省力投球也沒有用。撲接：內野球超過守備範圍上限 5 點以內、外野球低於下限或超過上限 5 點以內時，防守方可以選擇撲接，雙方擲骰對決，擊球方加上超出的點數 ×10，擊球方較大就安全（平手算接到）；內野撲接接到後傳一壘時，打者還要和守備員肩膀對決；外野撲接接殺時，三壘跑者不用對決直接回本壘；外野撲接沒接到，二壘安打變三壘安打。撲接後守備員要擲受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場。每週替每位球員的訓練項目擲骰，可能進步（訓練不會退步）。每天最多補進一筆（簽自由球員、簽洋將或交易換來球員）。年齡：訓練進步的機會看那項能力在聯盟的等級（後 25% 每週 20%、25–50% 12%、50–75% 7%、75–90% 3.5%、前 10% 1.5%），31–35 歲減半，36 歲以上不再進步；退步改成每月老化：25 歲以下不退步，26–35 歲每個月每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每老一歲再 +1%（野手：技巧、力量、跑速、肩膀、守備範圍；投手：控球、球威、體力上限、三振區），每季長一歲。收入分享：每場門票收入 20% 進聯盟基金，每月平均分給六隊。新秀選秀一年兩次：上半季結束時（依上半季戰績）和休賽季（依全年戰績），每一輪都由戰績最差的先選，每次 20 位新秀，每隊最多 3 位，沒被選的新秀離開；新秀第一年訓練進步機會較高。聯盟補助：每月全年戰績最後一名 200 萬、倒數第二名 100 萬。${S.LUX ? '豪華稅：開季後原本的月薪上限變成「稅線」，可以超過，但超過的部分每月要繳稅（超過稅線 0–10% 的部分課 50%、10–20% 課 100%、20% 以上課 150%），跟著每週發薪扣；稅金月底平均分給沒超過稅線的球隊。月薪最多到稅線的 1.5 倍（硬上限），現金是負的不能簽人；開季選秀時還是固定預算。' : ''}交易：每週可以向一支球隊提出一次交易，每邊最多 3 位球員、可加 300 萬以內現金，交易後兩隊都要符合最低人數、${S.LUX ? '月薪硬上限' : '月薪上限'}、洋將上限和捕手規定；9 月起到季後賽結束禁止交易，休賽季調薪階段可以交易。季末依表現自動調薪（單年最多 ±25%${S.SAL_CAP_PCT ? '；31–35 歲加薪打 7 折、36 歲以上打 5 折；個人月薪上限是下一季球隊月薪上限的 15%，超過的人不減薪但不會再加' : ''}），薪資超過上限要釋出或交易球員。</p>
   <h3>挑戰判決</h3><p>任何跑壘對決（盜壘、傳本壘、觸殺、雙殺跑一壘等）結束後，如果雙方點數相差 10 點以內，被判輸的一方可以挑戰，每隊每場 2 次，挑戰成功不扣次數。挑戰時兩隊重擲一顆骰子，不加跑速和肩膀；原判勝方加上原本贏的點數（例如原本 50 對 70，原判勝方 +20），挑戰方點數較大就推翻判決，平手維持原判。</p>
   <h3>打帶跑</h3><p>一壘有人、二壘沒人時可以選「打帶跑」（兩出局也可以）：投手一出手一壘跑者就起跑，打者技巧 −2、力量 −4。內野滾地球不會被雙殺（跑者安全上二壘）；一壘安打時一壘跑者直接上三壘，二壘安打時直接跑回本壘。風險：三振時跑者要和捕手對決盜二壘，外野飛球被接殺時跑者要和外野手對決趕回一壘（跑者 −20），失敗都會變成雙殺。跑者越快、打者越不是強打者越划算。</p>
   <h3>失誤</h3><p>每位野手有「失誤」數值（1–6）：守備範圍決定跑不跑得到球，失誤決定跑到了能不能處理乾淨。本來會出局的球（第二顆骰子落在守備範圍內）再擲一次百分骰，骰到 ≤ 失誤值就是失誤。守不熟的位置、帶傷各 +1；季賽手感好 −1、手感差 +1；內野小飛球、中外野小飛球比較好接 −1；界外飛球不會失誤。<br>
@@ -586,7 +589,7 @@ function bar(label, v, mx) { return `<div class="bar"><span>${label}</span><u><i
 const T = () => fast() ? 0.35 : 1;
 function diceView() { return window.YQA.panel(G.cur, G.animNow, T()); }
 function logText(e) {
-  if (e.k === 'pa') return e.bunt ? `${e.batter} ${e.drag ? '偷點' : e.squeeze ? '強迫取分' : '犧牲觸擊'}` : `${e.batter}${e.power ? '（強振）' : e.grind ? '（干擾投手）' : e.hnr ? '（打帶跑）' : ''} 對 ${e.pitcher}${e.focus ? '（專注投球）' : ''}：${e.text}`;
+  if (e.k === 'pa') return e.bunt ? `${e.batter} ${e.drag ? '偷點' : e.squeeze ? '強迫取分' : '犧牲觸擊'}` : `${e.batter}${e.power ? '（強振）' : e.grind ? '（干擾投手）' : e.hnr ? '（打帶跑）' : ''} 對 ${e.pitcher}${e.focus ? '（專注投球）' : e.eco ? '（省力投球）' : ''}：${e.text}`;
   if (e.k === 'duel') return `${e.what}：${e.runner} ${e.win ? '安全' : '出局'}（${e.ra + e.att} 對 ${e.rd + e.dfn}${e.ovr ? '，挑戰推翻' : ''}）`;
   if (e.k === 'bunt') return `球點向${ZH[e.pos]}（${e.x}，範圍 ${e.lo}–${e.hi}）`;
   return e.text || '';
@@ -608,7 +611,7 @@ function actionsView() {
   const who = esc(s.names[P.team]);
   if (P.type === 'offense' && !s.human[P.team] && s.human[E.defT(s)] && !G.pitchReady) {
     const d = E.defT(s);
-    return `${quickTip(s, P)}<div class="prompt">${esc(s.names[d])} 防守：要換投手或調整守備，現在是時機。準備好再投球。</div><div class="acts"><button class="go" data-act="pitchgo">投下一位打者：${esc(PL[E.curBatter(s)].n)}</button>${E.focusOK(s, d) ? `<button data-act="pfocus">🎯 專注投球<small>控球、球威 +${E.FOCUS_UP}・這位打者多耗 ${E.FOCUS_STA} 點體力</small></button>` : ''}<button data-act="ibb">故意四壞<small>直接保送 ${esc(PL[E.curBatter(s)].n)}</small></button></div>${alignCtl(s, d)}`;
+    return `${quickTip(s, P)}<div class="prompt">${esc(s.names[d])} 防守：要換投手或調整守備，現在是時機。準備好再投球。</div><div class="acts"><button class="go" data-act="pitchgo">投下一位打者：${esc(PL[E.curBatter(s)].n)}</button>${E.focusOK(s, d) ? `<button data-act="pfocus">🎯 專注投球<small>控球、球威 +${E.FOCUS_UP}・這位打者扣 5 點體力（後援 15）</small></button><button data-act="peco">🍃 省力投球<small>控球 −${E.ECO_CTL}、球威 −${E.ECO_VEL}・這位打者只扣 2 點（後援 6），對方纏鬥時無效</small></button>` : ''}<button data-act="ibb">故意四壞<small>直接保送 ${esc(PL[E.curBatter(s)].n)}</small></button></div>${alignCtl(s, d)}`;
   }
   if (!s.human[P.team]) return `<p class="mute">${who}（電腦）思考中…</p>`;
   const lab = { offense: `${who} 進攻：選擇這個打席的動作`, dsteal_def: `${who} 防守：雙盜壘，要怎麼處理？`, bunt_def: `${who} 防守：觸擊球在守備範圍內，要傳哪裡？`, go_def: `${who} 防守：內野滾地球，要傳哪裡？`, go_run: `${who} 進攻：內野滾地球！三壘跑者要衝本壘嗎？`, tag: `${who}：外野接殺，要觸壘起跑嗎？`, extra: `${who}：安打！最前面的跑者要多搶一個壘嗎？`, batter3: `${who}：飛過右外野手頭頂，打者要衝三壘嗎？`, dive: `${who} 防守：強勁擊球，要撲接嗎？` , injsub: `${who}：${P.inj} 受傷退場，選一位板凳野手接替${P.pos}` }[P.type] || '';
@@ -661,10 +664,10 @@ function alignCtl(s, d) {
 /* 季賽投手體力：比賽裡顯示真正的體力點數（先發每位打者 −1、後援 −3），不換算成「能投幾人」 */
 function staPt(s, id, bf) {
   const S0 = s.season;
-  if (S0 && S0.sta0 && S0.sta0[id] != null) { const c = (S0.cost && S0.cost[id]) || 1, mx = S0.sta0[id]; return { left: Math.max(0, Math.round(mx - bf * c)), max: mx, c }; }
+  if (S0 && S0.sta0 && S0.sta0[id] != null) { const c = (S0.cost && S0.cost[id]) || 1, mx = S0.sta0[id]; return { left: Math.max(0, SX(mx - bf * c)), max: SX(mx), c: c * 3 }; }
   return { left: Math.max(0, Math.round(PL[id].sta - bf)), max: PL[id].sta, c: 1 };
 }
-const staNote = sp => sp.c > 1 ? `（後援每位打者 −${sp.c}）` : '';
+const staNote = sp => sp.c > 3 ? `（後援每位打者 −${sp.c}）` : '';
 function lineupView(s, o, d, btId, pt, bfShow, tired) {
   const O = s.teams[o], cur = O.order.indexOf(btId);
   const posOf = id => { const k = Object.keys(O.field).find(k => O.field[k] === id); return k ? ZH[k] : ''; };
@@ -701,7 +704,7 @@ function vPlay() {
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? '左打' : bt.b === 'S' ? '兩打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
     <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('體力', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return s.season ? `${bfShow} 人次・體力 ${sp.left}/${sp.max}${sp.c > 1 ? `・每人 −${sp.c}` : ''}` : `${bfShow}/${pt.sta} 人次`; })()}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} 進攻</span>${diceView()}</div>
-  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${PVPG && G.pvp && s.phase !== 'final' ? '<button class="go pvpauto" data-act="pvpauto" style="width:100%;margin-bottom:10px;font-size:16px;padding:10px">⏩ 模擬剩下的比賽（交給電腦打完）</button>' : ''}${actionsView()}${s.rev ? '' : manageBtns()}</div>
+  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}${PVPG && G.pvp && s.phase !== 'final' ? '<div style="text-align:right;margin-top:8px"><button class="pvpauto" data-act="pvpauto" style="font-size:13px;padding:4px 10px;min-height:0;width:auto">⏩ 模擬剩下的比賽</button></div>' : ''}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
   <div class="a-tools row"><span class="mute">${esc(s.names[o])} 進攻・${esc(s.names[d])} 防守</span>
     <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? '音效：開' : '音效：關'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? '觀眾加油：開' : '觀眾加油：關'}</button><button class="ghost" data-act="speed">${fast() ? '速度：快' : '速度：一般'}</button></span></div>
@@ -801,19 +804,19 @@ function modalView() {
     const wm = E.warmOK(s), top = !s.hs || s.pa === s.hs.pa, nW = wm ? T.pen.filter(id => E.warmState(s, m.t, id).st !== 'cold').length : 0;
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}：換投手</h2>
     <p class="mute">現在是 ${esc(PL[T.pitcher].n)}，${(() => { const sp = staPt(s, T.pitcher, T.bf); return s.season ? `已面對 ${Math.round(T.bf)} 人次，體力剩 ${sp.left}/${sp.max}${staNote(sp)}` : `已面對 ${Math.round(T.bf)}/${PL[T.pitcher].sta} 人次`; })()}。換下的投手不能再上場。</p>
-    ${wm ? `<p class="mute sm">🔥 熱身：下令扣 1 點體力，${E.WARM_NEED} 個打席後熱好；熱好可以待命 ${E.WARM_KEEP} 個打席，之後每 ${E.WARM_KEEP} 個打席自動再扣 1 點，直到上場或叫他坐下。沒熱好就上場，差幾個打席就有幾位打者控球、球威 −${E.COLD_PEN}（冷的投手 ${E.WARM_NEED} 位）。${top ? '<b>現在是局首，換投不用熱身。</b>' : ''}同時最多 ${E.WARM_MAX} 人。</p>` : ''}
+    ${wm ? `<p class="mute sm">🔥 熱身：下令扣 3 點體力，${E.WARM_NEED} 個打席後熱好；熱好可以待命 ${E.WARM_KEEP} 個打席，之後每 ${E.WARM_KEEP} 個打席自動再扣 3 點，直到上場或叫他坐下。沒熱好就上場，差幾個打席就有幾位打者控球、球威 −${E.COLD_PEN}（冷的投手 ${E.WARM_NEED} 位）。${top ? '<b>現在是局首，換投不用熱身。</b>' : ''}同時最多 ${E.WARM_MAX} 人。</p>` : ''}
     <div class="penl">${T.pen.map(id => { const p = PL[id], w = wm ? E.warmState(s, m.t, id) : null;   // 每位投手一列，資料自動換行，不用左右捲動
       const wst = !wm ? '' : w.st === 'ready' ? `<span class="pos">✅ 熱好（再 ${w.left} 打席續扣）</span>` : w.st === 'warming' ? `<span>🔥 熱身中（差 ${w.need} 打席）</span>` : `<span class="mute">❄️ 冷</span>`;
       const wbtn = !wm ? '' : w.st === 'cold' ? `<button data-act="pwarm" data-v="${id}" ${nW >= E.WARM_MAX ? 'disabled' : ''}>熱身</button>` : `<button data-act="psit" data-v="${id}">坐下</button>`;
       return `<div class="penr"><div class="peni"><div><span class="stars">${stars(p.st)}</span> <b>${esc(p.n)}</b>${fIc(s, id, 1)} <span class="mute">${esc(p.ty)}</span> ${wst}</div>
-        <div class="pens"><span>體力 <b>${s.season && s.season.sta0 && s.season.sta0[id] != null ? `${s.season.sta0[id]}` : p.sta}</b>${s.season && s.season.sta0 ? `<small class="mute">（後援每人 −3，約可投 ${p.sta} 人）</small>` : ''}</span><span>控球 <b>${p.ctl}</b></span><span>球威 <b>${p.vel}</b></span><span>三振 1–${p.tb.K[1]}</span><span>四壞 ${p.tb.BB[0]}–100</span><span>內野 ${zInf(p.tb)}</span><span>外野 ${zOf(p.tb)}</span></div></div>
+        <div class="pens"><span>體力 <b>${s.season && s.season.sta0 && s.season.sta0[id] != null ? `${SX(s.season.sta0[id])}` : p.sta}</b>${s.season && s.season.sta0 ? `<small class="mute">（後援每人 −9，約可投 ${Math.floor(p.sta)} 人）</small>` : ''}</span><span>控球 <b>${p.ctl}</b></span><span>球威 <b>${p.vel}</b></span><span>三振 1–${p.tb.K[1]}</span><span>四壞 ${p.tb.BB[0]}–100</span><span>內野 ${zInf(p.tb)}</span><span>外野 ${zOf(p.tb)}</span></div></div>
         <div class="penb">${wbtn}<button class="go" data-act="dopitch" data-v="${id}">上場${wm && !top && w.st !== 'ready' ? `<small>前 ${w.st === 'warming' ? w.need : E.WARM_NEED} 人 −${E.COLD_PEN}</small>` : ''}</button></div></div>`; }).join('')}</div>
     <div class="row" style="margin-top:12px"><button class="go" data-act="close">回到球場</button><button data-act="pcancel" ${m.snap && m.snap.evn !== s.evn ? '' : 'disabled'}>取消</button><span class="mute sm">「取消」會還原這次在視窗裡做的熱身、坐下</span></div></div></div>`;
   }
   if (m.kind === 'pp') {
     const fs = T.bench.filter(id => PL[id].kind === 'F');
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}：野手投球</h2>
-    <p class="mute">從板凳挑一位野手上去投球。野手投球時是「平骰」：兩顆骰子都不加減（打者技巧、力量和投手控球、球威都不算），體力無限，不會消耗季賽體力。換下的投手不能再上場；之後還是可以從牛棚換真正的投手。</p>
+    <p class="mute">從板凳挑一位野手上去投球。野手投球時是「平骰」：打者技巧、力量和投手控球、球威都不算，只有打者兩顆骰子各 +5，體力無限，不會消耗季賽體力。換下的投手不能再上場；之後還是可以從牛棚換真正的投手。</p>
     <div class="plist">${fs.map(id => prow(PL[id], { btn: `<button class="go" data-act="dopp" data-v="${id}">上去投</button>` })).join('') || '<p class="mute">板凳沒有野手</p>'}</div>
     <p style="margin-top:12px"><button data-act="close">取消</button></p></div></div>`;
   }
@@ -1029,7 +1032,7 @@ function vSeasonSetup() {
     <li>${preset ? `六隊照 2026 中職真實陣容（每隊 45 人）各留 26 人（野手 14、投手 12）直接開季：主力（最佳先發九人、備用捕手、4 位先發投手、3 位主力後援和其他 3 星以上球員）全部留下，板凳用便宜的人補，其餘球員變成自由球員。開季月薪可能超過豪華稅稅線 ${S.capOf(1)} 萬，超過的部分每月要繳稅，可以自己釋出或交易高薪球員來降低。` : `六隊從 2026 中職 ${CPP.f + CPP.p} 位球員（野手 ${CPP.f}、投手 ${CPP.p}）S 型選秀，選秀時月薪總額上限 ${S.capOf(1) - S.DRAFT_ROOM} 萬，沒選到的變成自由球員。`}名單總人數上限 ${S.MAXT} 人，至少野手 ${S.MINF}、投手 ${S.MINP} 人；開季後月薪總額上限 ${S.capOf(1)} 萬（每年再 +${S.capOf(2) - S.capOf(1)} 萬），可以靠自由球員、球探或交易補強。</li>
     <li>開局資金 ${S.START_CASH} 萬，每週（4 場）發一次薪水；每場依進攻（安打、全壘打、得分、盜壘）和防守（零失分局、三振、雙殺、本壘觸殺、優質先發）賺門票收入，兩邊一樣重要；主場收入較多，輸贏不影響收入，收入每季跟著聯盟平均薪資成長。現金變負的就出局。</li>
     <li>一季 ${S.DAYS} 場，全部三連戰；上下半季各 ${S.HALF} 場。兩個半季冠軍加上全年勝率最好的另一隊打季後賽，冠軍打七戰四勝的台灣大賽。</li>
-    <li>每場可以親自指揮或快速模擬，也能一次模擬一週、一個月。投手體力：這場先發每位打者 −1、後援 −3（專注投球多 −3）；恢復看上一場的角色：上一場先發休第 1 天 +8、第 2 天 +10、第 3 天 +12…，上一場後援每天 +14。</li>
+    <li>每場可以親自指揮或快速模擬，也能一次模擬一週、一個月。投手體力：這場先發每位打者 −3、後援 −9（專注投球 −5／−15、省力投球 −2／−6、得點圈有人再 −1／−3）；恢復看上一場的角色：上一場先發休第 1 天 +24、第 2 天 +30、第 3 天 +36…，上一場後援每天 +42，另外隨機 ±2（後援 ±6）、手感好壞 ±2～4。</li>
     <li>每位球員可以設定訓練項目，每週擲骰可能進步，能力在聯盟越高越難進步；26 歲起每月會老化，越老退越多。季末依表現自動調薪（單年最多 ±25%${S.SAL_CAP_PCT ? `，31 歲起加薪打折，個人月薪上限是球隊上限的 ${Math.round(S.SAL_CAP_PCT * 100)}%` : ''}）。</li>`}
   </ul>
   ${G.L0 ? `<p class="tired">已經有一個進行中的季賽，開新的會蓋掉它。</p>` : ''}
@@ -1040,7 +1043,7 @@ function sOpen() { if (LGID === 'tw' || !LGS.length) return S.LG.preset ? 'prese
 /* 選秀 */
 function sPoolTable(ids, act, can, extra) {
   const L = G.L;
-  return `<div class="plist">${ids.map(id => { const p = L.pl[id]; return prow(p, { sta: p.kind === 'P' ? p.mx : null, tag: p.tag === '新秀' ? '・新秀' : '', price: `${L.sal[id]} 萬`, btn: can(id) ? (G.pickWarn === id && act === 'sdpick' ? `<button class="warn" data-act="${act}" data-v="${id}">確定選？</button>` : `<button class="go" data-act="${act}" data-v="${id}">${extra}</button>`) : '' }); }).join('') || '<p class="mute" style="padding:10px">沒有符合的球員</p>'}</div>`;
+  return `<div class="plist">${ids.map(id => { const p = L.pl[id]; return prow(p, { sta: p.kind === 'P' ? SX(p.mx) : null, tag: p.tag === '新秀' ? '・新秀' : '', price: `${L.sal[id]} 萬`, btn: can(id) ? (G.pickWarn === id && act === 'sdpick' ? `<button class="warn" data-act="${act}" data-v="${id}">確定選？</button>` : `<button class="go" data-act="${act}" data-v="${id}">${extra}</button>`) : '' }); }).join('') || '<p class="mute" style="padding:10px">沒有符合的球員</p>'}</div>`;
 }
 function sFilter(list) {
   const L = G.L, f = G.sf;
@@ -1167,7 +1170,7 @@ function vSHub() {
     const opp = g.a === me ? g.h : g.a, home = g.h === me, sp = S.nextStarter(L, me), osp = S.nextStarter(L, opp);
     const kind = g.kind === 'po' ? (L.playoff.mlb ? S.poName(L, L.playoff.ser.find(x => x.id === g.sid)) : L.playoff.ts ? '台灣大賽' : '季後挑戰賽') : g.kind === 'tb' ? '半季冠軍加賽' : `${S.LG.series} 連戰第 ${L.day % S.LG.series + 1} 場`;
     next = `<div class="card nextg"><h3>今天：${kind}</h3><p style="font-size:18px">${home ? `主場迎戰 <b>${TN(opp)}</b>（你後攻）` : `作客挑戰 <b>${TN(opp)}</b>（你先攻）`}</p>
-    <p class="mute">我方先發：${esc(L.pl[sp].n)}（體力 ${L.sta[sp]}/${L.pl[sp].mx}${myT().todaySP === sp ? '・你指定的' : ''}）<button class="ghost" style="min-height:30px;padding:2px 10px;font-size:13px;margin:0 6px" data-act="spitch">換人</button>・對方先發：${esc(L.pl[osp].n)}（體力 ${L.sta[osp]}/${L.pl[osp].mx}）</p>
+    <p class="mute">我方先發：${esc(L.pl[sp].n)}（體力 ${SX(L.sta[sp])}/${SX(L.pl[sp].mx)}${myT().todaySP === sp ? '・你指定的' : ''}）<button class="ghost" style="min-height:30px;padding:2px 10px;font-size:13px;margin:0 6px" data-act="spitch">換人</button>・對方先發：${esc(L.pl[osp].n)}（體力 ${SX(L.sta[osp])}/${SX(L.pl[osp].mx)}）</p>
     <p class="mute" style="margin:0 0 8px">${S.LG.noCheer ? '' : `📣 啦啦隊：${myT().cheer ? '<b>有請</b>（這場收入 ×2，費用 ' + S.CHEER_COST + ' 萬）' : '沒請'}　`}🧠 模擬戰術：${TACS.filter(x => x[0] !== 'rest').map(([k, n, ls]) => ls[((myT().tac || {})[k] || 0) + 1]).join('・')}　<button data-act="gotac">調整</button></p>
     <div class="row"><button class="go" data-act="splay" ${busy ? 'disabled' : ''}>親自指揮</button><button data-act="ssim" data-v="1" ${busy ? 'disabled' : ''}>快速模擬今天</button>
     ${L.phase === 'regular' ? `<button data-act="ssim" data-v="week" ${busy ? 'disabled' : ''}>模擬到本週結束</button><button data-act="ssim" data-v="month" ${busy ? 'disabled' : ''}>模擬一個月（16 場）</button><button data-act="ssim" data-v="half" ${busy ? 'disabled' : ''}>模擬到${L.day < S.HALF ? '上半季' : '球季'}結束</button>` : `<button data-act="ssim" data-v="po" ${busy ? 'disabled' : ''}>模擬整個季後賽</button>`}</div>
@@ -1201,7 +1204,7 @@ function scoutCard() {
     ${r.tru.kind === 'F' ? `<tr><td class="l">守備範圍大小</td><td class="num">${r.rep.hi - r.rep.lo}</td><td class="num"><b>${r.tru.hi - r.tru.lo}</b></td></tr>` : ''}</tbody></table><button data-act="sscout" data-v="okres">知道了</button></div>`; })() : '';
   if (sc && !sc.cands) return head + res + `<div class="card"><p>🧳 ${S.SCOUT[sc.tier].n}正在國外找${sc.kind === 'F' ? `${ZH[sc.pos]}・${S.SCOUT_F[sc.style]}野手` : `${sc.pos}・${S.SCOUT_P[sc.style]}投手`}，預計 ${S.dayText(Math.min(sc.due, S.DAYS - 1))} 回報（還要 ${Math.max(1, sc.due - L.day)} 場）。</p></div>`;
   if (sc && sc.cands) {
-    const rows = sc.cands.map((c, i) => prow(c.rep, { wide: true, tag: ' ' + (c.ok ? '<span class="tag">符合要求</span>' : `<span class="tag tired">不太符合：${c.tru.kind === 'F' ? ZH[c.pos] + '・' + S.SCOUT_F[c.style] : c.pos + '・' + S.SCOUT_P[c.style]}</span>`), ex: c.rep.kind === 'P' ? `季賽體力 ${c.rep.mx}` : `守備範圍大小 ${c.rep.hi - c.rep.lo}`, price: `月薪 ${c.tru.sal} 萬`, btn: `<button class="go" data-act="sscout" data-v="sign:${i}">簽約</button>` })).join('');
+    const rows = sc.cands.map((c, i) => prow(c.rep, { wide: true, tag: ' ' + (c.ok ? '<span class="tag">符合要求</span>' : `<span class="tag tired">不太符合：${c.tru.kind === 'F' ? ZH[c.pos] + '・' + S.SCOUT_F[c.style] : c.pos + '・' + S.SCOUT_P[c.style]}</span>`), ex: c.rep.kind === 'P' ? `季賽體力 ${SX(c.rep.mx)}` : `守備範圍大小 ${c.rep.hi - c.rep.lo}`, price: `月薪 ${c.tru.sal} 萬`, btn: `<button class="go" data-act="sscout" data-v="sign:${i}">簽約</button>` })).join('');
     return head + res + `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${S.SCOUT[sc.tier].n}的報告（${sc.cands.length} 位）</h3><button data-act="sscout" data-v="drop">${G.dropAsk ? '確定全部放棄？' : '全部放棄'}</button></div>
       <p class="mute">只能從名單裡簽一位，簽了或放棄後才能再派球探。名額或月薪上限不夠時，先到「陣容與訓練」釋出球員。</p><div class="plist">${rows}</div></div>`;
   }
@@ -1333,7 +1336,7 @@ function playerBrowser() {
     ['hr', '全壘打', id => st(id).hr || 0], ['rbi', '打點', id => st(id).rbi || 0], ['sb', '盜壘', id => st(id).sb || 0],
     ['ops', 'OPS', id => { const x = st(id), n = (x.ab || 0) + (x.bb || 0); return (n ? (x.h + (x.bb || 0)) / n : 0) + (x.ab ? (x.h + (x.d || 0) + 3 * (x.hr || 0)) / x.ab : 0); }, f3]]
     : [['tal', '評價', id => S.talent(L, id), x => Math.round(x)], ['sal', '月薪', id => L.sal[id]], ['age', '年齡', id => L.pl[id].age || 0],
-    ['ctl', '控球', id => L.pl[id].ctl], ['vel', '球威', id => L.pl[id].vel], ['mx', '體力', id => L.pl[id].mx],
+    ['ctl', '控球', id => L.pl[id].ctl], ['vel', '球威', id => L.pl[id].vel], ['mx', '體力', id => SX(L.pl[id].mx)],
     ['g', '出賽', id => st(id).g || 0], ['w', '勝', id => st(id).w || 0], ['sv', '救援', id => st(id).sv || 0], ['outs', '局數', id => st(id).outs || 0, ip],
     ['era', '防禦率', id => st(id).outs ? E.ern(st(id)) * 27 / st(id).outs : 99, x => x === 99 ? '—' : x.toFixed(2)],
     ['whip', 'WHIP', id => st(id).outs ? ((st(id).h || 0) + (st(id).bb || 0)) * 3 / st(id).outs : 99, x => x === 99 ? '—' : x.toFixed(2)],
@@ -1375,7 +1378,7 @@ function cmpTable(rows) {   // rows: [[id, '得到'|'送出'], ...]
       return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="num">${L.sal[id]}</td><td class="sm">${x.ab ? `${(x.h / x.ab).toFixed(3).replace(/^0/, '')}・${x.hr} 轟・${x.rbi} 打點・${x.sb || 0} 盜` : '未出賽'}</td></tr>`; }).join('')}</tbody></table></div>`;
   }
   if (P.length) {
-    const st = id => (L.stats || {})[id] || {}, cols = [['評價', id => Math.round(S.talent(L, id))], ['控球', id => L.pl[id].ctl], ['球威', id => L.pl[id].vel], ['體力', id => L.pl[id].mx], ['三振區', id => L.pl[id].tb.K[1]]];
+    const st = id => (L.stats || {})[id] || {}, cols = [['評價', id => Math.round(S.talent(L, id))], ['控球', id => L.pl[id].ctl], ['球威', id => L.pl[id].vel], ['體力', id => SX(L.pl[id].mx)], ['三振區', id => L.pl[id].tb.K[1]]];
     const hb = cols.map(([, f]) => best(P, f));
     out += `<div class="tscroll"><table class="ftab cmp"><thead><tr><th>投手</th>${cols.map(([h]) => `<th>${h}</th>`).join('')}<th>類型</th><th>月薪</th><th>本季投球</th></tr></thead><tbody>${P.map(([id, side]) => { const x = st(id);
       return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="sm">${esc(L.pl[id].ty || '')}</td><td class="num">${L.sal[id]}</td><td class="sm">${x.outs ? `${x.w || 0} 勝 ${x.l || 0} 敗${x.sv ? `・${x.sv} 救援` : ''}・防禦率 ${(E.ern(x) * 27 / x.outs).toFixed(2)}・${x.k || 0} 振` : '未出賽'}</td></tr>`; }).join('')}</tbody></table></div>`;
@@ -1492,7 +1495,7 @@ function vSMgmt() {
     const c = S.coachOf(T.coach[kind]);
     if (!c) return `<div class="card"><h3 style="margin:0 0 6px">${S.COACH_KIND[kind]}</h3><p class="mute">還沒聘請。從下方教練市場簽約。</p></div>`;
     const want = kind === 'pit' || kind === 'con' ? 'P' : 'F', cands = T.roster.filter(id => L.pl[id].kind === want).sort((a, b) => L.pl[b].sc - L.pl[a].sc), cur = T.spx[kind] || [];
-    const sel = i => `<select data-spx="${kind}" data-i="${i}"><option value="">（不特訓）</option>${cands.map(id => { const p = L.pl[id], b = (p.bst || {})[c.spec] || 0; const other = Object.keys(T.spx || {}).find(k => k !== kind && (T.spx[k] || []).includes(id)); return `<option value="${id}" ${cur[i] === id ? 'selected' : ''}>${other ? '⚠️ ' : ''}${esc(p.n)}・${S.COACH_SPEC[c.spec]} ${c.spec === 'rng' ? p.hi - p.lo : c.spec === 'ssta' ? p.mx : p[c.spec]}${b ? `（已 +${b}/${S.BOOST_CAP}）` : ''}${other ? `（目前在${S.COACH_KIND[other]}特訓，選了會換過來）` : ''}</option>`; }).join('')}</select>`;
+    const sel = i => `<select data-spx="${kind}" data-i="${i}"><option value="">（不特訓）</option>${cands.map(id => { const p = L.pl[id], b = (p.bst || {})[c.spec] || 0; const other = Object.keys(T.spx || {}).find(k => k !== kind && (T.spx[k] || []).includes(id)); return `<option value="${id}" ${cur[i] === id ? 'selected' : ''}>${other ? '⚠️ ' : ''}${esc(p.n)}・${S.COACH_SPEC[c.spec]} ${c.spec === 'rng' ? p.hi - p.lo : c.spec === 'ssta' ? SX(p.mx) : p[c.spec]}${b ? `（已 +${b}/${S.BOOST_CAP}）` : ''}${other ? `（目前在${S.COACH_KIND[other]}特訓，選了會換過來）` : ''}</option>`; }).join('')}</select>`;
     return `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${S.COACH_KIND[kind]}：${esc(c.n)} <span class="stars">${'★'.repeat(c.st)}</span></h3><button data-act="sfire" data-v="${kind}">${G.fireAsk === kind ? '確定解約？' : '解約'}</button></div>
       <p class="mute">專長：${S.COACH_SPEC[c.spec]}・${esc(c.note)}・週薪 ${c.pay} 萬・每月特訓 ${c.slots} 人，每人 +${c.gain[0]}${c.gain[1] > c.gain[0] ? '～' + c.gain[1] : ''}</p>
       <div class="row">${Array.from({ length: c.slots }, (_, i) => sel(i)).join('')}</div></div>`;
@@ -1608,7 +1611,7 @@ function vSRoster() {
   const rot = T.rot;
   const pRows = Ps.sort((a, b) => (rot.includes(b) - rot.includes(a)) || rot.indexOf(a) - rot.indexOf(b) || L.pl[b].sc - L.pl[a].sc).map(id => {
     const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (E.ern(s0) * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
-    return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: fIcM(id, 1) + ' ' + tierTxt(id), price: `${L.sal[id]} 萬`,
+    return prow(p, { wide: true, sta: `${SX(L.sta[id])}/${SX(p.mx)}`, tag: fIcM(id, 1) + ' ' + tierTxt(id), price: `${L.sal[id]} 萬`,
       ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">第 ${ri + 1} 號先發</span>` : '<span class="tag">牛棚</span>'}<span class="mute">${L.role && L.role[id] ? `上一場${L.role[id] === 'S' ? '先發' : '後援'}・` : ''}休息回 +${S.staNext(L, id)}</span><span>${s0 ? `${s0.w || 0} 勝 ${s0.l || 0} 敗${s0.sv ? `・${s0.sv} 救援` : ''}${s0.hd ? `・${s0.hd} 中繼` : ''}・防禦率 ${era}` : '—'}</span><span>成長 ${grow(p) || '0'}</span><label>訓練 ${tr(id, 'P')}</label>`,
       btn: `<button class="${T.todaySP === id ? 'go' : 'ghost'}" data-act="stoday" data-v="${id}">${T.todaySP === id ? '✓ 今天先發' : '今天先發'}</button>${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="輪值往前">↑</button><button class="ghost" data-act="srotout" data-v="${id}">移出輪值</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">加入輪值</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` });
   }).join('');
@@ -1619,9 +1622,9 @@ function vSRoster() {
   <p class="mute" style="margin:12px 0 0">名單總人數 ${F.length + Ps.length}／上限 ${S.MAXT}（野手至少 ${S.MINF}、投手至少 ${S.MINP}）</p>
   <h3 style="margin-top:16px">投手（${Ps.length}${LIM('P')}）</h3><div class="plist">${pRows}</div>
   <div class="card" style="margin-top:16px"><h3>投手體力與訓練</h3><p class="mute"><b>投手體力</b>：投手不分先發、後援，看你怎麼用。輪值只是決定先發的順序，可以隨時調整。<br>
-  ・這場先發：每位打者扣 ${S.STA_SP} 點；這場後援：每位打者扣 ${S.STA_RP} 點。專注投球每位打者再多扣 ${S.FOCUS_STA} 點。<br>
-  ・恢復看<b>上一場出賽的角色</b>：上一場先發，休息第 1 天 +8、第 2 天 +10、第 3 天 +12，越休越多，中間有上場就重算；上一場後援，每天 +14。當天有上場就不恢復。體力上限最高 ${S.STA_MAX}。<br>
-  ・輪值依序輪流，體力不夠（${S.isNewL(L) ? '還沒回到上限的 3/4，例如體力 35 的王牌要回到 26' : '低於 20 或離上限 3 點以上'}）的人會被跳過。</p>
+  ・這場先發：每位打者扣 3 點；這場後援：每位打者扣 9 點。<b>專注投球</b>（控球、球威 +2）先發扣 5 點、後援 15 點；<b>省力投球</b>（控球 −2、球威 −6）先發扣 2 點、後援 6 點；<b>得點圈有人</b>每位打者再多扣 1 點（後援 3 點）；對方<b>纏鬥</b>先發扣 6 點、後援 15 點（省力投球被纏鬥抵消）。<br>
+  ・恢復看<b>上一場出賽的角色</b>：上一場先發，休息第 1 天 +24、第 2 天 +30、第 3 天 +36，越休越多，中間有上場就重算；上一場後援，每天 +42。另外每天隨機 ±2（後援 ±6），再依手感：🔥 +4、😊 +2、😐 0、😟 −2、🥶 −4（後援 ×3）；每天先決定手感，再算恢復。當天有上場就不恢復。體力上限最高 ${SX(S.STA_MAX)}。<br>
+  ・輪值依序輪流，體力不夠（${S.isNewL(L) ? '還沒回到上限的 3/4，例如體力 105 的王牌要回到 78' : '低於 60 或離上限 9 點以上'}）的人會被跳過。</p>
   <p class="mute">每週替每位球員擲一次骰子，練的那一項可能 +1 或不變（訓練不會退步）。那一項在聯盟裡越高越難進步：後 25% 每週 20%、25–50% 12%、50–75% 7%、75–90% 3.5%、前 10% 只有 1.5%；31–35 歲機會減半，36 歲以上不再進步。另外每月底會老化：26–35 歲每項能力有 4% 機會 −1，36 歲 5%、37 歲 6%，之後每歲再 +1%；25 歲以下不退步。守備範圍每次是下限 −1 或上限 +1（不低於 4、不高於 95）。投手的「體力」訓練是提高體力上限；「三振」訓練是讓三振區多 1 格（從最大的守備區扣 1 格，最多 35 格），退步時三振區少 1 格。季末不調薪的球員，下一季訓練沒有效果；調 10% 的進步機率最高。</p>
   <p class="mute"><b>球員狀況</b>：🔥 火燙、😊 手感好、😐 普通、😟 手感差、🥶 低潮。比賽中會影響能力（每差一級，打者技巧 ±3、力量 ±2；投手控球 ±3、球威 ±2；手感好、差時野手失誤 −1、+1），這裡和球員卡顯示的是原始能力。交易、市場頁面不顯示狀況。</p></div>`;
   return `${nav}${luEditor(L, t, ok)}
@@ -1738,7 +1741,7 @@ function vSOff() {
       const p = L.pl[id], r = R[id], st0 = L.stats[id];
       const perf = p.kind === 'F' ? (st0 && st0.ab ? `${(st0.h / st0.ab).toFixed(3).replace(/^0/, '')}・${st0.hr} 轟` : '—') : (st0 && st0.outs ? `${st0.w || 0} 勝 ${st0.l || 0} 敗・${(E.ern(st0) * 27 / st0.outs).toFixed(2)}` : '—');
       const d = r ? r.to - r.from : 0;
-      return prow(p, { wide: true, sta: p.kind === 'P' ? p.mx : null, price: r ? `${r.from} → <b class="${d > 0 ? 'neg' : d < 0 ? 'pos' : ''}">${r.to}</b> 萬` : `${L.sal[id]} 萬`,
+      return prow(p, { wide: true, sta: p.kind === 'P' ? SX(p.mx) : null, price: r ? `${r.from} → <b class="${d > 0 ? 'neg' : d < 0 ? 'pos' : ''}">${r.to}</b> 萬` : `${L.sal[id]} 萬`,
         ex: `<span>本季 ${perf}</span>${r ? `<span class="${d > 0 ? 'neg' : d < 0 ? 'pos' : 'mute'}">${r.pct > 0 ? '+' : ''}${r.pct}%</span><span class="mute sm">${esc(r.why.join('、') || '表現普通，不調整')}</span>` : '<span class="mute">新加入</span>'}`,
         btn: `<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` });
     }).join('');
@@ -1910,7 +1913,7 @@ function seasonClick(a, v) {
     case 'srotout': { const lk = S.rotLock(G.L, G.L.human, v); if (lk) toast(`這位投手剛改過角色，還要 ${lk} 場才能再改`); else if (T.rot.length <= 3) toast('輪值至少 3 人'); else { S.rotSet(G.L, G.L.human, v, false); saveL(); render(); } return true; }
     case 'stoday': {   // 指定今天先發：只管下一場，打完自動取消；不在輪值的人就是臨時先發，輪值順序不動
       if (T.todaySP === v) { T.todaySP = null; toast('取消指定，照輪值先發'); }
-      else { T.todaySP = v; const p = G.L.pl[v], st = G.L.sta[v]; toast(st < 15 ? `${p.n} 今天先發，但體力只剩 ${st}，大約只能面對 ${st} 位打者` : `${p.n} 今天先發`); }
+      else { T.todaySP = v; const p = G.L.pl[v], st = G.L.sta[v]; toast(st < 15 ? `${p.n} 今天先發，但體力只剩 ${SX(st)}，大約只能面對 ${Math.floor(st)} 位打者` : `${p.n} 今天先發`); }
       saveL(); render(); return true; }
     case 'srotup': { const i = T.rot.indexOf(v); if (i > 0) { [T.rot[i - 1], T.rot[i]] = [T.rot[i], T.rot[i - 1]]; saveL(); render(); } return true; }
     case 'sraise': { const [id, r] = v.split(':'); S.setRaise(L, t, id, +r); render(); return true; }
@@ -2172,6 +2175,7 @@ app.addEventListener('click', ev => {
     case 'ibb': if (s && s.pending && s.pending.type === 'offense' && !G.busy) { G.pitchReady = false; E.ibb(s); pump(); } break;
     case 'pitchgo': if (s && s.pending && !G.busy) { G.pitchReady = true; pump(); } break;
     case 'pfocus': if (s && s.pending && !G.busy && E.setFocus(s, true)) { G.pitchReady = true; pump(); } break;
+    case 'peco': if (s && s.pending && !G.busy && E.setEco(s, true)) { G.pitchReady = true; pump(); } break;
     case 'snd': window.YQA.Snd.on = !window.YQA.Snd.on; sv('yq_snd', window.YQA.Snd.on); if (window.YQA.Snd.on) window.YQA.Snd.unlock(); render(); break;
     case 'sbg': window.YQA.Snd.bgOn = !window.YQA.Snd.bgOn; sv('yq_bg', window.YQA.Snd.bgOn); if (window.YQA.Snd.bgOn) window.YQA.Snd.unlock(); render(); break;
     case 'speed': G.speed = fast() ? 'normal' : 'fast'; sv('yq_speed', G.speed); render(); break;
@@ -2272,7 +2276,7 @@ window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if
    玩家的每個操作（和電腦的每一步）都照順序記在 log：打完傳給後台，後台用同樣的種子重播核對（防作弊），所以這頁不能直接改比賽狀態，只能透過引擎的函式。
    中途重新整理：用 log 從頭重播一次就回到原本的局面。比賽中每分鐘回報一次，超過 15 分鐘沒回報後台會判棄權。 */
 const PVPG = !!window.YQ_PVPGAME;
-const PVP_LOGW = { act: 'act', cpuStep: 'cpu', cpuReview: 'cpu', review: 'review', noReview: 'norev', ibb: 'ibb', setFocus: 'focus', setAlign: 'align', changePitcher: 'chp', warmUp: 'warm', sitDown: 'sit', posPitch: 'pp', substitute: 'sub', swapPositions: 'swap' };
+const PVP_LOGW = { act: 'act', cpuStep: 'cpu', cpuReview: 'cpu', review: 'review', noReview: 'norev', ibb: 'ibb', setFocus: 'focus', setEco: 'eco', setAlign: 'align', changePitcher: 'chp', warmUp: 'warm', sitDown: 'sit', posPitch: 'pp', substitute: 'sub', swapPositions: 'swap' };
 let PVP_DEPTH = 0;
 function pvpWrap() {
   for (const [fn, op] of Object.entries(PVP_LOGW)) {

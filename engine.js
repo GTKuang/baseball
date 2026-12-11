@@ -17,7 +17,7 @@ const BASE_ZH = ['一壘', '二壘', '三壘', '本壘'];
 let PL = {};
 /* 野手投球：虛擬投手 'PP' + 野手 id（體力無限，平均型落點）。2026/12/11 起野手投球時是「平骰」：打者技巧、力量和投手控球、球威都不算（見 bat()） */
 const PP_TB = {"K":[1,6],"C":[7,11],"1B":[12,23],"2B":[24,34],"3B":[35,44],"SS":[45,55],"LF":[56,67],"CF":[68,80],"RF":[81,94],"BB":[95,100]};
-const PP_CV = -8, PP_GAP = 6;
+const PP_CV = -8, PP_GAP = 6, PP_BAT = 5;   // PP_BAT：野手投球時打者兩顆骰子各 +5
 function mkPP(f, id) { return { id, kind: 'P', pp: f.id, n: f.n, tm: f.tm, st: 1, role: '野手', ty: '野手投球', sta: 9999, ctl: PP_CV, vel: PP_CV, tb: PP_TB, th: 'R', sc: 0 }; }
 const isPP = id => typeof id === 'string' && id.startsWith('PP');
 /* 頂級打者壓縮：技巧＋力量超過門檻的部分只保留一部分（只影響最上面的明星，一般球員不變） */
@@ -437,6 +437,7 @@ function prePA(s) {
   if (alignOK(s)) { const A = align(s, d); if (A.inf && !(s.bases[2] && s.outs < 2)) A.inf = false; if (!s.human[d]) cpuAlign(s, d); }
   if (!s.human[d] && cpuIBB(s)) { s.pending = { type: 'offense', team: o, options: [] }; ibb(s); return; }
   s.focusArm = !s.human[d] && cpuFocus(s, d) ? d : null;   // 專注投球只對這一位打者
+  s.ecoArm = !s.human[d] && !s.focusArm && cpuEco(s, d) ? d : null;   // 省力投球也只對這一位打者
   if (!s.human[d]) cpuBullpen(s, d);
   if (!s.human[o]) cpuPinchRun(s, o);
   if (!s.human[o] && hellOn(s, o, 'ph')) hellPinchHit(s, o);
@@ -444,7 +445,7 @@ function prePA(s) {
 }
 function offenseOptions(s) {
   const b = s.bases, ops = [{ a: 'bat', label: '打擊' }, { a: 'power', label: '強振', sub: `技巧 −${POW_SK}、力量 +${POW_PW}・四壞球算三振` }], c = arm(s, 'C');
-  if (s.season && !isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手多耗 2 點體力' });   // 季賽：干擾投手體力
+  if (s.season && !isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手這位打者扣 6 點體力（後援 15）、省力投球無效' });   // 季賽：干擾投手體力
   if (!s.stole) {
     if (b[0] && !b[1]) ops.push({ a: 'steal2', label: '盜二壘', p: pWin(spd(s, b[0]), c) });
     if (b[0] && !b[1] && b[2]) ops.push({ a: 'dsteal', label: '雙盜壘', p: null });
@@ -714,7 +715,7 @@ function buntField(s, kind, dir) {
 function bunt(s, sq, dir) {
   s.stole = false;
   const T = s.teams[defT(s)], bt = curBatter(s); s.teams[offT(s)].li++; s.lastPA = { t: offT(s), li: s.teams[offT(s)].li, bt };
-  warmTick(s); T.bf++; boxP(s, defT(s), T.pitcher).bf++; s.pa++;
+  warmTick(s); if (s.season) staUse(s, defT(s), 1 + (rispP(s) ? RISP_U : 0)); else T.bf++; boxP(s, defT(s), T.pitcher).bf++; s.pa++;
   emit(s, { k: 'pa', batter: PL[bt].n, pitcher: PL[T.pitcher].n, bunt: true, squeeze: !!sq });
   const r = buntField(s, sq ? 'sq' : 'sac', dir), b = s.bases;
   const lead = b[2] ? 2 : b[1] ? 1 : 0, runner = b[lead];
@@ -747,7 +748,7 @@ function buntResolve(s, ch) {
 function buntHit(s, dir) {
   s.stole = false;
   const D = defT(s), T = s.teams[D], bt = curBatter(s), o = offT(s); s.teams[o].li++; s.lastPA = { t: o, li: s.teams[o].li, bt };
-  warmTick(s); T.bf++; const px = boxP(s, D, T.pitcher); px.bf++; s.pa++;
+  warmTick(s); if (s.season) staUse(s, D, 1 + (rispP(s) ? RISP_U : 0)); else T.bf++; const px = boxP(s, D, T.pitcher); px.bf++; s.pa++;
   emit(s, { k: 'pa', batter: PL[bt].n, pitcher: PL[T.pitcher].n, bunt: true, drag: true });
   const r = buntField(s, 'drag', dir), bx = boxB(s, o, bt);
   bx.ab++;
@@ -800,8 +801,23 @@ const spd = (s, id) => PL[id].sp - (isHurt(s, id) ? HURT_F : 0);
 function markHurt(s, id) { (s.hurt || (s.hurt = {}))[id] = 1; }
 /* 專注投球（季賽）：這個打席控球、球威 +2，體力每位打者多 3 點 */
 const FOCUS_UP = 2, FOCUS_STA = 3;
+/* 體力（2026/12/11，季賽／PVP）：畫面上的體力點數是內部的 3 倍（王牌 35 → 105）；一位打者正常扣 3 點（後援 9 點）＝內部 1 人次。
+   專注投球 5 點（+2/3 人次）、省力投球 2 點（2/3 人次，控球 −2、球威 −6）、得點圈有人每位打者再 +1 點（+1/3 人次）；
+   對方纏鬥：先發 6 點、後援 15 點（省力投球被纏鬥抵消）。PA 用掉的人次記在投手紀錄的 su，賽後乘上每人次的點數扣體力 */
+const FOCUS_U = 2 / 3, ECO_U = 2 / 3, ECO_CTL = 2, ECO_VEL = 6, RISP_U = 1 / 3;
+const costOf = (s, pid) => (s.season && s.season.cost && s.season.cost[pid]) || 1;
+const grindU = (s, pid) => costOf(s, pid) >= 3 ? 5 / 3 : 2;   // 纏鬥：先發 6 點＝2 人次；後援 15 點＝5/3 人次
+function staUse(s, d, u) { const D = s.teams[d]; D.bf += u; const px = boxP(s, d, D.pitcher); px.su = (px.su || 0) + u; }
+const rispP = s => !!(s.season && (s.bases[1] || s.bases[2]));   // 得點圈壓力（只在季賽／PVP）
 function focusOK(s, t) { return !!(s.season && !isPP(s.teams[t].pitcher)); }
-function setFocus(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.focusArm = on ? d : null; return true; }
+function setFocus(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.focusArm = on ? d : null; if (on) s.ecoArm = null; return true; }
+function setEco(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.ecoArm = on ? d : null; if (on) s.focusArm = null; return true; }   // 省力投球（只對這一位打者）
+function cpuEco(s, d) {   // 電腦：壘上沒人、比分不是一分差、打者比對方打線平均弱，就省力投球
+  if (!focusOK(s, d) || s.bases.some(Boolean)) return false;
+  const lead = Math.abs(leadOf(s, d)); if (lead <= 1 && s.inning >= 7) return false;
+  const O = s.teams[offT(s)], v = id => PL[id] ? PL[id].sk + PL[id].pw * 1.75 : 0, avg = O.order.reduce((a, id) => a + v(id), 0) / Math.max(1, O.order.length);
+  return v(curBatter(s)) <= avg - 6;
+}
 function cpuFocus(s, d) {   // 電腦：關鍵時刻（得點圈有人或後段比分接近）對強打、而且體力還夠才用
   const T = s.teams[d], P = PL[T.pitcher], B = PL[curBatter(s)], left = P.sta - T.bf;
   if (!focusOK(s, d) || left < 4) return false;
@@ -813,7 +829,7 @@ function intelSk(s, o, d) { const v = s.intel; if (!v) return 0; return (v[o] &&
 /* ---------- 打擊 ---------- */
 const POW_SK = 15, POW_PW = 12;   // 強振：技巧 −15、力量 +12，四壞球算三振（2026/12/11 模擬：打擊率降、長打率升，強打者划算、弱打者吃虧）
 function bat(s, mode) {
-  const flat = isPP(s.teams[defT(s)].pitcher);   // 野手投球：平骰（2026/12/11）——打者技巧、力量、戰術加減，投手控球、球威、疲勞都不算，只看骰子，避免打成籃球比分
+  const flat = isPP(s.teams[defT(s)].pitcher);   // 野手投球：平骰＋打者兩顆骰 +PP_BAT（2026/12/11）——打者技巧、力量、戰術加減，投手控球、球威、疲勞都不算。純平骰時野手投手比真投手還難打（夢幻池每打席失分 0.125 vs 0.156），+5 約 1.3 倍
   if (flat && (mode === 'power' || mode === 'grind')) mode = 'bat';
   const power = mode === 'power', grind = mode === 'grind', hnr = mode === 'hitrun' && s.bases[0] && !s.bases[1];
   s.stole = false;
@@ -824,13 +840,17 @@ function bat(s, mode) {
   if (flat) { ctl = 0; vel = 0; over = 0; }
   const focus = s.focusArm === d && focusOK(s, d); s.focusArm = null;   // 專注投球：控球、球威 +2，多耗體力
   if (focus) { ctl += FOCUS_UP; vel += FOCUS_UP; say(s, `${P.n} 專注投球！`); }
+  const eco = !focus && !grind && s.ecoArm === d && focusOK(s, d); s.ecoArm = null;   // 對方纏鬥時省力投球沒有用
+  if (eco) { ctl -= ECO_CTL; vel -= ECO_VEL; say(s, `${P.n} 省力投球`); }
   warmTick(s);
-  D.bf += (grind ? 3 : 1) + (focus ? FOCUS_STA / ((s.season && s.season.cost && s.season.cost[D.pitcher]) || 1) : 0); const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
+  if (s.season) staUse(s, d, (grind ? grindU(s, D.pitcher) : eco ? ECO_U : 1) + (focus ? FOCUS_U : 0) + (rispP(s) ? RISP_U : 0));
+  else D.bf += grind ? 3 : 1;
+  const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
   const hurt = isHurt(s, bt) ? HURT_F : 0;
-  const SK = flat ? 0 : B.sk - hurt + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = flat ? 0 : B.pw - hurt + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
+  const SK = flat ? PP_BAT : B.sk - hurt + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = flat ? PP_BAT : B.pw - hurt + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
   if (hnr) say(s, `打帶跑！${PL[s.bases[0]].n} 投手一出手就起跑`);
   const r1 = d100(s), d1 = r1 - ctl + SK;
-  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
+  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, eco, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
   let res, pos = null, d2 = null, extra = 0;
   if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
@@ -1353,7 +1373,7 @@ function posPitch(s, t, fid, emergency) {
   if (!((emergency && s.season && t === defT(s)) || posPitchOK(s, t)) || !T.bench.includes(fid) || PL[fid].kind !== 'F') return false;
   const pid = 'PP' + fid; PL[pid]; pinResp(s, t);
   T.bench.splice(T.bench.indexOf(fid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid); addApp(s, t, pid);
-  say(s, `${s.names[t]}換投：野手 ${PL[fid].n} 上去投球（平骰：雙方都不加減點數）`);
+  say(s, `${s.names[t]}換投：野手 ${PL[fid].n} 上去投球（平骰：雙方能力都不算，打者兩顆骰子各 +5）`);
   if (s.pending && s.pending.type === 'offense') s.pending.options = offenseOptions(s);
   return true;
 }
@@ -1724,7 +1744,7 @@ function summary(s) {      // 給後台的精簡紀錄
   };
 }
 
-const api = { TEST, erOf, errVal, ern, ER_BASE, idNoise, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
+const api = { TEST, setEco, ECO_CTL, ECO_VEL, erOf, errVal, ern, ER_BASE, idNoise, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
   act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, paEV, centerPool, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;
