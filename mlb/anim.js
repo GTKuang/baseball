@@ -54,9 +54,9 @@ function bar2(e, anim, T) {
   segs += seg(100, 100, '#f2d06b', '');
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
-  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? 'Rolled 100! Stuff ignored' : `roll ${e.r2} −Stf ${e.vel} +Pow ${e.pw}`}${e.power ? ' (power swing +10)' : e.grind ? ' (grind −10)' : e.hnr ? ' (hit and run −4)' : ''}${e.focus ? ' (bear down +2)' : ''}${e.hurt ? ' (hurt −5)' : ''}${e.phurt ? ' (pitcher hurt −3)' : ''}${e.cold ? ' (pitcher not warm −5)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? 'Rolled 100! Stuff ignored' : `roll ${e.r2} −Stf ${e.vel} +Pow ${e.pw}`}${e.power ? ' (power swing +12)' : e.grind ? ' (grind −10)' : e.hnr ? ' (hit and run −4)' : ''}${e.focus ? ' (bear down +2)' : ''}${e.hurt ? ' (hurt −5)' : ''}${e.phurt ? ' (pitcher hurt −3)' : ''}${e.cold ? ' (pitcher not warm −5)' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
   <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '1B' : inf ? '2B' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
-  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? 'Rolled 100: a single down the line' : inf ? 'Rolled 100: a hard-hit double through the infield' : 'Rolled 100: over the fence') : e.d2 <= 0 ? 'Overpowered' : e.d2 >= 100 ? (e.pos === 'C' ? 'Down the line' : inf ? 'Ripped through' : 'Over the wall') : e.d2 < e.lo ? 'In front of the fielder' : e.d2 > e.hi ? 'Beyond his range' : 'Within his range'}</div></div>`;
+  <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? 'Rolled 100: a single down the line' : inf ? 'Rolled 100: a hard-hit double through the infield' : 'Rolled 100: over the fence') : e.d2 <= 0 ? 'Overpowered' : e.d2 >= 100 ? (e.pos === 'C' ? 'Down the line' : inf ? 'Ripped through' : 'Over the wall') : e.d2 < e.lo ? 'In front of the fielder' : e.d2 > e.hi ? 'Beyond his range' : 'Within his range'}</div>${e.ev != null ? `<div class="zl${anim ? ' fade' : ''} ${e.err ? 'good' : 'bad'}" style="animation-delay:${(L.c2 + 0.3) * T}s">Error roll ${e.er1} ≤ Error rating ${e.ev}: ${esc(e.efn || '')} makes an error${e.scoop ? ` · first baseman dig-out roll ${e.scoop.roll} (range ${e.scoop.lo}–${e.scoop.hi})${e.scoop.ok ? 'dug out, batter is out!' : 'could not dig it out'}` : ''}</div>` : ''}</div>`;
 }
 function buntBar(e, anim, T) {
   const L = timeline(e);
@@ -74,7 +74,7 @@ function panel(e, anim, T) {
   if (!e) return '<div class="dice"><p class="mute">Tap "Swing" to start the at-bat.</p></div>';
   const L = timeline(e);
   let body = '', res = '', cls = '';
-  if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = e.dive ? '' : HITS.includes(e.res) ? 'good' : 'bad'; }
+  if (e.k === 'pa' && !e.bunt) { body = bar1(e, anim, T) + bar2(e, anim, T); res = e.text; cls = e.dive ? '' : HITS.includes(e.res) || e.err ? 'good' : 'bad'; }
   else if (e.k === 'bunt') { body = buntBar(e, anim, T); res = e.inside ? (e.kind === 'drag' ? 'Fielded quickly, Arm +30' : 'The fielder gets to it') : (e.kind === 'drag' ? 'Placed in a gap! Race to first' : e.kind === 'sq' ? 'Squeeze succeeds' : 'Sacrifice succeeds'); cls = e.inside ? 'bad' : 'good'; }
   else if (e.k === 'duel') { body = `<div class="mute">${esc(e.what)}${e.extra ? '・' + esc(e.extra) : ''}</div>` + duelBox(e, anim, T); res = (e.ovr ? 'Overturned: ' : '') + (e.win ? 'Safe!' : 'Out!'); cls = e.win ? 'good' : 'bad'; }
   else return `<div class="dice"><p>${esc(e.text || '')}</p></div>`;
@@ -87,6 +87,7 @@ const H = [200, 318], B1 = [272, 250];
 const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 function landing(e, FP) {
   const P = FP[e.pos]; if (!P) return null;
+  if (e.err) { const L0 = landing(Object.assign({}, e, { err: null, res: e.base }), FP); if (L0) { L0.out = false; if (e.err === 'T') L0.throwTo = [B1[0] + 40, B1[1] + 25]; } return L0; }   // 失誤：照原本的出局路線，標成上壘；傳球失誤球飛過一壘
   switch (e.res) {
     case 'GO': return { to: P, ground: true, throwTo: B1, out: true };
     case 'FLY': return { to: e.d2 <= 49 ? lerp(H, P, 0.8) : P, out: true };
@@ -115,7 +116,7 @@ function ballSVG(e, anim, T, FP, n) {
   }
   if (e.k !== 'pa' || !e.pos) return '';
   const L = landing(e, FP); if (!L) return '';
-  const lab = e.dive ? 'Dive?' : e.res === 'HR' ? 'Home run!' : L.out ? 'Out' : 'Hit';
+  const lab = e.dive ? 'Dive?' : e.err ? 'Error!' : e.res === 'HR' ? 'Home run!' : L.out ? 'Out' : 'Hit';
   if (!anim) return ring(L.to, L.out) + label(L.to, lab, L.out);
   const tl = timeline(e), b = tl.ball * T, d = (L.ground ? 0.55 : tl.fly) * T;
   let path;
@@ -602,12 +603,13 @@ function play(e, T) {
     if (e.res === 'K') at(L.c1, () => umpire(T, UMP));
     if (e.r2 != null) {
       at(L.ball, () => Snd.crack());
-      const flyEnd = L.ball + (['GO', '1B_IF', '1B_OVER', '2B_IF'].includes(e.res) ? 0.55 : L.fly);
+      const rb = e.base || e.res, flyEnd = L.ball + (['GO', '1B_IF', '1B_OVER', '2B_IF'].includes(rb) ? 0.55 : L.fly);
       if (['GO', 'FLY', 'POP'].includes(e.res)) at(flyEnd + (e.res === 'GO' ? L.thr : 0), () => Snd.mitt());
+      if (e.err) at(flyEnd + (rb === 'GO' ? L.thr : 0), () => cheer('Error!', 1));
       if (e.res === 'HR') { at(flyEnd - 0.2, () => cheer('Home run!', 3)); at(flyEnd + 0.3, () => batFlip(e, T, FLIP)); }
       else if (e.dive) { }
       else if (e.res === '2B_OF' || e.res === '2B_IF') at(flyEnd, () => cheer('Double!', 1));
-      else if (e.res.startsWith('1B')) at(flyEnd, () => cheer('Base hit!', 1));
+      else if (!e.err && e.res.startsWith('1B')) at(flyEnd, () => cheer('Base hit!', 1));
     }
   } else if (e.k === 'bunt') {
     ticker('tk1', e.x, 0, (L.c1 - 0.15) * T); at(0.2, () => Snd.crack());

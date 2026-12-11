@@ -60,7 +60,7 @@ Object.assign(PAY, LG.pay || {});   // MLB 版可以調整門票收入
 const REV_F = LG.revF || 0.85;   // 2026/12/09 加「壓制失分」讓防守和進攻一樣值錢，整體收入多了約 17%，全部項目乘 0.85 縮回原本水準
 const PAY0 = Object.assign({}, PAY);   // 原始門票單價（useScale 依存檔乘上 PAYK）
 const BONUS = { half: 50, year: 100, champ: 200, runner: 80 };
-const TRAIN_F = { sk: 'Contact', pw: 'Power', sp: 'Speed', ar: 'Arm', rng: 'Range' };
+const TRAIN_F = { sk: 'Contact', pw: 'Power', sp: 'Speed', ar: 'Arm', rng: 'Range', er: 'Error' };
 const TRAIN_P = { ctl: 'Control', vel: 'Stuff', k: 'K', ssta: 'Stamina' };
 /* 練三振：三振區 +1 格，從最大的守備區扣 1 格（退步就反過來），其他區段依序平移；三振區 1–35 格 */
 const K_MAX = 35, TB_ORDER = ['K', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'BB'];
@@ -89,7 +89,9 @@ function gauss(L, m, sd) { let u = 0; for (let i = 0; i < 6; i++) u += rnd(L); r
 /* ---------- 分數、星級、薪水 ---------- */
 const isF = p => p.kind === 'F';
 function dvOf(p) { return ((p.hi - p.lo) - (INF[p.pos[0]] ? 64 : 59)) / 6; }
-function fRaw(p) { const sp = p.sp / GS.sp, ar = p.ar / GS.ar; return (p.sk + p.pw) + sp * 0.4 + ar * 0.2 + dvOf(p) * 4 + 0.8 * Math.max(p.sk, p.pw, sp); }
+function fRaw(p) { const sp = p.sp / GS.sp, ar = p.ar / GS.ar; return (p.sk + p.pw) + sp * 0.4 + ar * 0.2 + dvOf(p) * 4 + erAdj(p) + 0.8 * Math.max(p.sk, p.pw, sp); }
+/* 失誤（2026/12/11）：跟同守位基準比，每少 1 點 +0.3（一場少的失分約是守備範圍 0.4 點的價值） */
+function erAdj(p) { const b = E.ER_BASE[p.pos[0]]; return b == null ? 0 : (b - E.erOf(p)) * 0.3; }
 function fScore(p) { return Math.round((SCN.F[0] * fRaw(p) + SCN.F[1]) * 10) / 10; }
 function pScore(p) {
   if (p.base) return Math.round((p.base.sc + (p.ctl - p.base.ctl) * p.dctl + (p.vel - p.base.vel) * p.dvel + (p.ssta - p.base.ssta) * 0.44 + (p.tb.K[1] - (p.base.k == null ? p.tb.K[1] : p.base.k)) * 0.6) * 10) / 10;   // 三振區每多 1 格約 +0.6
@@ -262,6 +264,7 @@ function apply(L) {
   useScale(L);
   const PL = E.PLmap();
   for (const id in L.pl) {
+    { const p0 = L.pl[id]; if (p0.kind === 'F' && p0.er == null) p0.er = E.erOf(p0); }   // 失誤值寫進聯盟資料（舊存檔第一次讀取時補上，之後訓練、老化都改這個值）
     const q = PL[id] = Object.assign(PL[id] || {}, L.pl[id]); delete q.fsta;
     const f = L.form && L.form[id]; if (f && f.lv !== 3) formFx(q, f.lv - 3);   // 球員狀況只加在比賽用的數值上（球員頁面看的是原始數值）
   }
@@ -276,6 +279,7 @@ function formFx(q, d) {   // d = 等級 − 3（−2…+2）
   if (q.kind === 'F') {
     q.sk = Math.max(0, q.sk + 3 * d); q.pw = Math.max(0, q.pw + 2 * d); q.ar = Math.max(0, q.ar + d); q.sp = Math.max(0, q.sp + d);
     q.lo = Math.max(1, q.lo - d); q.hi = Math.min(99, q.hi + d);
+    if (d) q.er = Math.max(1, Math.min(6, E.erOf(q) - Math.sign(d)));   // 失誤：手感好 −1、手感差 +1
   } else {
     q.ctl = Math.max(0, q.ctl + 3 * d); q.vel = Math.max(0, q.vel + 2 * d); q.fsta = d;
     const tb = q.tb, sz = {}; for (const z of TB_ORDER) sz[z] = tb[z][1] - tb[z][0] + 1;
@@ -651,7 +655,7 @@ function hellLineup(L, t, oppSP, oppT) {
   const P = formed(L, oppSP), OF = oppT.lu ? oppT.lu.field : {};
   const rng = {}; for (const pos of E.POS) { const f = OF[pos] && L.pl[OF[pos]]; rng[pos] = f ? E.fieldRange(f, pos) : [10, 60]; }
   const ev = {}; for (const id of bats) ev[id] = paEV(formed(L, id), P, rng) * 4.2;   // 一場約 4.2 個打席
-  const def = (id, pos) => { if (pos === 'DH') return 0; const q = formed(L, id), [lo, hi] = E.fieldRange(q, pos); return (hi - lo) * 0.028 * POS_SHARE[pos] * 10; };   // 守備範圍每 1 點一場約少失 0.028×比例 分
+  const def = (id, pos) => { if (pos === 'DH') return 0; const q = formed(L, id), [lo, hi] = E.fieldRange(q, pos); return ((hi - lo) - E.errVal({}, q, pos) * 0.4) * 0.028 * POS_SHARE[pos] * 10; };   // 失誤每 1 點約等於守備範圍 0.4 點   // 守備範圍每 1 點一場約少失 0.028×比例 分
   const tired = id => (L.streak && (L.streak[id] || 0) >= REST_AT ? 0.15 : 0);   // 連續先發太久：小扣分（還是可以上）
   const val = (id, pos) => ev[id] + def(id, pos) - tired(id) - (pos === 'C' && !L.pl[id].pos.includes('C') ? 99 : 0);
   // 貪婪先排，再用交換／換人局部最佳化
@@ -786,7 +790,8 @@ function recordGame(L, s) {
     const T = tstatOf(L, t);
     T.g++;
     for (const x of Object.values(s.box.bat[i])) { T.ab += x.ab; T.h += x.h; T.d += x.d || 0; T.hr += x.hr; T.bb += x.bb; T.k += x.k; T.sb += x.sb; T.cs += x.cs || 0; T.r += x.r; }
-    for (const [id, x] of Object.entries(s.box.pit[i])) { T.outs += x.outs; T.ra += x.r; T.ph += x.h; T.pbb += x.bb; T.pk += x.k; T.phr += x.hr || 0; T.pbf += x.bf || 0; }
+    if (T.er == null) T.er = T.ra;   // 球隊自責分：舊紀錄當全部自責
+    for (const [id, x] of Object.entries(s.box.pit[i])) { T.outs += x.outs; T.ra += x.r; T.er += E.ern(x); T.ph += x.h; T.pbb += x.bb; T.pk += x.k; T.phr += x.hr || 0; T.pbf += x.bf || 0; }
     for (const X of Object.values((s.box.fld || [])[i] || {})) for (const v of Object.values(X)) { T.fo += v[0] + v[3]; T.fs += v[1] + v[2]; }
   });
   // 個人成績（只算例行賽）
@@ -797,12 +802,13 @@ function recordGame(L, s) {
     }
     for (const [id, X] of Object.entries((s.box.fld || [])[i] || {})) {
       const S = L.stats[id] || (L.stats[id] = { g: 0, ab: 0, h: 0, hr: 0, rbi: 0, bb: 0, k: 0, sb: 0, r: 0 }), F = S.fld || (S.fld = {});
-      for (const [pos, v] of Object.entries(X)) { const a = F[pos] || (F[pos] = [0, 0, 0, 0]); v.forEach((n, j) => { a[j] += n; }); }
+      for (const [pos, v] of Object.entries(X)) { const a = F[pos] || (F[pos] = [0, 0, 0, 0]); v.forEach((n, j) => { a[j] = (a[j] || 0) + (n || 0); }); }   // 第 5 格是失誤（2026/12/11）
     }
     for (const [id, x] of Object.entries(s.box.pit[i])) {
       if (E.isPP(id)) continue;
       const S = L.stats[id] || (L.stats[id] = { g: 0, outs: 0, r: 0, k: 0, bb: 0, h: 0, w: 0, l: 0 });
-      S.g = (S.g || 0) + 1; S.outs = (S.outs || 0) + x.outs; S.r = (S.r || 0) + x.r; S.k = (S.k || 0) + x.k; S.bb = (S.bb || 0) + x.bb; S.h = (S.h || 0) + x.h;
+      if (S.er == null) S.er = S.r || 0;   // 舊紀錄沒有自責分：之前的失分當全部自責
+      S.g = (S.g || 0) + 1; S.outs = (S.outs || 0) + x.outs; S.r = (S.r || 0) + x.r; S.er += E.ern(x); S.k = (S.k || 0) + x.k; S.bb = (S.bb || 0) + x.bb; S.h = (S.h || 0) + x.h;
     }
     // 勝投、敗投、救援、中繼、救援失敗：照職棒記錄規則（E.decisions）
     const dec = E.decisions(s), mine = id => s.teams[i].usedP.includes(id) && L.stats[id];
@@ -957,14 +963,15 @@ function train(L, t, skip) {
     const p = L.pl[id], tier = TIER[5];   // 訓練不再看調薪，進退步只看年齡
     if (!tier) continue;
     const a = T.train[id] || (t !== L.human ? cpuTrainPick(L, p) : p.kind === 'F' ? 'sk' : 'ctl');
-    let cur = a === 'rng' ? (p.hi - p.lo) / 2 : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] : p[a];
+    let cur = a === 'rng' ? (p.hi - p.lo) / 2 : a === 'er' ? -E.erOf(p) : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] : p[a];
     const hellUp = HELL_BONUS && hellT(L, t) ? 0.03 : 0;   // 地獄：電腦球員訓練進步機會較高
     const pot = p.pot && p.pot >= L.year;   // 新秀潛力：進步機會 ×1.5，偶爾一次 +2
-    const [up, down] = ageRates(p.age || 28, trainUp(L, p, a, cur) * (pot ? 1.5 : 1) + hellUp, 0);
+    const [up, down] = ageRates(p.age || 28, (trainUp(L, p, a, cur) * (pot ? 1.5 : 1) + hellUp) * (a === 'er' ? ER_TRAIN : 1), 0);
     const r = rnd(L); let d = r < up ? (pot && rnd(L) < 0.15 ? 2 : 1) : r < up + down ? -1 : 0;
     if (d > 0 && growRoom(p, a) <= 0) d = 0;   // 到訓練上限就不再長（見 growRoom）
     if (!d) continue;
-    if (a === 'rng') {
+    if (a === 'er') { p.er = Math.max(1, Math.min(6, E.erOf(p) - d)); }   // 失誤越練越少
+    else if (a === 'rng') {
       if (rnd(L) < 0.5) p.lo = Math.max(4, Math.min(p.hi - 40, p.lo - d)); else p.hi = Math.min(95, Math.max(p.lo + 40, p.hi + d));
     } else if (a === 'k') { if (!kShift(p, d)) continue;
     } else if (a === 'ssta') { if (d > 0 && p.mx >= STA_MAX) continue; p.mx = Math.max(6, Math.min(STA_MAX, p.mx + d)); L.sta[id] = Math.min(p.mx, L.sta[id] + Math.max(0, d)); }
@@ -1146,7 +1153,7 @@ function lgPerf(L) {
   let w = 0, pa = 0, r = 0, outs = 0;
   for (const id in L.stats || {}) { const x = L.stats[id], p = L.pl[id]; if (!p) continue;
     if (p.kind === 'F' && x.ab) { const n = x.ab + (x.bb || 0), d = x.d || 0; w += 0.7 * (x.bb || 0) + 0.9 * (x.h - d - x.hr) + 1.25 * d + 2 * x.hr; pa += n; }
-    if (p.kind === 'P' && x.outs) { r += x.r; outs += x.outs; } }
+    if (p.kind === 'P' && x.outs) { r += E.ern(x); outs += x.outs; } }
   return (LGC = { w: pa ? w / pa : 0.33, era: outs ? r * 27 / outs : 4.5 });
 }
 /* 電腦眼中的球員實力：能力分數為主，本季成績好壞最多 ±8 */
@@ -1155,7 +1162,7 @@ function talent(L, id) {
   if (TAL.has(id)) return TAL.get(id);
   const p = L.pl[id], x = (L.stats || {})[id], lg = lgPerf(L); let adj = 0;
   if (x && p.kind === 'F' && x.ab) { const n = x.ab + (x.bb || 0), d = x.d || 0, w = (0.7 * (x.bb || 0) + 0.9 * (x.h - d - x.hr) + 1.25 * d + 2 * x.hr) / n; adj = Math.max(-8, Math.min(8, (w / lg.w - 1) * 40)) * Math.min(1, n / 150); }
-  if (x && p.kind === 'P' && x.outs) { const era = x.r * 27 / x.outs; adj = Math.max(-8, Math.min(8, (lg.era / Math.max(era, 0.5) - 1) * 16)) * Math.min(1, x.outs / 150); }
+  if (x && p.kind === 'P' && x.outs) { const era = E.ern(x) * 27 / x.outs; adj = Math.max(-8, Math.min(8, (lg.era / Math.max(era, 0.5) - 1) * 16)) * Math.min(1, x.outs / 150); }
   const v = scoreOf(p) + adj; TAL.set(id, v); return v;
 }
 const ageWorth = a => a == null ? 1 : a <= 24 ? 1.08 : a <= 30 ? 1 : a <= 32 ? 0.92 : a <= 35 ? 0.8 : 0.65;   // 年輕有未來、老將會退步
@@ -1405,7 +1412,6 @@ function finClose(L, t, label) {
   const T = L.teams[t], c = T.fcur || { i: {}, o: {}, g: 0, w: 0 };
   (T.fin = T.fin || []).push({ y: L.year, wk: label || weekOf(L.day - 1), ph: L.phase, cash: r1(T.cash), i: c.i, o: c.o, g: c.g, w: c.w });
   if (T.fin.length > 300) T.fin.splice(0, T.fin.length - 300);
-  if (t !== L.human) T.fin = T.fin.filter(e => e.y >= L.year - 1);   // 12/11：電腦球隊只留今年和去年的週報表（存檔太大，Safari 會存不進去）
   T.fcur = { i: {}, o: {}, g: 0, w: 0 };
 }
 /* ---------- 年齡：30 歲為基準 ---------- */
@@ -1433,7 +1439,8 @@ function ageRates(age, up, down) {   // 訓練只看進步（2026/12/08 起退�
 /* 訓練進步機會看「這項能力在聯盟裡的等級」：跟同類球員（野手或投手，含自由球員）比，數值越高越難再進步。
    後 25%：每週 20%；25–50%：12%；50–75%：7%；75–90%：3.5%；前 10%：1.5%。用排名分級，中職、夢幻聯盟、MLB 的刻度不同也能通用，整個聯盟變強時門檻也會跟著變高。 */
 const TRAIN_UP = [[0.25, 0.20], [0.5, 0.12], [0.75, 0.07], [0.9, 0.035], [1.01, 0.015]];
-const trVal = (p, a) => a === 'rng' ? (p.hi - p.lo) / 2 : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] - p.tb.K[0] + 1 : p[a];
+const ER_TRAIN = 0.35;   // 失誤 1 點的差別很大（1–6），進步機會打 35 折
+const trVal = (p, a) => a === 'rng' ? (p.hi - p.lo) / 2 : a === 'er' ? (p.kind === 'F' ? -E.erOf(p) : null) : a === 'ssta' ? p.mx : a === 'k' ? p.tb.K[1] - p.tb.K[0] + 1 : p[a];
 let TR_CACHE = null;
 function trainLevel(L, p, a, v) {   // 0＝最低、1＝最高：同類球員裡比這個數值低的比例
   if (!TR_CACHE || TR_CACHE.L !== L || TR_CACHE.day !== L.day || TR_CACHE.year !== L.year) TR_CACHE = { L, day: L.day, year: L.year, m: {} };
@@ -1472,6 +1479,7 @@ function ageDecline(L) {
     if (p.kind === 'F') {
       for (const a of ['sk', 'pw', 'sp', 'ar']) if (p[a] > 0 && roll()) { p[a]--; n++; }
       if (roll() && p.hi - p.lo > 40) { if (rnd(L) < 0.5) p.lo++; else p.hi--; n++; }
+      if (roll() && E.erOf(p) < 6) { p.er = E.erOf(p) + 1; n++; }   // 失誤也會隨年紀變多
     } else {
       for (const a of ['ctl', 'vel']) if (p[a] > 0 && roll()) { p[a]--; n++; }
       if (roll() && p.mx > 6) { p.mx--; if (L.sta[id] > p.mx) L.sta[id] = p.mx; n++; }
@@ -1493,7 +1501,7 @@ function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績�
     const t = L.own[id], p = L.pl[id]; if (t == null || !p) continue; const T = tstatOf(L, t); any = 1;
     if (p.kind === 'F') { T.ab += x.ab || 0; T.h += x.h || 0; T.d += x.d || 0; T.hr += x.hr || 0; T.bb += x.bb || 0; T.k += x.k || 0; T.sb += x.sb || 0; T.r += x.r || 0;
       for (const a of Object.values(x.fld || {})) { T.fo += a[0] + a[3]; T.fs += a[1] + a[2]; } }
-    else { T.outs += x.outs || 0; T.ra += x.r || 0; T.ph += x.h || 0; T.pbb += x.bb || 0; T.pk += x.k || 0; }
+    else { T.outs += x.outs || 0; T.ra += x.r || 0; T.er = (T.er || 0) + E.ern(x); T.ph += x.h || 0; T.pbb += x.bb || 0; T.pk += x.k || 0; }
   }
   for (let t = 0; t < L.teams.length; t++) { const R = L.rec.year[t]; tstatOf(L, t).g = R ? R.w + R.l : 0; }
   L.tstatApx = any ? 1 : 0;
@@ -1614,6 +1622,7 @@ function setSpecial(L, t, kind, ids) {
 const GROW_TOP = 60, GROW_PW = 36, GROW_SK = 40;   // 野手靠訓練：技巧＋力量最多 60、力量最多 36、技巧最多 40（避免明星練到太誇張）
 /* 訓練上限還能長多少（d>0 時）：舊資料照上面固定值、只限打者；新球員庫照 Excel 分布（平均＋3 個標準差），打者技巧、力量和投手控球、球威都有上限，兩邊對稱 */
 function growRoom(p, a) {
+  if (a === 'er') return p.kind === 'F' ? E.erOf(p) - 1 : 0;   // 失誤最低 1
   if (zOn()) {
     if (!['sk', 'pw', 'ctl', 'vel'].includes(a) || (p.kind === 'F') !== (a === 'sk' || a === 'pw')) return Infinity;
     const cap = k => Math.round(GZ[k][2] + 3 * GZ[k][3]);
@@ -2057,7 +2066,7 @@ function perfRaises(L) {
   const st = id => L.stats[id] || {};
   const pa = x => (x.ab || 0) + (x.bb || 0);
   const ops = x => { const n = pa(x); if (!n || !x.ab) return 0; return (x.h + (x.bb || 0)) / n + (x.h + (x.d || 0) + 3 * x.hr) / x.ab; };
-  const era = x => x.outs ? x.r * 27 / x.outs : 99;
+  const era = x => x.outs ? E.ern(x) * 27 / x.outs : 99;
   const owned = Object.keys(L.own).filter(id => L.pl[id]);
   const qF = owned.filter(id => L.pl[id].kind === 'F' && pa(st(id)) >= 2 * G);
   const isSP = id => spOK(L, id);
@@ -2108,7 +2117,7 @@ function seasonAwards(L) {
   const St = Object.entries(L.stats).filter(([id]) => L.pl[id]);
   const bat = St.filter(([id, x]) => L.pl[id].kind === 'F' && x.ab != null);
   const pit = St.filter(([id, x]) => L.pl[id].kind === 'P' && x.outs);
-  const pa = x => x.ab + x.bb, avg = x => x.ab ? x.h / x.ab : 0, era = x => x.r * 27 / x.outs;
+  const pa = x => x.ab + x.bb, avg = x => x.ab ? x.h / x.ab : 0, era = x => E.ern(x) * 27 / x.outs;
   // 打擊價值：簡化 wOBA × 打席，與聯盟平均比較
   const wob = x => { const d = x.d || 0, one = x.h - d - x.hr; return pa(x) ? (0.7 * x.bb + 0.9 * one + 1.25 * d + 2 * x.hr) / pa(x) : 0; };
   const tPA = bat.reduce((a, [, x]) => a + pa(x), 0) || 1, lgw = bat.reduce((a, [, x]) => a + wob(x) * pa(x), 0) / tPA;
@@ -2295,16 +2304,19 @@ function pvpTemplate(seed) {
   return L;
 }
 const PVP_KEYS = ['sta', 'rest', 'form', 'streak', 'inj', 'role'];
-function pvpMatch(tplJSON, X, Y, seed) {
+/* PVP 一場比賽拆成三步（2026/12/11 主動挑戰制）：
+   pvpSetup：建好聯盟和比賽（humanSlots＝哪一隊由玩家親自操作；後台重播與玩家網頁用同一個種子，結果完全一樣）
+   pvpFinish：比賽結束後照季賽規則記錄（收入、體力、傷病、手感、成績），寫回兩隊
+   pvpMatch：兩隊都由電腦代管，直接打完（測試、電腦隊陪打用） */
+function pvpSetup(tplJSON, X, Y, seed, humanSlots) {
   const L = JSON.parse(tplJSON); L.rng = seed | 0 || 1; L.diff = 2; L.human = -1;
   const sides = [X, Y], base = {};
   sides.forEach((Z, k) => {
-    const pre = k ? 'b~' : 'a~', m = id => pre + id, T = L.teams[k];
+    const pre = k ? 'b~' : 'a~', m = id => pre + id;
     for (const id of Z.roster) {
       const nid = m(id), b = L.pl[id]; if (!b) continue;
       L.pl[nid] = Object.assign({}, b, { id: nid }); L.sal[nid] = L.sal[id]; L.own[nid] = k; base[nid] = id;
       for (const key of PVP_KEYS) { const v = Z[key] && Z[key][id]; if (v != null) L[key][nid] = v; }
-      if (!L.form[nid]) L.form[nid] = { lv: 1 + ri(L, 5), dir: ri(L, 2) ? 1 : -1 };   // PVP：新加入的球員手感等級和走向都隨機（不然剛組成的球隊全都從普通往上走，比較佔便宜）
       if (b.kind === 'P') L.sta[nid] = L.sta[nid] == null ? b.mx : Math.min(b.mx, L.sta[nid]);   // 體力上限調整過時，存的體力不超過現在的上限
       const st = Z.stats && Z.stats[id]; if (st) L.stats[nid] = JSON.parse(JSON.stringify(st));
     }
@@ -2312,13 +2324,16 @@ function pvpMatch(tplJSON, X, Y, seed) {
   apply(L);   // 先把兩隊的球員放進比賽引擎，自動排打線才找得到人
   sides.forEach((Z, k) => {
     const pre = k ? 'b~' : 'a~', m = id => pre + id, T = L.teams[k];
-    Object.assign(T, { name: Z.name, roster: Z.roster.filter(id => L.pl[id]).map(m), rot: (Z.rot || []).filter(id => L.pl[id]).map(m), rotI: Z.rotI || 0, tac: Z.tac || null, cash: Z.cash, fac: {}, eq: {}, eqA: {}, coach: {}, cheer: false,
+    Object.assign(T, { name: Z.name, roster: Z.roster.filter(id => L.pl[m(id)]).map(m), rot: (Z.rot || []).filter(id => L.pl[m(id)]).map(m), rotI: Z.rotI || 0, tac: Z.tac || null, cash: Z.cash, fac: {}, eq: {}, eqA: {}, coach: {}, cheer: false,
       lu: Z.lu ? { field: Object.fromEntries(Object.entries(Z.lu.field).map(([pos, id]) => [pos, m(id)])), order: Z.lu.order.map(m) } : null });
     if (!T.lu || !lineupOK(L, k)) autoLineup(L, k);
     if (!T.rot.length) autoRotation(L, k);
   });
-  const s0 = buildGame(L, { a: 0, h: 1, kind: 'reg' }); s0.season.pvp = true;   // PVP 有提前結束規則
-  const s = simGame(s0);
+  const s = buildGame(L, { a: 0, h: 1, kind: 'reg' }, humanSlots || [false, false]); s.season.pvp = true;   // PVP 有提前結束規則
+  return { L, s, base };
+}
+function pvpFinish(L, s, X, Y, base) {
+  const sides = [X, Y];
   const item = recordGame(L, s);
   const back = L.pool || 0; L.teams[0].cash = r1(L.teams[0].cash + back / 2); L.teams[1].cash = r1(L.teams[1].cash + back / 2);   // 收入分享：兩隊平分（等於沒有分享）
   const used = s.season.used || [];
@@ -2326,6 +2341,7 @@ function pvpMatch(tplJSON, X, Y, seed) {
   else if (!used.includes(id)) L.rest[id] = (L.rest[id] || 0) + 1;
   sides.forEach((Z, k) => {
     const T = L.teams[k];
+    if (Z.house) return;   // 電腦隊：狀態不保留（每次都是休息充足的電腦隊）
     Z.cash = T.cash; Z.rotI = T.rotI;
     for (const key of PVP_KEYS) Z[key] = Z[key] || {};   // 不在名單上的人保留舊紀錄（釋出再簽回來，體力不會變滿）
     Z.stats = Z.stats || {};
@@ -2338,6 +2354,51 @@ function pvpMatch(tplJSON, X, Y, seed) {
   return { sc: s.score.slice(), w: s.result.winner, inn: s.result.innings, line: s.line, rev: item.rev, head: nw.head, body: [].concat(nw.body || []).join('\n').replace(/^【[^】]*】/, '[PVP] '),
     sp: [0, 1].map(i => nm(s.teams[i].usedP[0])), up: [0, 1].map(i => s.teams[i].usedP.map(id => (E.isPP(id) ? 'Hitters' : '') + nm(id) + '(' + (s.box.pit[i][id] ? s.box.pit[i][id].bf : '?') + ')')), feats: E.feats(s).map(f => ({ t: f.t, k: f.k, txt: f.txt })) };
 }
+function pvpMatch(tplJSON, X, Y, seed) {
+  const R = pvpSetup(tplJSON, X, Y, seed);
+  simGame(R.s);
+  return pvpFinish(R.L, R.s, X, Y, R.base);
+}
+/* 玩家親自打的那場：照紀錄重播一次（後台防作弊）。log 每一筆是 [動作, ...參數]，side＝玩家那一隊（0 客隊、1 主隊）。
+   每一步都檢查「這時候輪到誰」：玩家只能替自己那一隊做決定，電腦那一隊只能用 'cpu'（電腦自己想）。 */
+const PVP_OPS = { act: 1, cpu: 1, review: 1, norev: 1, ibb: 1, focus: 1, align: 1, chp: 1, warm: 1, sit: 1, pp: 1, sub: 1, swap: 1, auto: 1 };
+function pvpStep(s, side, op) {
+  const f = op[0], a = op.slice(1), dT = E.defT(s), P = s.pending;
+  if (!PVP_OPS[f]) return 'Unknown action ' + f;
+  if (s.phase === 'final') return 'The game is already over';
+  switch (f) {
+    case 'cpu': { const turn = s.rev ? s.rev.loser : P ? P.team : null; if (turn == null || s.human[turn]) return 'It is not the computer turn'; return E.cpuStep(s) ? null : 'The computer had nothing to do'; }
+    case 'act': {
+      if (!P || s.rev || P.team !== side) return 'It is not your turn';
+      const js = JSON.stringify(a[0]);
+      if (!(P.options || []).some(o => JSON.stringify(o.a) === js)) return 'That option is not allowed';
+      E.act(s, a[0]); return null; }
+    case 'review': if (!s.rev || s.rev.loser !== side) return 'No challenge allowed'; E.review(s, side); return null;
+    case 'norev': if (!s.rev || s.rev.loser !== side) return 'No challenge allowed'; E.noReview(s); return null;
+    case 'ibb': if (!P || P.type !== 'offense' || dT !== side || s.rev) return 'Cannot issue an intentional walk now'; E.ibb(s); return null;
+    case 'focus': if (dT !== side || s.rev) return 'Cannot use full focus now'; E.setFocus(s, true); return null;
+    case 'align': if (dT !== side) return 'You are not on defense'; E.setAlign(s, side, String(a[0]), a[0] === 'inf' ? !!a[1] : String(a[1])); return null;
+    case 'chp': return E.changePitcher(s, side, String(a[0])) ? null : 'Cannot bring in this pitcher';
+    case 'warm': E.warmUp(s, side, String(a[0])); return null;
+    case 'sit': E.sitDown(s, side, String(a[0])); return null;
+    case 'pp': return E.posPitch(s, side, String(a[0])) ? null : 'Cannot send this position player to pitch';
+    case 'sub': return E.substitute(s, side, a[0] | 0, String(a[1])) ? null : 'Cannot use this substitute';
+    case 'swap': E.swapPositions(s, side, a[0] | 0, a[1] | 0); return null;
+    case 'auto': s.human[side] = false; simGame(s); return null;
+  }
+  return null;
+}
+function pvpReplay(tplJSON, X, Y, seed, side, log) {
+  const R = pvpSetup(tplJSON, X, Y, seed, [side === 0, side === 1]);
+  if (!Array.isArray(log) || log.length > 20000) return { err: 'The game record is not valid' };
+  for (let i = 0; i < log.length; i++) {
+    const op = log[i]; if (!Array.isArray(op)) return { err: 'The game record is not valid' };
+    let e; try { e = pvpStep(R.s, side, op); } catch (x) { e = 'Replay error: ' + x.message; }
+    if (e) return { err: `Step ${i + 1} of the game record breaks the rules (${e})` };
+  }
+  if (R.s.phase !== 'final') return { err: 'The game is not finished yet' };
+  return R;
+}
 function pvpPayroll(tpl, Z) { return r1(Z.roster.reduce((a, id) => a + (tpl.sal[id] || 0), 0)); }
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
@@ -2345,7 +2406,7 @@ const api = {
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
-  pvpTemplate, pvpMatch, pvpPayroll, presetPick,
+  pvpTemplate, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, presetPick,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;

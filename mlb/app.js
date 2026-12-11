@@ -10,20 +10,6 @@ const pct = p => p == null ? '' : Math.round(p * 100) + '%';
 const KMAP = (window.YQ_LEAGUE && window.YQ_LEAGUE.keys) || {}, km = k => KMAP[k] || k;   // 夢幻聯盟的季賽存檔用另一組名稱
 const ld = k => { try { return JSON.parse(localStorage.getItem(km(k))); } catch (e) { return null; } };
 const sv = (k, v) => { try { localStorage.setItem(km(k), JSON.stringify(v)); } catch (e) { } };
-/* 12/11：存檔失敗（瀏覽器空間不足，Safari 上限比較小）不能再默默失敗：先刪掉最舊的自動存檔再試，還是不行就提醒玩家 */
-function svSafe(k, v) {
-  const js = JSON.stringify(v);
-  for (let i = 0; i < 5; i++) {
-    try { localStorage.setItem(km(k), js); return true; } catch (e) {
-      const a = (ld(CK_KEY) || []).filter(x => x && x.data);
-      if (k !== CK_KEY && a.length) { try { if (a.length > 1) localStorage.setItem(km(CK_KEY), JSON.stringify(a.slice(0, a.length - 1))); else localStorage.removeItem(km(CK_KEY)); } catch (e2) { localStorage.removeItem(km(CK_KEY)); } continue; }
-      try { for (const x of ['yqm2_save']) if (x !== k) localStorage.removeItem(km(x)); } catch (e3) { }
-      if (i >= 2) break;
-    }
-  }
-  return false;
-}
-let svWarned = 0;
 const LGID = window.YQ_LGID || '', LGS = window.YQ_LGS || [];
 
 const G = {
@@ -86,11 +72,12 @@ function fieldSVG(o) {
 function lineScore(s) {
   const n = Math.max(9, s.inning), cols = [...Array(n).keys()];
   const hits = t => Object.values(s.box.bat[t]).reduce((a, x) => a + x.h, 0);
+  const errs = t => Object.values(((s.box.fld || [])[t]) || {}).reduce((a, X) => a + Object.values(X).reduce((b, v) => b + (v[4] || 0), 0), 0);   // 這隊守備的失誤
   const row = t => {
     const bat = s.phase === 'play' && E.offT(s) === t;
-    return `<tr class="${bat ? 'bat' : ''} ${tcls(s, t)}"><td>${esc(s.names[t])}</td>${cols.map(i => `<td>${s.line[t][i] == null ? '' : s.line[t][i]}</td>`).join('')}<td class="tot">${s.score[t]}</td><td>${hits(t)}</td></tr>`;
+    return `<tr class="${bat ? 'bat' : ''} ${tcls(s, t)}"><td>${esc(s.names[t])}</td>${cols.map(i => `<td>${s.line[t][i] == null ? '' : s.line[t][i]}</td>`).join('')}<td class="tot">${s.score[t]}</td><td>${hits(t)}</td><td>${errs(t)}</td></tr>`;
   };
-  return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
+  return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
 function top(back, slim) {
   return `<div class="top${slim ? ' slim' : ''}"><div class="brand">Dice Skipper<small>2026 MLB edition</small></div><div class="row"><button class="ghost" data-act="bug" aria-label="Report a problem">🐞 Report</button>${back ? `<button class="ghost" data-act="home">Home</button>` : ''}</div></div>`;
@@ -104,7 +91,7 @@ function playerStats(p) {
 function statChips(p, sta) {
   const c = (k, v) => `<span><i>${k}</i>${v}</span>`;
   if (p.kind === 'P') return c('Sta', sta != null ? sta : p.sta) + c('Ctl', p.ctl) + c('Stf', p.vel) + c('K', '1–' + p.tb.K[1]) + c('BB', p.tb.BB[0] + '–100') + c('IF', zInf(p.tb)) + c('OF', zOf(p.tb));
-  return c('Con', p.sk) + c('Pow', p.pw) + c('Spd', p.sp) + c('Arm', p.ar) + c('Rng', p.hi - p.lo);
+  return c('Con', p.sk) + c('Pow', p.pw) + c('Spd', p.sp) + c('Arm', p.ar) + c('Rng', p.hi - p.lo) + c('Err', E.erOf(p));
 }
 /* 守備範圍：版面窄的地方只顯示「上限 − 下限」的大小，點球員名字看完整數據 */
 function rngW(p, pos) { const [lo, hi] = E.fieldRange(p, pos); return hi - lo; }
@@ -118,7 +105,8 @@ function pinfoModal(m) {
     body = `<table class="t">${row('Stamina', p.sta)}${row('Control', p.ctl)}${row('Stuff', p.vel)}</table>
     <h3>Zone chart</h3><table class="t"><thead><tr><th class="l">Zone</th><th>Rolls</th><th>Size</th></tr></thead><tbody>${Z.filter(k => p.tb[k]).map(k => { const [a, b] = p.tb[k]; return `<tr><td class="l">${k === 'K' ? 'K' : k === 'BB' ? 'BB' : ZH[k]}</td><td class="num">${a}–${b}</td><td class="num">${Math.max(0, b - a + 1)}</td></tr>`; }).join('')}</tbody></table>`;
   } else {
-    body = `<table class="t">${row('Contact', p.sk)}${row('Power', p.pw)}${row('Speed', p.sp)}${row('Arm', p.ar)}</table>
+    body = `<table class="t">${row('Contact', p.sk)}${row('Power', p.pw)}${row('Speed', p.sp)}${row('Arm', p.ar)}${row('Error', E.erOf(p))}</table>
+    <p class="mute">Error 1–6: the chance (%) that he mishandles a ball he gets to. Lower is safer. +1 at an unfamiliar position, +1 when hurt.</p>
     <h3>Range by position</h3><table class="t"><thead><tr><th class="l">Position</th><th>Low–High</th><th>Size</th></tr></thead><tbody>${E.POS.map(k => { const [lo, hi] = E.fieldRange(p, k), own = p.pos.includes(k); return `<tr class="${own ? '' : 'mute'}"><td class="l">${ZH[k]}${own ? '' : ' ' + '(unfamiliar)'}</td><td class="num">${lo}–${hi}</td><td class="num"><b>${hi - lo}</b></td></tr>`; }).join('')}</tbody></table>
     <p class="mute">Size = high − low; bigger is better. Gray rows are unfamiliar positions with the range already reduced.</p>`;
   }
@@ -162,7 +150,10 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
-  ['2026/12/11', 'Fixed: after 3 or 4 seasons, Safari (Mac, iPad, iPhone) could stop saving Season mode without any warning because the saves outgrew the browser storage limit. Saves are now smaller, fewer automatic backups are kept when space runs low, and you get a warning if a save really fails'],
+  ['2026/12/11', 'New: Errors. Every fielder now has an Error rating (1-6, lower is safer). Range decides whether he gets to the ball; Error decides whether he handles it cleanly. A ball that would be an out gets one more percentile roll, and a roll at or below the Error rating is an error. Outfield drop: batter to first, every runner up one base. Infield fielding error: batter to first, forced runners advance. Infield throwing error: the first baseman first tries to dig it out with his own range roll; if he cannot, the batter reaches second and every runner moves up two bases. Ratings start from a position baseline (more at third and short, fewer at first, outfield and catcher) adjusted by range, for every player pool. In Season mode you can train Error (slower than other skills), it creeps up with age, hot and cold form move it by 1, and it counts toward player value. The line score now has an E column and the box score lists who made errors'],
+  ['2026/12/11', 'ERA now uses earned runs: a run scored by a runner who reached on an error, or any run after the inning should have ended, is unearned. Runners left on base when a pitcher leaves are charged to him (the losing pitcher is the one responsible for the go-ahead runner). Box scores add an ER column; older stats without earned runs count as all earned'],
+  ['2026/12/11', 'Fixed: the game could freeze when the third out came on a close play at a base and the computer had to decide whether to challenge it'],
+  ['2026/12/11', 'Power swing rework: the batter now swings at everything, so a first die in the walk zone is a strikeout. Power bonus raised from +10 to +12 (contact still -15). Simulations: batting average drops and slugging rises; it pays off for power hitters and hurts weak hitters. The computer only uses it often with real power hitters'],
   ['2026/12/10', 'Fixed: in Season mode, if you picked any team other than the first one, trades between computer teams could take your players without asking. Computer teams now only trade among themselves, and any trade with you is always offered for your approval first'],
   ['2026/12/09', 'Batted ball direction update: more balls now go up the middle. Shortstop and second base get about 1.5 times as many as first and third, center field about 1.5 times as many as left and right, and very few go to the catcher. Every player pool was updated, each pitcher keeps his own ground ball or fly ball and directional tendencies, and old saves convert automatically when loaded'],
   ['2026/12/09', 'Hell difficulty computer teams are smarter now: they adjust the lineup and batting order for each opposing starter and player form, use pinch hitters and defensive replacements late in close games, save the best reliever for high-leverage spots, upgrade their weakest position with free agents every week, and invest in coaches and equipment when they have cash to spare ; the Hell money bonus (20 percent more revenue per game and better training odds) is gone, so the difficulty now comes from the computer brains alone (in simulations they still win about 10 percent more often than Hard computer teams)'],
@@ -300,7 +291,7 @@ function quickTip(s, P) {
   if (P.type === 'offense' && s.human[P.team]) {
     t = '<b>Batting</b>: press "Swing" to roll two dice. <b>The first die</b> (+ batter contact, − pitcher control) decides where the ball goes: a strikeout, a walk, or toward one of the fielders. <b>The second die</b> (+ batter power, − pitcher stuff) is compared with that fielder\'s range: inside the range is an out; below it is an infield hit or a bloop single; above it is a hit, and 100 or more to the outfield is a home run; if the die itself shows 100, Stuff is ignored and the ball is a double in the infield (still a single in the catcher\'s zone) or a home run in the outfield.';
     if (s.bases.some(Boolean)) t += '<br>With runners on base you can call plays: steal, bunt, hit and run… check the success rate under each button. Every baserunning play is a duel: runner\'s die + speed vs fielder\'s die + arm, and a tie goes to the fielder.';
-    else if (opts.includes('power')) t += '<br>"Swing hard": contact −15, power +10. More strikeouts, but balls in play are more likely to go for extra bases.';
+    else if (opts.includes('power')) t += '<br>"Swing hard": contact −15, power +12, and a roll in the walk zone counts as a strikeout. More strikeouts, but balls in play are more likely to go for extra bases.';
   } else if (P.type === 'offense') t = '<b>Defense</b>: the computer is batting now. Your pitcher uses stamina for every batter he faces; once it runs out his control and stuff keep dropping, so use "Change pitcher" to bring in a reliever. Press "Pitch to the next batter" when you are ready.';
   else if (['go_def', 'bunt_def', 'dsteal_def'].includes(P.type)) t = '<b>Throwing</b>: wherever you throw, the runner there duels the fielder: runner\'s die + speed vs fielder\'s die + arm, and a tie goes to the fielder. Throwing to first is the safest; going after the lead runner is riskier.';
   else if (['go_run', 'tag', 'extra', 'batter3'].includes(P.type)) t = '<b>Baserunning</b>: taking an extra base means a duel with the fielder (runner\'s die + speed vs fielder\'s die + arm). Win and he is safe, lose and he is out. The buttons show the rough odds.';
@@ -332,7 +323,12 @@ function vRules() {
   <h3>Extra innings</h3><p>From the 10th inning on, each half-inning starts with the last batter of the previous inning on second base, until there is a winner. In season mode the playoffs use no ghost runner.</p></div>${S.SAL_CAP_PCT ? '; raises are scaled to 70% for ages 31–35 and 50% from 36 on; a player\'s salary is limited to 15% of next season\'s team payroll cap, and players already above it keep their pay but get no raise' : ''}); a team over the cap must release or trade players.</p>
   <h3>Replay challenges</h3><p>After any baserunning duel (steals, throws home, tag plays, the relay to first on a double play and so on), if the two rolls were within 10 points, the losing side can challenge. Each team has 2 challenges per game and keeps them when it wins. On a challenge both sides reroll one die with no Speed or Arm added; the original winner adds his original margin (for example 50 vs 70 gives the original winner +20), the challenger overturns the call with a higher roll, and a tie stands.</p>
   <h3>Hit and run</h3><p>With a runner on first and second base open you can call the hit and run (even with two outs): the runner breaks with the pitch, and the batter loses 2 Contact and 4 Power. An infield ground ball can't be turned into a double play (the runner is safe at second); on a single the runner goes to third, and on a double he scores. The risk: on a strikeout the runner has to beat the catcher on a steal of second, and on a caught fly ball to the outfield he has to beat the outfielder back to first (runner −20); either way, losing means a double play. It pays off more with a fast runner and a batter who isn't a slugger.</p>
-  <h3>Power swing</h3><p>Before an at-bat you can call a power swing: Contact −15 and Power +10 for that at-bat. More strikeouts and fewer walks, but more extra-base hits when you make contact. A good gamble with two outs and nobody on, or when you need a big hit.</p>
+  <h3>Errors</h3><p>Every fielder has an Error rating (1–6): Range decides whether he gets to the ball, Error decides whether he handles it cleanly. A ball that would be an out (second die inside his range) gets one more percentile roll, and a roll at or below the Error rating is an error. +1 at an unfamiliar position and +1 when hurt; in Season mode −1 when hot and +1 when cold; a bloop to the middle infield or shallow center is easier (−1); foul flies are never errors.<br>
+  · <b>Outfield drop</b>: batter to first, every runner up one base.<br>
+  · <b>Infield fielding error</b> (balls to the first baseman are always fielding errors): batter to first, forced runners move up one base.<br>
+  · <b>Infield throwing error</b> (70% of errors in front of the plate and 50% elsewhere in the infield): the first baseman first rolls against his own range to dig it out; inside his range the batter is still out. Outside it the error stands, the ball rolls into foul territory, the batter reaches second and every runner moves up two bases.<br>
+  · Scoring: reaching on an error is an at-bat but not a hit, and runs that score because of an error are not RBIs (except a runner from third with fewer than two outs). ERA now uses <b>earned runs</b>: runs by runners who reached on an error, and runs after the inning should have ended, are unearned; runners left on base when a pitcher leaves are charged to him.</p>
+  <h3>Power swing</h3><p>Before an at-bat you can call a power swing: Contact −15 and Power +12 for that at-bat, and he swings at everything, so a first die in the walk zone is a strikeout. Batting average drops, strikeouts go up and there are no walks, but more extra-base hits when you make contact. It pays off for power hitters and hurts weak hitters. A good gamble with two outs and nobody on, or when you need a big hit.</p>
   <h3>Bunting</h3><p>The ball goes at random toward the first baseman, the third baseman or the catcher, and one die is rolled (no ratings apply). <b>Sacrifice bunt / squeeze</b>: if the roll is inside that fielder's range, the defense can take the out at first or throw to second, third or home to duel the lead runner (runner +20 without a force); outside the range the bunt succeeds, the batter is out and every runner advances. <b>Bunt for a hit</b> (bases empty): the batter's Speed against the fielder's Arm for first base, an infield single if he wins; a roll inside the range means the fielder got to it quickly, Arm +30.</p>
   <h3>Draft</h3><p>The opening draft gives each team $15 to spend on 1–2 star players only, and every team needs 9 position players and 3 pitchers. Before the 3rd inning there is another $10 draft with players up to 4 stars, and before the 5th, 7th, 9th… $10 drafts with players of any star level. Money you don't spend carries over to the next draft (including what's left from the opening draft), so you can save up for a star. A player's stars are his price. The draft snakes, and the team batting first picks first.</p>
   <h3>Changing positions</h3><p>An outfielder playing an unfamiliar outfield spot, or an infielder at an unfamiliar infield spot: low +10, high −10. Switching between infield and outfield, or between catcher and any other position: −20 on both ends. A fielder always keeps at least a 40-point range.</p>
@@ -360,7 +356,7 @@ function poolRows(s) {
   let ids = (d.offer || s.pool).filter(id => s.pool.includes(id) && PL[id].kind === f.kind && PL[id].st <= d.maxStar);
   if (f.pos !== 'all') ids = ids.filter(id => f.kind === 'F' ? PL[id].pos.includes(f.pos) : PL[id].ty === f.pos);
   if (f.star !== 'all') ids = ids.filter(id => PL[id].st === +f.star);
-  const key = { sc: p => -p.sc, sk: p => -p.sk, pw: p => -p.pw, sp: p => -p.sp, ar: p => -p.ar, rng: p => -(p.hi - p.lo), st: p => -p.st, ctl: p => -p.ctl, vel: p => -p.vel, sta: p => -p.sta }[f.sort] || (p => -p.sc);
+  const key = { sc: p => -p.sc, sk: p => -p.sk, pw: p => -p.pw, sp: p => -p.sp, ar: p => -p.ar, rng: p => -(p.hi - p.lo), er: p => E.erOf(p), st: p => -p.st, ctl: p => -p.ctl, vel: p => -p.vel, sta: p => -p.sta }[f.sort] || (p => -p.sc);
   ids.sort((a, b) => key(PL[a]) - key(PL[b]));
   const can = s.human[t] && s.pending && s.pending.type === 'draft';
   return `<div class="plist">${ids.map(id => { const p = PL[id], ok = can && E.validPick(s, t, id); return prow(p, { price: `${p.st} less`, btn: ok ? `<button class="go" data-act="pick" data-v="${id}">Pick</button>` : '' }); }).join('') || '<p class="mute" style="padding:10px">No matching players</p>'}</div>`;
@@ -424,7 +420,7 @@ function vDraft() {
     <div class="row" style="margin-bottom:8px">
       <button class="${f.kind === 'F' ? 'go' : ''}" data-act="fk" data-v="F">Hitters</button><button class="${f.kind === 'P' ? 'go' : ''}" data-act="fk" data-v="P">Pitchers</button>
       <select id="fstar" aria-label="Stars">${['all', 6, 5, 4, 3, 2, 1].filter(x => x === 'all' || x <= d.maxStar).map(o => `<option value="${o}" ${String(f.star) === String(o) ? 'selected' : ''}>${o === 'all' ? 'All stars' : o + ' stars this round'}</option>`).join('')}</select>
-      <select id="fsort" aria-label="Sort">${(f.kind === 'F' ? [['sc', 'Overall'], ['sk', 'Contact'], ['pw', 'Power'], ['sp', 'Speed'], ['ar', 'Arm'], ['rng', 'Range']] : [['sc', 'Overall'], ['ctl', 'Control'], ['vel', 'Stuff'], ['sta', 'Stamina']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>By ${l}</option>`).join('')}</select>
+      <select id="fsort" aria-label="Sort">${(f.kind === 'F' ? [['sc', 'Overall'], ['sk', 'Contact'], ['pw', 'Power'], ['sp', 'Speed'], ['ar', 'Arm'], ['rng', 'Range'], ['er', 'Fewest errors']] : [['sc', 'Overall'], ['ctl', 'Control'], ['vel', 'Stuff'], ['sta', 'Stamina']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>By ${l}</option>`).join('')}</select>
     </div>
     ${hum && !(d.offer || s.pool).some(id => PL[id].kind === f.kind && E.validPick(s, turn, id)) && (d.offer || s.pool).some(id => E.validPick(s, turn, id)) ? `<p class="prompt">${f.kind === 'F' ? 'Hitters are full or unaffordable; pick from the Pitchers tab.' : 'Pitchers are full or unaffordable; pick from the Hitters tab.'} <button class="go" data-act="fk" data-v="${f.kind === 'F' ? 'P' : 'F'}">Switch</button></p>` : ''}
     <div class="fchips" role="group" aria-label="${f.kind === 'F' ? 'Position' : 'Type'} filter">${posOpts.map(o => `<button class="fchip ${f.pos === o ? 'on' : ''}" data-act="fpos" data-v="${o}">${o === 'all' ? 'All' : f.kind === 'F' ? o : esc(o)}</button>`).join('')}</div>
@@ -584,7 +580,7 @@ function vPlay() {
   <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
   <div class="a-tools row"><span class="mute">${esc(s.names[o])} batting · ${esc(s.names[d])} in the field</span>
-    <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? 'Sound: on' : 'Sound: off'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? 'Crowd: on' : 'Crowd: off'}</button><button class="ghost" data-act="speed">${fast() ? 'Speed: fast' : 'Speed: normal'}</button></span></div>
+    <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? 'Sound: on' : 'Sound: off'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? 'Crowd: on' : 'Crowd: off'}</button><button class="ghost" data-act="speed">${fast() ? 'Speed: fast' : 'Speed: normal'}</button>${PVPG && G.pvp && s.phase !== 'final' ? '<button class="ghost" data-act="pvpauto">⏩ Sim the rest of the game</button>' : ''}</span></div>
   <div class="a-log log" aria-live="polite">${shown.map(e => `<div class="${logCls(e)}">${esc(logText(e))}</div>`).join('')}</div>
   </div>`;
 }
@@ -720,10 +716,11 @@ function boxTables(s, t) {
   const posNow = id => { const k = Object.keys(s.teams[t].field).find(k => s.teams[t].field[k] === id); return k ? ZH[k] : 'Bench'; };
   const tot = { ab: 0, h: 0, d: 0, hr: 0, rbi: 0, r: 0, bb: 0, k: 0, sb: 0 };
   const rows = Object.entries(B).map(([id, x]) => { for (const k in tot) tot[k] += x[k]; return `<tr><td class="l">${esc(PL[id].n)} <span class="mute">${posNow(id)}</span></td><td>${x.ab}</td><td>${x.h}</td><td>${x.d}</td><td>${x.hr}</td><td>${x.rbi}</td><td>${x.r}</td><td>${x.bb}</td><td>${x.k}</td><td>${x.sb}</td></tr>`; }).join('');
-  const prow = Object.entries(P).filter(([, x]) => x.bf > 0).map(([id, x]) => `<tr><td class="l">${esc(PL[id].n)}</td><td>${E.ip(x.outs)}</td><td>${x.bf}</td><td>${x.h}</td><td>${x.r}</td><td>${x.bb}</td><td>${x.k}</td><td>${x.hr}</td></tr>`).join('');
+  const prow = Object.entries(P).filter(([, x]) => x.bf > 0).map(([id, x]) => `<tr><td class="l">${esc(PL[id].n)}</td><td>${E.ip(x.outs)}</td><td>${x.bf}</td><td>${x.h}</td><td>${x.r}</td><td>${E.ern(x)}</td><td>${x.bb}</td><td>${x.k}</td><td>${x.hr}</td></tr>`).join('');
+  const ers = []; for (const [id, X] of Object.entries(((s.box.fld || [])[t]) || {})) for (const [pos, v] of Object.entries(X)) if (v[4]) ers.push(`${esc(PL[id].n)} (${ZH[pos]})${v[4] > 1 ? ' ×' + v[4] : ''}`);
   return `<div class="card ${tcls(s, t)}"><h3>${esc(s.names[t])}</h3><div class="scroll"><table class="t"><thead><tr><th class="l">Batter</th><th>AB</th><th>H</th><th>2B</th><th>HR</th><th>RBI</th><th>R</th><th>BB</th><th>K</th><th>SB</th></tr></thead><tbody>${rows}
   <tr><td class="l"><b>Total</b></td><td>${tot.ab}</td><td>${tot.h}</td><td>${tot.d}</td><td>${tot.hr}</td><td>${tot.rbi}</td><td>${tot.r}</td><td>${tot.bb}</td><td>${tot.k}</td><td>${tot.sb}</td></tr></tbody></table></div>
-  <div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th class="l">Pitcher</th><th>IP</th><th>BF</th><th>H</th><th>R</th><th>BB</th><th>K</th><th>HR</th></tr></thead><tbody>${prow}</tbody></table></div></div>`;
+  <div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th class="l">Pitcher</th><th>IP</th><th>BF</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th></tr></thead><tbody>${prow}</tbody></table></div>${ers.length ? `<p class="mute sm">Errors: ${ers.join(', ')}</p>` : ''}</div>`;
 }
 function revCard(s, i) {
   if (i < 0) return '';
@@ -740,7 +737,11 @@ function revCard(s, i) {
   return `<div class="card revc"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Gate revenue</h3><b class="money">${$M(r.total)}</b></div><div class="revi">${it.join('')}</div></div>`;
 }
 function vSFinal() {
-  const s = G.s, r = s.result, n = E.news(s), w = r.winner, me = s.human.indexOf(true), won = w === me;
+  const s = G.s, r = s.result, n = E.news(s), w = r.winner, me = PVPG && G.pvp ? G.pvp.side : s.human.indexOf(true), won = w === me;
+  if (PVPG) return `${top(true)}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? 'Win!' : 'Loss'} ${esc(s.names[0])} ${r.score[0]} : ${r.score[1]} ${esc(s.names[1])}</h1>
+  ${lineScore(s)}${pvpStatus()}
+  <article class="news"><div class="by">Dice Skipper News</div><h2>${esc(n.head)}</h2>${n.body.map((p, i) => `<p>${esc(i ? p : String(p).replace(/^\u3010[^\u3011]*\u3011/, '[PVP] '))}</p>`).join('')}</article>
+  <h2 style="margin-top:20px">Box score</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
   return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings}-inning mercy rule</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? 'Win!' : 'Loss'} ${esc(s.names[0])} ${r.score[0]} : ${r.score[1]} ${esc(s.names[1])}</h1>
   ${lineScore(s)}${revCard(s, me)}<div class="row" style="margin:14px 0"><button class="go" data-act="sback">Back to the season</button><span class="mute">Today's other games are played when you go back.</span></div>
   <article class="news"><div class="by">Dice Skipper News</div><h2>${esc(n.head)}</h2>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}</article>
@@ -823,7 +824,7 @@ const fIcM = (id, full) => {   // 陣容調度頁面用（不在比賽中）：�
   const f = S.formOf(G.L, id); return ` <span class="form f${f.lv}" title="Form: ${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}</span>`;
 };
 const money = x => $M(Math.round(x));
-function saveL() { if (G.L && !svSafe('yqm2_season', G.L) && Date.now() - svWarned > 60000) { svWarned = Date.now(); toast('⚠️ Save failed: your browser is out of storage space. Export a copy from Back up saves, or clear saves from other modes'); } }
+function saveL() { if (PVPG) return; if (G.L) sv('yqm2_season', G.L); }
 function loadL() { const L = ld('yqm2_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yqm2_season', L); return L; } return null; }
 function myT() { return G.L.teams[G.L.human]; }
 const TN = t => esc(G.L.teams[t].name);
@@ -846,7 +847,7 @@ function autoCk(L) {   // 每 16 天（一個月）自動存一次
   if (L.ckLast === key) return;
   if (L.day % 16 !== 0 && L.phase === 'regular') return;
   L.ckLast = key;
-  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); for (let n = 3; n >= 1; n--) { try { localStorage.setItem(km(CK_KEY), JSON.stringify(a.slice(0, n))); break; } catch (e) { if (n === 1) try { localStorage.removeItem(km(CK_KEY)); } catch (e2) { } } }   // 空間不夠就少留幾份自動存檔
+  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { }
 }
 function ckLoad(x) {
   if (!x || !x.data) return toast('Save not found');
@@ -921,7 +922,7 @@ function sFilter(list) {
   const L = G.L, f = G.sf;
   let ids = list.filter(id => L.pl[id].kind === f.kind);
   if (f.pos !== 'all') ids = ids.filter(id => f.kind === 'F' ? L.pl[id].pos.includes(f.pos) : L.pl[id].ty === f.pos);
-  const key = { sc: p => -p.sc, sk: p => -p.sk, pw: p => -p.pw, sp: p => -p.sp, ar: p => -p.ar, rng: p => -(p.hi - p.lo), ctl: p => -p.ctl, vel: p => -p.vel, sta: p => -p.mx, sal: p => -G.L.sal[p.id], cheap: p => G.L.sal[p.id] }[f.sort] || (p => -p.sc);
+  const key = { sc: p => -p.sc, sk: p => -p.sk, pw: p => -p.pw, sp: p => -p.sp, ar: p => -p.ar, rng: p => -(p.hi - p.lo), er: p => E.erOf(p), ctl: p => -p.ctl, vel: p => -p.vel, sta: p => -p.mx, sal: p => -G.L.sal[p.id], cheap: p => G.L.sal[p.id] }[f.sort] || (p => -p.sc);
   return ids.sort((a, b) => key(L.pl[a]) - key(L.pl[b]));
 }
 function sFilterBar() {
@@ -929,7 +930,7 @@ function sFilterBar() {
   const tys = new Set(Object.values(G.L.pl).filter(p => p.kind === 'P').map(p => p.ty));   // 只列這個球員庫有的類型（新球員庫照 Excel，沒有軟投、精準控球、火球暴投）
   const posOpts = f.kind === 'F' ? ['all'].concat(E.POS) : ['all'].concat(['K King', 'Power', 'Wild Fire', 'Control', 'Finesse', 'Sinkerball', 'Groundball', 'Flyball', 'Average'].filter(t => tys.has(t) || f.pos === t));
   return `<div class="row" style="margin-bottom:8px"><button class="${f.kind === 'F' ? 'go' : ''}" data-act="sfk" data-v="F">Hitters</button><button class="${f.kind === 'P' ? 'go' : ''}" data-act="sfk" data-v="P">Pitchers</button>
-  <select id="ssort" aria-label="Sort">${(f.kind === 'F' ? [['sc', 'Overall'], ['sk', 'Contact'], ['pw', 'Power'], ['sp', 'Speed'], ['ar', 'Arm'], ['rng', 'Range'], ['sal', 'Salary high to low'], ['cheap', 'Salary low to high']] : [['sc', 'Overall'], ['ctl', 'Control'], ['vel', 'Stuff'], ['sta', 'Stamina'], ['sal', 'Salary high to low'], ['cheap', 'Salary low to high']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>By ${l}</option>`).join('')}</select></div>
+  <select id="ssort" aria-label="Sort">${(f.kind === 'F' ? [['sc', 'Overall'], ['sk', 'Contact'], ['pw', 'Power'], ['sp', 'Speed'], ['ar', 'Arm'], ['rng', 'Range'], ['er', 'Fewest errors'], ['sal', 'Salary high to low'], ['cheap', 'Salary low to high']] : [['sc', 'Overall'], ['ctl', 'Control'], ['vel', 'Stuff'], ['sta', 'Stamina'], ['sal', 'Salary high to low'], ['cheap', 'Salary low to high']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>By ${l}</option>`).join('')}</select></div>
   <div class="fchips" role="group" aria-label="Filter">${posOpts.map(o => `<button class="fchip ${f.pos === o ? 'on' : ''}" data-act="sfpos" data-v="${o}">${o === 'all' ? 'All' : esc(o)}</button>`).join('')}</div>`;
 }
 /* 開季選秀的預算提醒：最低人數要花的錢、建議人數平均每人可用多少 */
@@ -1168,7 +1169,7 @@ function finCard() {
   const ros = T.roster.map(id => ({ id, p: L.pl[id], s: L.sal[id] })), tot0 = ros.reduce((a, x) => a + x.s, 0) || 1;
   const split = (t, a, b2) => { const va = a[1], vb = b2[1], pa = va / (va + vb || 1) * 100; return `<div class="split"><div class="row" style="justify-content:space-between"><span>${t}</span><span class="mute">${a[0]} ${$M(Math.round(va))}・${b2[0]} ${$M(Math.round(vb))}/mo</span></div><div class="fsb"><span class="binc" style="width:${pa}%"></span><span class="bout" style="width:${100 - pa}%"></span></div><div class="row mute sm" style="justify-content:space-between"><span>${a[0]} ${Math.round(pa)}%</span><span>${b2[0]} ${Math.round(100 - pa)}%</span></div></div>`; };
   const sumBy = f => ros.filter(f).reduce((a, x) => a + x.s, 0);
-  const top = ros.slice().sort((a, b) => b.s - a.s).slice(0, 5).map(x => { const st = (L.stats || {})[x.id], line2 = !st ? '' : x.p.kind === 'P' ? (st.outs ? `${st.w || 0} W · ERA ${(st.r * 27 / st.outs).toFixed(2)}` : 'No games this season') : (st.ab ? `AVG ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} HR` : 'No games this season');
+  const top = ros.slice().sort((a, b) => b.s - a.s).slice(0, 5).map(x => { const st = (L.stats || {})[x.id], line2 = !st ? '' : x.p.kind === 'P' ? (st.outs ? `${st.w || 0} W · ERA ${(E.ern(st) * 27 / st.outs).toFixed(2)}` : 'No games this season') : (st.ab ? `AVG ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} HR` : 'No games this season');
     return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(x.p.st || 1)}</span> <b>${esc(x.p.n)}</b>${FR(x.p) ? ' <span class="tag">Intl</span>' : ''} <span class="mute">${x.p.kind === 'P' ? 'pitchers' : 'Hitters'}${line2 ? '・' + line2 : ''}</span></div><div class="num">${$M(x.s)} <span class="mute">${Math.round(x.s / tot0 * 100)}%</span></div></div>`; }).join('');
   const struct = `<div class="grid2"><div>${split('Hitters vs pitchers', ['Hitters', sumBy(x => x.p.kind === 'F')], ['pitchers', sumBy(x => x.p.kind === 'P')])}${S.LG.intl ? '' : split('Domestic vs international', ['Domestic', sumBy(x => !x.p.fr)], ['Intl', sumBy(x => x.p.fr)])}
     <p class="mute sm">Payroll ${$M(Math.round(tot0))}${S0.LUX ? ` / luxury tax line ${$M(S0.curCap(L))} (hard cap ${$M(S0.hardCap(L))})${S0.luxTax(L, tot0) ? `); over the line, luxury tax each month: ${money(S0.luxTax(L, tot0))}` : ''}` : ` / cap ${$M(S0.curCap(L))}`}, actually paid each week: ${money(tot0 / 4)}. ${S0.LUX ? `Luxury tax paid this season: ${money(((T.luxY || {})[L.year]) || 0)}. ` : ''}</p></div><div><h3 style="margin:0 0 6px">Top 5 salaries</h3><div class="plist">${top}</div></div></div>`;
@@ -1191,7 +1192,7 @@ function finCard() {
 function statBrief(id) {
   const L = G.L, p = L.pl[id], st = (L.stats || {})[id];
   if (!st) return 'No games this season';
-  return p.kind === 'P' ? (st.outs ? `${st.w || 0} W · ERA ${(st.r * 27 / st.outs).toFixed(2)}` : 'No games this season') : (st.ab ? `AVG ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} HR` : 'No games this season');
+  return p.kind === 'P' ? (st.outs ? `${st.w || 0} W · ERA ${(E.ern(st) * 27 / st.outs).toFixed(2)}` : 'No games this season') : (st.ab ? `AVG ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} HR` : 'No games this season');
 }
 const pRole = p => { const L = G.L, t = L && L.own ? L.own[p.id] : null; if (t != null) return L.teams[t].rot.includes(p.id) ? 'SP' : 'Bullpen'; return 'pitchers'; };   // 投手不分先發、後援（看怎麼用）
 const roleOf = p => (p.age != null ? p.age + ' yrs · ' : '') + (p.kind === 'P' ? pRole(p) : p.pos.join('/'));
@@ -1202,7 +1203,7 @@ function playerBrowser() {
   const st = id => (L.stats || {})[id] || {};
   const C = v.k === 'F' ? [
     ['tal', 'Rating', id => S.talent(L, id), x => Math.round(x)], ['sal', 'Salary', id => L.sal[id], x => $M(x)], ['age', 'Age', id => L.pl[id].age || 0],
-    ['sk', 'Contact', id => L.pl[id].sk], ['pw', 'Power', id => L.pl[id].pw], ['sp', 'Speed', id => L.pl[id].sp], ['ar', 'Arm', id => L.pl[id].ar], ['rg', 'Range', id => L.pl[id].hi - L.pl[id].lo],
+    ['sk', 'Contact', id => L.pl[id].sk], ['pw', 'Power', id => L.pl[id].pw], ['sp', 'Speed', id => L.pl[id].sp], ['ar', 'Arm', id => L.pl[id].ar], ['rg', 'Range', id => L.pl[id].hi - L.pl[id].lo], ['er', 'Error', id => E.erOf(L.pl[id])],
     ['g', 'G', id => st(id).g || 0], ['avg', 'AVG', id => st(id).ab ? st(id).h / st(id).ab : 0, f3],
     ['obp', 'OBP', id => { const x = st(id), n = (x.ab || 0) + (x.bb || 0); return n ? (x.h + (x.bb || 0)) / n : 0; }, f3],
     ['hr', 'HR', id => st(id).hr || 0], ['rbi', 'RBI', id => st(id).rbi || 0], ['sb', 'Steals', id => st(id).sb || 0],
@@ -1210,7 +1211,7 @@ function playerBrowser() {
     : [['tal', 'Rating', id => S.talent(L, id), x => Math.round(x)], ['sal', 'Salary', id => L.sal[id], x => $M(x)], ['age', 'Age', id => L.pl[id].age || 0],
     ['ctl', 'Control', id => L.pl[id].ctl], ['vel', 'Stuff', id => L.pl[id].vel], ['mx', 'Stamina', id => L.pl[id].mx],
     ['g', 'G', id => st(id).g || 0], ['w', 'W', id => st(id).w || 0], ['sv', 'SV', id => st(id).sv || 0], ['outs', 'IP', id => st(id).outs || 0, ip],
-    ['era', 'ERA', id => st(id).outs ? st(id).r * 27 / st(id).outs : 99, x => x === 99 ? '—' : x.toFixed(2)],
+    ['era', 'ERA', id => st(id).outs ? E.ern(st(id)) * 27 / st(id).outs : 99, x => x === 99 ? '—' : x.toFixed(2)],
     ['whip', 'WHIP', id => st(id).outs ? ((st(id).h || 0) + (st(id).bb || 0)) * 3 / st(id).outs : 99, x => x === 99 ? '—' : x.toFixed(2)],
     ['k', 'K', id => st(id).k || 0]];
   const teams = v.t === 'all' ? S.TIDX() : [+v.t];
@@ -1241,11 +1242,11 @@ function trRow(id, side, on) {
 function cmpTable(rows) {   // rows: [[id, '得到'|'送出'], ...]
   const L = G.L, F = rows.filter(([id]) => L.pl[id].kind === 'F'), P = rows.filter(([id]) => L.pl[id].kind === 'P');
   const nm = (id, side) => `<td class="l"><span class="tag ${side === 'get' ? 'gin' : 'gout'}">${side}</span> <b class="pn" data-act="pinfo" data-v="${id}">${esc(L.pl[id].n)}</b><div class="mute sm">${'★'.repeat(L.pl[id].st || 1)} ${roleOf(L.pl[id])}${FR(L.pl[id]) ? ' · Intl' : ''}</div></td>`;
-  const best = (list, f) => { const v = list.map(([id]) => f(id)); const m = Math.max(...v); return id => list.length > 1 && f(id) === m ? ' class="num hi"' : ' class="num"'; };
+  const best = (list, f, low) => { const v = list.map(([id]) => f(id)); const m = low ? Math.min(...v) : Math.max(...v); return id => list.length > 1 && f(id) === m ? ' class="num hi"' : ' class="num"'; };
   let out = '';
   if (F.length) {
-    const st = id => (L.stats || {})[id] || {}, cols = [['Rating', id => Math.round(S.talent(L, id))], ['Contact', id => L.pl[id].sk], ['Power', id => L.pl[id].pw], ['Speed', id => L.pl[id].sp], ['Arm', id => L.pl[id].ar], ['Range', id => rngW(L.pl[id], L.pl[id].pos[0])]];
-    const hb = cols.map(([, f]) => best(F, f));
+    const st = id => (L.stats || {})[id] || {}, cols = [['Rating', id => Math.round(S.talent(L, id))], ['Contact', id => L.pl[id].sk], ['Power', id => L.pl[id].pw], ['Speed', id => L.pl[id].sp], ['Arm', id => L.pl[id].ar], ['Range', id => rngW(L.pl[id], L.pl[id].pos[0])], ['Error', id => E.erOf(L.pl[id]), 1]];
+    const hb = cols.map(([, f, low]) => best(F, f, low));
     out += `<div class="tscroll"><table class="ftab cmp"><thead><tr><th>Hitter</th>${cols.map(([h]) => `<th>${h}</th>`).join('')}<th>Salary</th><th>This season</th></tr></thead><tbody>${F.map(([id, side]) => { const x = st(id);
       return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="num">${$M(L.sal[id])}</td><td class="sm">${x.ab ? `${(x.h / x.ab).toFixed(3).replace(/^0/, '')}・${x.hr} HR · ${x.rbi} RBI · ${x.sb || 0} SB` : 'did not play'}</td></tr>`; }).join('')}</tbody></table></div>`;
   }
@@ -1253,9 +1254,9 @@ function cmpTable(rows) {   // rows: [[id, '得到'|'送出'], ...]
     const st = id => (L.stats || {})[id] || {}, cols = [['Rating', id => Math.round(S.talent(L, id))], ['Control', id => L.pl[id].ctl], ['Stuff', id => L.pl[id].vel], ['Stamina', id => L.pl[id].mx], ['K zone', id => L.pl[id].tb.K[1]]];
     const hb = cols.map(([, f]) => best(P, f));
     out += `<div class="tscroll"><table class="ftab cmp"><thead><tr><th>Pitcher</th>${cols.map(([h]) => `<th>${h}</th>`).join('')}<th>Type</th><th>Salary</th><th>This season</th></tr></thead><tbody>${P.map(([id, side]) => { const x = st(id);
-      return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="sm">${esc(L.pl[id].ty || '')}</td><td class="num">${$M(L.sal[id])}</td><td class="sm">${x.outs ? `${x.w || 0}-${x.l || 0}${x.sv ? `・${x.sv} SV` : ''} · ERA ${(x.r * 27 / x.outs).toFixed(2)}・${x.k || 0} K` : 'did not play'}</td></tr>`; }).join('')}</tbody></table></div>`;
+      return `<tr>${nm(id, side)}${cols.map(([, f], i) => `<td${hb[i](id)}>${f(id)}</td>`).join('')}<td class="sm">${esc(L.pl[id].ty || '')}</td><td class="num">${$M(L.sal[id])}</td><td class="sm">${x.outs ? `${x.w || 0}-${x.l || 0}${x.sv ? `・${x.sv} SV` : ''} · ERA ${(E.ern(x) * 27 / x.outs).toFixed(2)}・${x.k || 0} K` : 'did not play'}</td></tr>`; }).join('')}</tbody></table></div>`;
   }
-  return out + `<p class="mute sm">Stamina = season stamina max; K zone = strikeout on a roll from 1 to this number; Range = range size at his main position. The best number in each column is gold; tap a name for full ratings.</p>`;
+  return out + `<p class="mute sm">Stamina = season stamina max; K zone = strikeout on a roll from 1 to this number; Range = range size at his main position; Error = chance (%) that he mishandles a ball he reaches (lower is better). The best number in each column is gold; tap a name for full ratings.</p>`;
 }
 function offerCard() {
   const L = G.L, f = L.offer; if (!f) return '';
@@ -1482,7 +1483,7 @@ function vSRoster() {
   }).join('');
   const rot = T.rot;
   const pRows = Ps.sort((a, b) => (rot.includes(b) - rot.includes(a)) || rot.indexOf(a) - rot.indexOf(b) || L.pl[b].sc - L.pl[a].sc).map(id => {
-    const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (s0.r * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
+    const p = L.pl[id], s0 = st(id), ri = rot.indexOf(id), era = s0 && s0.outs ? (E.ern(s0) * 27 / s0.outs).toFixed(2) : '—', staP = Math.round(100 * L.sta[id] / p.mx);
     return prow(p, { wide: true, sta: `${L.sta[id]}/${p.mx}`, tag: fIcM(id, 1) + ' ' + tierTxt(id), price: `${$M(L.sal[id])}`,
       ex: `<span class="stam"><i style="width:${staP}%" class="${staP < 50 ? 'low' : ''}"></i></span>${ri >= 0 ? `<span class="tag">#${ri + 1} SP</span>` : '<span class="tag">Bullpen</span>'}<span class="mute">${L.role && L.role[id] ? `Last outing ${L.role[id] === 'S' ? 'SP' : 'RP'}・` : ''}rest +${S.staNext(L, id)}</span><span>${s0 ? `${s0.w || 0}-${s0.l || 0}${s0.sv ? `・${s0.sv} SV` : ''}${s0.hd ? `・${s0.hd} holds` : ''} · ERA ${era}` : '—'}</span><span>Growth ${grow(p) || '0'}</span><label>Training ${tr(id, 'P')}</label>`,
       btn: `<button class="${T.todaySP === id ? 'go' : 'ghost'}" data-act="stoday" data-v="${id}">${T.todaySP === id ? '✓ Starting today' : 'Start today'}</button>${ri >= 0 ? `<button class="ghost" data-act="srotup" data-v="${id}" aria-label="Move up in rotation">↑</button><button class="ghost" data-act="srotout" data-v="${id}">Out of rotation</button>` : `<button class="ghost" data-act="srotin" data-v="${id}">Into rotation</button>`}<button class="ghost" data-act="srel" data-v="${id}">${G.relPending === id ? 'Release?' : 'Release'}</button>` });
@@ -1498,12 +1499,12 @@ function vSRoster() {
   · Recovery depends on <b>his role in his last appearance</b>: after a start, +8 on the first day of rest, +10 on the second, +12 on the third and so on, reset if he pitches in between; after a relief outing, +14 a day. No recovery on a day he pitches. Maximum stamina ${S.STA_MAX}.<br>
   · The rotation goes in order; anyone without enough stamina (${S.isNewL(L) ? 'not yet back to 3/4 of his max, e.g. a 35-stamina ace needs 26' : 'below 20, or 3+ below his max'}) is skipped.</p>
   <p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
-  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
+  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff; fielders' Error −1 when hot and +1 when cold). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
   return `${nav}${luEditor(L, t, ok)}
   <p class="mute" style="margin:12px 0 0">Roster ${F.length + Ps.length} / limit ${S.MAXT} (at least ${S.MINF} position players and ${S.MINP} pitchers)</p>
   <h3 style="margin-top:16px">Hitters (${F.length}${LIM('F')})</h3><div class="plist">${fRows}</div>
-  <div class="card" style="margin-top:16px"><h3>About training</h3><p class="mute">Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
-  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
+  <div class="card" style="margin-top:16px"><h3>About training</h3><p class="mute"><b>Error</b> (1–6, lower is better): a successful Error workout lowers it by 1, with only 35% of the usual chance to improve, down to a minimum of 1; aging can also raise it by 1. In games it is −1 when hot and +1 when cold.<br>Every week each player rolls once for his training focus: +1 or no change (training never lowers a rating). The higher that rating ranks in the league, the harder it is to raise: 20% a week in the bottom 25%, 12% from 25 to 50%, 7% from 50 to 75%, 3.5% from 75 to 90% and only 1.5% in the top 10%; chances are halved from 31 to 35 and players 36 and older no longer improve. Separately, players age at the end of every month: from 26 to 35 each rating has a 4% chance to drop by 1, 5% at 36, 6% at 37 and 1% more for every year after that; players 25 and under never decline. Range training moves the low end −1 or the high end +1 (never below 4 or above 95). Pitcher "stamina" training raises his stamina maximum; "K" training adds one square to his strikeout zone (taken from his biggest fielding zone, up to 35), and a decline takes one away. A player who got no raise after the season gets nothing from training the next season; a 10% raise gives the best odds.</p>
+  <p class="mute"><b>Player form</b>: 🔥 On fire, 😊 Hot, 😐 Normal, 😟 Cold, 🥶 Ice cold. Form changes ratings during games (per level: hitters ±3 Contact and ±2 Power; pitchers ±3 Control and ±2 Stuff; fielders' Error −1 when hot and +1 when cold). Ratings shown here and on player cards are the base ratings. Form is not shown on the trade and market pages.</p></div>`;
 }
 /* 球員市場 */
 function vSMarket() {
@@ -1536,14 +1537,14 @@ function teamStats() {
   ts.sort((a, b) => wp(b[0]) - wp(a[0]));
   const B = [['W-L', t => `${rec(t).w}-${rec(t).l}`, null], ['R/G', (t, x) => x.r / x.g, f2, 1], ['AVG', (t, x) => x.h / x.ab, f3, 1], ['OBP', (t, x) => (x.h + x.bb) / (x.ab + x.bb), f3, 1],
     ['SLG', (t, x) => (x.h + x.d + 3 * x.hr) / x.ab, f3, 1], ['HR', (t, x) => x.hr, String, 1], ['Steals', (t, x) => x.sb, String, 1], ['BB', (t, x) => x.bb, String, 1], ['SO', (t, x) => x.k, String, -1]];
-  const P = [['RA/G', (t, x) => x.ra / x.g, f2, -1], ['ERA', (t, x) => x.ra * 27 / Math.max(1, x.outs), f2, -1], ['Opp AVG', (t, x) => x.ph / Math.max(1, x.pbf - x.pbb), f3, -1], ['K/9', (t, x) => x.pk * 27 / Math.max(1, x.outs), f1, 1],
+  const P = [['RA/G', (t, x) => x.ra / x.g, f2, -1], ['ERA', (t, x) => (x.er != null ? x.er : x.ra) * 27 / Math.max(1, x.outs), f2, -1], ['Opp AVG', (t, x) => x.ph / Math.max(1, x.pbf - x.pbb), f3, -1], ['K/9', (t, x) => x.pk * 27 / Math.max(1, x.outs), f1, 1],
     ['BB/9', (t, x) => x.pbb * 27 / Math.max(1, x.outs), f1, -1], ['HR allowed', (t, x) => x.phr, String, -1], ['Fielding', (t, x) => x.fs / Math.max(1, x.fo), f3, 1]];
   const best = cols => cols.map(c => { if (!c[3]) return null; const v = ts.map(([t, x]) => c[1](t, x)); return c[3] > 0 ? Math.max(...v) : Math.min(...v); });
   const tbl = (cols, title) => { const bs = best(cols); return `<div class="card"><h3>${title}</h3><div style="overflow-x:auto"><table class="t tstat"><thead><tr><th class="l">Team</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${ts.map(([t, x]) => `<tr class="${t === L.human ? 'me' : ''}"><td class="l">${TN(t)}</td>${cols.map((c, j) => { const v = c[1](t, x); return `<td class="${bs[j] != null && v === bs[j] ? 'best' : ''}">${c[2] ? c[2](v) : v}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`; };
   // 球隊風格：各項排前段（12 隊排前 3、6 隊排前 2）就掛標籤
   const top = N >= 10 ? 3 : 2, rk = (f, hi) => { const o = ts.slice().sort((a, b) => hi ? f(b[1]) - f(a[1]) : f(a[1]) - f(b[1])).map(([t]) => t); return t => o.indexOf(t) < top; };
   const tags = [['💣 Power', rk(x => x.hr / x.g, 1)], ['🎯 Contact', rk(x => x.h / x.ab, 1)], ['👀 Patience', rk(x => x.bb / x.g, 1)], ['🏃 Speed', rk(x => x.sb / x.g, 1)],
-    ['🛡️ Pitching', rk(x => x.ra * 27 / Math.max(1, x.outs), 0)], ['🔥 Strikeouts', rk(x => x.pk / Math.max(1, x.outs), 1)], ['🎯 Control', rk(x => x.pbb / Math.max(1, x.outs), 0)], ['🧤 Defense', rk(x => x.fs / Math.max(1, x.fo), 1)]];
+    ['🛡️ Pitching', rk(x => (x.er != null ? x.er : x.ra) * 27 / Math.max(1, x.outs), 0)], ['🔥 Strikeouts', rk(x => x.pk / Math.max(1, x.outs), 1)], ['🎯 Control', rk(x => x.pbb / Math.max(1, x.outs), 0)], ['🧤 Defense', rk(x => x.fs / Math.max(1, x.fo), 1)]];
   const style = `<div class="card"><h3>Team style</h3><p class="mute" style="margin:0 0 8px">A team gets a tag for each category where it ranks in the top ${top} of the league.</p><div class="tsty">${ts.map(([t]) => { const tg = tags.filter(([, f]) => f(t)).map(([l]) => `<span class="tag">${l}</span>`).join(' '); return `<div class="${t === L.human ? 'me' : ''}"><b>${TN(t)}</b><span>${tg || '<span class="mute">Middle of the pack everywhere: balanced</span>'}</span></div>`; }).join('')}</div></div>`;
   return `${style}${tbl(B, '🏏 Team hitting')}${tbl(P, '⚾ Team pitching and defense')}<p class="mute">Regular season only; the best number in each column is gold and your team is highlighted. Fielding = (catches and putouts + throwing duels won) ÷ (fielding chances + throwing duels).${L.tstatApx ? 'Team stats did not exist when this season started, so earlier games are added up by each player current team; traded players count for their new team. From next season on the numbers are exact.' : ''}</p>`;
 }
@@ -1559,7 +1560,7 @@ function fullStats(kind) {
     ['slg', 'SLG', x => x.ab ? (x.h + (x.d || 0) + 3 * x.hr) / x.ab : 0, f3], ['ops', 'OPS', x => (x.ab + (x.bb || 0) ? (x.h + (x.bb || 0)) / (x.ab + (x.bb || 0)) : 0) + (x.ab ? (x.h + (x.d || 0) + 3 * x.hr) / x.ab : 0), f3]]
     : [['g', 'G', x => x.g || 0], ['w', 'W', x => x.w || 0], ['l', 'L', x => x.l || 0], ['sv', 'SV', x => x.sv || 0], ['hd', 'LR', x => x.hd || 0], ['outs', 'IP', x => x.outs, ip],
     ['h', 'H', x => x.h || 0], ['r', 'R', x => x.r], ['bb', 'BB', x => x.bb || 0], ['k', 'K', x => x.k || 0],
-    ['era', 'ERA', x => x.outs ? x.r * 27 / x.outs : 99, v => v === 99 ? '—' : v.toFixed(2)], ['whip', 'WHIP', x => x.outs ? ((x.h || 0) + (x.bb || 0)) * 3 / x.outs : 99, v => v === 99 ? '—' : v.toFixed(2)], ['k9', 'K/9', x => x.outs ? (x.k || 0) * 27 / x.outs : 0, v => v.toFixed(1)]];
+    ['era', 'ERA', x => x.outs ? E.ern(x) * 27 / x.outs : 99, v => v === 99 ? '—' : v.toFixed(2)], ['whip', 'WHIP', x => x.outs ? ((x.h || 0) + (x.bb || 0)) * 3 / x.outs : 99, v => v === 99 ? '—' : v.toFixed(2)], ['k9', 'K/9', x => x.outs ? (x.k || 0) * 27 / x.outs : 0, v => v.toFixed(1)]];
   const qual = kind === 'F' ? x => x.ab + (x.bb || 0) >= games * 2.5 : x => x.outs >= games * 3;
   let rows = Object.entries(L.stats).filter(([id, x]) => L.pl[id] && L.pl[id].kind === kind && (kind === 'F' ? x.ab != null && x.ab > 0 : x.outs > 0));
   if (G.stmine) rows = rows.filter(([id]) => L.own[id] === me);
@@ -1590,7 +1591,7 @@ function vSStats() {
   const hist = L.hist.length ? `<div class="card"><h3>Past champions</h3>${L.hist.map(h => `<div>Season ${h.year}: 🏆 ${TN(h.champ)} · runner-up ${TN(h.runner)} · best record ${TN(h.best)}</div>`).join('')}</div>` : '';
   const leaders = `${list(bat, x => x.h / x.ab, x => (x.h / x.ab).toFixed(3).replace(/^0/, ''), 'AVG')}${list(S0.filter(([id]) => L.pl[id].kind === 'F'), x => x.hr, x => x.hr, 'HR')}
   ${list(S0.filter(([id]) => L.pl[id].kind === 'F'), x => x.rbi, x => x.rbi, 'RBI')}${list(S0.filter(([id]) => L.pl[id].kind === 'F'), x => x.sb, x => x.sb, 'Steals')}
-  ${list(pit, x => x.r * 27 / x.outs, x => (x.r * 27 / x.outs).toFixed(2), 'ERA', true)}${list(S0.filter(([id]) => L.pl[id].kind === 'P'), x => x.w || 0, x => x.w || 0, 'Wins')}
+  ${list(pit, x => E.ern(x) * 27 / x.outs, x => (E.ern(x) * 27 / x.outs).toFixed(2), 'ERA', true)}${list(S0.filter(([id]) => L.pl[id].kind === 'P'), x => x.w || 0, x => x.w || 0, 'Wins')}
   ${list(S0.filter(([id]) => L.pl[id].kind === 'P'), x => x.k || 0, x => x.k || 0, 'K')}${list(S0.filter(([id, x]) => L.pl[id].kind === 'P' && x.sv), x => x.sv, x => x.sv, 'SV')}
   ${list(S0.filter(([id, x]) => L.pl[id].kind === 'P' && x.hd), x => x.hd, x => x.hd, 'LR')}`;
   if (S.DIVS) return `${nav}<div class="grid2">${divTables()}</div>${hist}<div class="grid2" style="align-content:start;margin-top:12px">${leaders}</div>`;
@@ -1611,7 +1612,7 @@ function vSOff() {
     const line = S.capOf(L.year + 1), cap = S.LUX ? Math.round(line * S.LUX.hard) : line, pay = S.payroll(L, t), R = L.off.raises || {}, ntax = S.LUX ? S.luxTaxLine(line, pay) : 0;   // 豪華稅：下一季硬上限才擋，超過稅線只是要繳稅
     const rows = T.roster.slice().sort((a, b) => (R[b] ? R[b].to - R[b].from : 0) - (R[a] ? R[a].to - R[a].from : 0)).map(id => {
       const p = L.pl[id], r = R[id], st0 = L.stats[id];
-      const perf = p.kind === 'F' ? (st0 && st0.ab ? `${(st0.h / st0.ab).toFixed(3).replace(/^0/, '')}・${st0.hr} HR` : '—') : (st0 && st0.outs ? `${st0.w || 0}-${st0.l || 0} L · ${(st0.r * 27 / st0.outs).toFixed(2)}` : '—');
+      const perf = p.kind === 'F' ? (st0 && st0.ab ? `${(st0.h / st0.ab).toFixed(3).replace(/^0/, '')}・${st0.hr} HR` : '—') : (st0 && st0.outs ? `${st0.w || 0}-${st0.l || 0} L · ${(E.ern(st0) * 27 / st0.outs).toFixed(2)}` : '—');
       const d = r ? r.to - r.from : 0;
       return prow(p, { wide: true, sta: p.kind === 'P' ? p.mx : null, price: r ? `${r.from} → <b class="${d > 0 ? 'neg' : d < 0 ? 'pos' : ''}">${$M(r.to)}</b>` : `${$M(L.sal[id])}`,
         ex: `<span>Season ${perf}</span>${r ? `<span class="${d > 0 ? 'neg' : d < 0 ? 'pos' : 'mute'}">${r.pct > 0 ? '+' : ''}${r.pct}%</span><span class="mute sm">${esc(r.why.join(', ') || 'average season, no change')}</span>` : '<span class="mute">new</span>'}`,
@@ -1717,7 +1718,7 @@ function seasonClick(a, v) {
     case 'trclear': if (G.tr) { G.tr.give = []; G.tr.get = []; G.tr.cash = 0; } render(); return true;
     case 'tvt': G.tv.t = v; render(); return true;
     case 'tvk': G.tv.k = v; G.tv.s = 'tal'; G.tv.asc = false; render(); return true;
-    case 'tvsort': if (G.tv.s === v) G.tv.asc = !G.tv.asc; else { G.tv.s = v; G.tv.asc = ['age', 'era', 'whip', 'sal'].includes(v); } render(); return true;
+    case 'tvsort': if (G.tv.s === v) G.tv.asc = !G.tv.asc; else { G.tv.s = v; G.tv.asc = ['age', 'era', 'whip', 'sal', 'er'].includes(v); } render(); return true;
     case 'tvadd': {   // 從一覽表直接加入交易
       const L = G.L, t = L.own[v], me = L.human;
       if (t == null || !S.tradeOpen(L)) return true;
@@ -1746,7 +1747,7 @@ function seasonClick(a, v) {
     case 'sdautoall': { let k = 0; while (L.phase === 'draft' && k++ < 3000) S.cpuDraftStep(L); runCpuDraft(); return true; }
     case 'sdpass': if (S.draftPass(L, t)) runCpuDraft(); else toast(`You need at least ${S.MINF} position players (including a catcher) and ${S.MINP} pitchers to finish`); return true;
     case 'ssim': simUntil(v); return true;
-    case 'ssave': { if (svSafe(MS_KEY, ckSnap(G.L))) toast('Saved'); else toast('⚠️ Manual save failed: your browser is out of storage space. Export a copy from Back up saves'); render(); return true; }
+    case 'ssave': { try { sv(MS_KEY, ckSnap(G.L)); toast('Saved'); } catch (e) { toast('Save failed: browser storage is full'); } render(); return true; }
     case 'sload': { if (G.ckAsk !== v) { G.ckAsk = v; render(); return true; } const x = v === 'm' ? ld(MS_KEY) : (ld(CK_KEY) || [])[+v.slice(1)]; ckLoad(x); return true; }
     case 'sscout': {
       const L = G.L, me = L.human, f = G.scf;
@@ -1849,11 +1850,12 @@ function pump() {
   if (e) G.seen = s.evn;
   G.view = s.phase === 'final' ? 'final' : s.phase === 'play' ? 'play' : (s.phase === 'draft' && G.view === 'play') ? 'play' : s.phase;   // 打完半局要進選秀：停在比賽畫面，等玩家按「進入選秀」
   render(); save();
-  if (s.phase === 'draft' && G.view === 'play') return;
-  if (s.rev) {   // 挑戰判決視窗：電腦是被判輸的一方就自己決定，玩家則等按鈕
+  if (s.rev) {   // 挑戰判決視窗：電腦是被判輸的一方就自己決定，玩家則等按鈕（要先於「進入選秀」：第三個出局被挑戰時，判決還沒定就不能進選秀）
     if (!s.human[s.rev.loser]) { G.busy = true; setTimeout(() => { G.busy = false; if (G.paused || G.s !== s) return; const r = E.cpuReview(s); if (r && r.flip) G.seen = r.from; pump(); }, fast() ? 300 : 900); }
     return;
   }
+  if (s.phase === 'draft' && G.view === 'play') return;
+  if (s.phase === 'final' && PVPG) { pvpUpload(); return; }
   if (s.phase === 'final') { if (!G.recorded && s.notes.some(n => n.k === 'walkoff')) window.YQA.cheer('Walk-off!', 3); record(); return; }
   const P = s.pending;
   const waitPitch = P && P.type === 'offense' && !s.human[P.team] && s.human[E.defT(s)] && !G.pitchReady;
@@ -1863,7 +1865,7 @@ function pump() {
     setTimeout(() => { G.busy = false; if (G.paused || G.s !== s) return; E.cpuStep(s); pump(); }, P.type === 'draft' ? (fast() ? 120 : 450) : P.type === 'coin' ? 1200 : (fast() ? 200 : 700));
   }
 }
-function save() { if (G.s && G.s.season) { if (G.L) { G.L.manual = G.s; saveL(); } return; } if (G.s && G.s.phase !== 'final') sv('yqm2_save', G.s); else sv('yqm2_save', null); }
+function save() { if (PVPG) return pvpSave(); if (G.s && G.s.season) { if (G.L) { G.L.manual = G.s; saveL(); } return; } if (G.s && G.s.phase !== 'final') sv('yqm2_save', G.s); else sv('yqm2_save', null); }
 
 /* ---------- 開始比賽 ---------- */
 /* 流量統計（自架網站用 GoatCounter；在 Claude 上沒有載入就不做事） */
@@ -1999,6 +2001,7 @@ app.addEventListener('click', ev => {
   if (skipClick) { skipClick = false; return; }
   const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return;
   const a = b.dataset.act, v = b.dataset.v, s = G.s;
+  if (PVPG && pvpClick(a, v)) return;
   if (seasonClick(a, v)) return;
   switch (a) {
     case 'home': window.YQA.stop(); G.paused = true; if (G.s && G.s.season) { G.s = null; G.view = G.L ? 'season' : 'home'; G.sv = 'hub'; G.modal = null; render(); break; } if (G.s && G.s.phase !== 'final') G.saved = G.s; G.view = 'home'; G.modal = null; render(); break;
@@ -2140,8 +2143,85 @@ app.addEventListener('submit', ev => {
 window.addEventListener('error', e => { G.lastErr = String((e && (e.message || e.error)) || 'Unknown error').slice(0, 300) + (e && e.filename ? ` @${String(e.filename).split('/').pop()}:${e.lineno}` : ''); if (!G.modal) { G.modal = { kind: 'bug' }; try { render(); } catch (x) { } } });
 window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if (r && /db|permission|network/i.test(String(r))) return; });
 
+/* ---------- PVP 比賽頁（pvpgame.html，2026/12/11 主動挑戰制） ----------
+   從 PVP 頁按「挑戰」後，後台發的比賽資料存在 localStorage 的 pvp_match。這裡用同一個種子建好比賽，玩家指揮自己那一隊，對手由地獄電腦代管。
+   玩家的每個操作（和電腦的每一步）都照順序記在 log：打完傳給後台，後台用同樣的種子重播核對（防作弊），所以這頁不能直接改比賽狀態，只能透過引擎的函式。
+   中途重新整理：用 log 從頭重播一次就回到原本的局面。比賽中每分鐘回報一次，超過 15 分鐘沒回報後台會判棄權。 */
+const PVPG = !!window.YQ_PVPGAME;
+const PVP_LOGW = { act: 'act', cpuStep: 'cpu', cpuReview: 'cpu', review: 'review', noReview: 'norev', ibb: 'ibb', setFocus: 'focus', setAlign: 'align', changePitcher: 'chp', warmUp: 'warm', sitDown: 'sit', posPitch: 'pp', substitute: 'sub', swapPositions: 'swap' };
+let PVP_DEPTH = 0;
+function pvpWrap() {
+  for (const [fn, op] of Object.entries(PVP_LOGW)) {
+    const orig = E[fn]; if (typeof orig !== 'function' || orig._pvp) continue;
+    const w = function (s0, ...args) {
+      const top = PVP_DEPTH === 0 && G.pvp && !G.pvp.mute && s0 === G.s;
+      PVP_DEPTH++; let ret; try { ret = orig.call(this, s0, ...args); } finally { PVP_DEPTH--; }
+      if (top && ret !== false && ret !== null && !(op === 'cpu' && fn === 'cpuStep' && ret !== true)) {
+        const t = args[0];
+        if (['chp', 'warm', 'sit', 'pp', 'sub', 'swap', 'align'].includes(op) && t !== G.pvp.side) return ret;   // 只記自己那一隊
+        const rec = op === 'act' ? ['act', args[0]] : op === 'align' ? ['align', args[1], args[2]] : op === 'chp' || op === 'warm' || op === 'sit' || op === 'pp' ? [op, args[1]] : op === 'sub' || op === 'swap' ? [op, args[1], args[2]] : [op];
+        G.pvp.log.push(rec); pvpSave();
+      }
+      return ret;
+    };
+    w._pvp = true; E[fn] = w;
+  }
+}
+function pvpSave() { if (G.pvp && !G.pvp.done) sv('pvp_game', { id: G.pvp.m.id, log: G.pvp.log }); }
+function pvpHB() { const P = G.pvp; if (!P || P.done || !G.s || G.s.phase === 'final') return; fetch(`${window.YQPVP.PVP.API}?a=hb&id=${encodeURIComponent(P.m.id)}&tok=${encodeURIComponent(P.m.tok || '')}`).then(r => r.json()).then(r => { if (r && r.ok === false && !P.done) { P.lost = true; render(); } }).catch(() => { }); }
+function pvpBoot() {
+  const m = ld('pvp_match');
+  const fail = msg => { app.innerHTML = `<div class="card" style="margin:20px auto;max-width:560px"><h2>PVP game</h2><p>${esc(msg)}</p><a class="btn go" href="pvp.html">Back to PVP</a></div>`; };
+  if (!m || !m.me || !m.opp) return fail('No game to play. Go back to the PVP page and press Challenge.');
+  if (m.ver !== window.YQPVP.PVP.VER) return fail('This page is out of date. Go back to the PVP page, reload it and challenge again.');
+  const X = m.side === 0 ? m.me : m.opp, Y = m.side === 0 ? m.opp : m.me;
+  const R = S.pvpSetup(JSON.stringify(S.pvpTemplate()), X, Y, m.seed, [m.side === 0, m.side === 1]);
+  G.L = R.L; G.pvp = { m, side: m.side, log: [], mute: true };
+  pvpWrap();
+  const sv0 = ld('pvp_game');
+  if (sv0 && sv0.id === m.id && Array.isArray(sv0.log)) {   // 重新整理：照紀錄重播回原本的局面
+    for (const op of sv0.log) { const e = S.pvpStep(R.s, m.side, op); if (e) break; G.pvp.log.push(op); }
+  }
+  G.pvp.mute = false;
+  G.s = R.s; G.seen = G.pvp.log.length ? G.s.evn : 0; G.cur = null; G.recorded = true; G.modal = null; G.paused = false; G.view = 'play';
+  pvpSave(); render(); pump();
+  pvpHB(); setInterval(pvpHB, 60000);
+}
+function pvpStatus() {
+  const P = G.pvp; if (!P) return '';
+  if (P.done) { const r = P.res || {}; return `<div class="card"><h3>✅ Result uploaded</h3><p>${r.rev != null ? `Gate revenue ${$M(r.rev)}, salary −${$M(r.pay)}. ` : ''}cash ${P.cash != null ? $M(Math.round(P.cash)) : ''}</p><div class="row"><a class="btn go" href="pvp.html">Back to PVP</a></div></div>`; }
+  if (P.err) return `<div class="card"><h3 class="tired">Upload failed</h3><p>${esc(P.err)}</p><div class="row"><button class="go" data-act="pvpup">Try again</button><a class="btn" href="pvp.html">Back to PVP</a></div></div>`;
+  return '<div class="card"><p class="mute">Uploading the result, the server is checking it…</p></div>';
+}
+async function pvpUpload() {
+  const P = G.pvp; if (!P || P.done || P.up) return; P.up = true; P.err = ''; render();
+  try {
+    const a = P.m.auth || ld('pvp_auth') || {};
+    const r = await (await fetch(window.YQPVP.PVP.API, { method: 'POST', body: JSON.stringify({ a: 'finish', name: a.name, pw: a.pw, id: P.m.id, log: P.log }) })).json();
+    if (r.ok) { P.done = true; P.res = r.result; P.cash = r.team && r.team.cash; sv('pvp_game', null); sv('pvp_match', null); }
+    else P.err = r.err || 'No response from the server';
+  } catch (e) { P.err = 'Connection failed (' + e.message + '). The game record is still on this device, you can try again'; }
+  P.up = false; render();
+}
+function pvpClick(a, v) {
+  const P = G.pvp, s = G.s;
+  switch (a) {
+    case 'home': if (s && s.phase !== 'final' && !window.confirm(`The game is not over. If you do not come back within ${window.YQPVP.PVP.HB_MIN} minutes it counts as a forfeit (a loss and a fine of ${$M(window.YQPVP.PVP.FORFEIT)}). Leave anyway?`)) return true; location.href = 'pvp.html'; return true;
+    case 'pvpup': pvpUpload(); return true;
+    case 'pcancel': toast('Warm-ups cannot be undone in PVP games (just close the pitching window)'); return true;
+    case 'pvpauto': {
+      if (!P || !s || s.phase === 'final' || G.busy) return true;
+      if (!window.confirm('Let the computer (Hell level) play out the rest of the game? You will not be able to manage it after that.')) return true;
+      window.YQA.stop();
+      P.log.push(['auto']); P.mute = true; try { s.human[P.side] = false; S.simGame(s); } finally { P.mute = false; }
+      pvpSave(); G.seen = s.evn; G.cur = null; G.view = 'final'; render(); pump(); return true; }
+  }
+  return false;
+}
+
 /* ---------- 啟動 ---------- */
 function start(data) {
+  if (PVPG) return pvpBoot();
   G.L = loadL(); G.sf = { kind: 'F', pos: 'all', sort: 'sc' }; G.sv = 'hub';
   if (ld('yqm_goseason')) { sv('yqm_goseason', null); if (!(data && data.s)) { G.L0 = G.L; G.view = 'season'; if (G.L && G.L.phase === 'draft') { render(); runCpuDraft(); return; } render(); return; } }   // 剛換完聯盟：直接回到季賽
   if (data && data.s && data.s.season && G.L) S.applyGameSta(data.s);
