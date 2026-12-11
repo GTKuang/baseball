@@ -38,7 +38,7 @@ function bar1(e, anim, T) {
   const oz = e.d1 > 100 && tb[e.zone] ? tb[e.zone] : null;   // 超過 100：游標停在隨機抽到的外野區
   const x = e.d1 <= 0 ? 0 : oz ? (oz[0] + oz[1]) / 2 - 0.5 : e.d1 > 100 ? 100 : e.d1 - 0.5;
   const zone = e.d1 <= 0 ? '≤ 0：三振' : e.zone === 'K' ? '三振區' : e.zone === 'BB' ? '四壞區' : e.over100 ? `超過 100 → 隨機飛向${esc(posName(e.zone))}，第二顆 +${e.over100}` : `${esc(posName(e.zone))}區`;
-  return `<div class="dbar"><div class="tk"><b id="tk1">${anim ? '--' : e.d1}</b><small>骰 ${e.r1} −控 ${e.ctl} +技 ${e.sk}${e.power ? '（強振 −15）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −2）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk1">${anim ? '--' : e.d1}</b><small>${e.flat ? `骰 ${e.r1}（野手投球：平骰，不加減）` : `骰 ${e.r1} −控 ${e.ctl} +技 ${e.sk}${e.power ? '（強振 −15）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −2）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}`}</small></div>
   <div class="strip">${segs}${e.d1 > 100 ? '<span class="ovr">→</span>' : ''}${cursor(x, L.t1 * T, (L.c1 - L.t1) * T, anim)}</div>
   <div class="zl${anim ? ' fade' : ''}" style="animation-delay:${L.c1 * T}s">${zone}</div></div>`;
 }
@@ -54,7 +54,7 @@ function bar2(e, anim, T) {
   segs += seg(100, 100, '#f2d06b', '');
   const x = cl(e.d2, 0, 100) - (e.d2 >= 1 && e.d2 <= 100 ? 0.5 : 0);
   const out = ['GO', 'FLY', 'POP'].includes(e.res);
-  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? '骰到 100！不扣球威' : `骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}`}${e.power ? '（強振 +12）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −4）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
+  return `<div class="dbar"><div class="tk"><b id="tk2">${anim ? '--' : e.d2}</b><small>${e.nat ? '骰到 100！不扣球威' : e.flat ? `骰 ${e.r2}（野手投球：平骰，不加減）` : `骰 ${e.r2} −威 ${e.vel} +力 ${e.pw}`}${e.power ? '（強振 +12）' : e.grind ? '（干擾 −10）' : e.hnr ? '（打帶跑 −4）' : ''}${e.focus ? '（專注 +2）' : ''}${e.hurt ? '（帶傷 −5）' : ''}${e.phurt ? '（投手帶傷 −3）' : ''}${e.cold ? '（投手還沒熱開 −5）' : ''}${e.extra ? ' +' + e.extra : ''}</small></div>
   <div class="strip">${segs}<span class="hr100">${e.pos === 'C' ? '一安' : inf ? '二安' : 'HR'}</span>${cursor(x, L.t2 * T, (L.c2 - L.t2) * T, anim)}</div>
   <div class="zl${anim ? ' fade' : ''} ${out ? 'bad' : 'good'}" style="animation-delay:${L.c2 * T}s">${e.nat ? (e.pos === 'C' ? '骰到 100：沿邊線滾出的一壘安打' : inf ? '骰到 100：強勁穿越的二壘安打' : '骰到 100：飛出全壘打牆') : e.d2 <= 0 ? '被球威壓制' : e.d2 >= 100 ? (e.pos === 'C' ? '沿邊線滾出' : inf ? '強勁穿越' : '飛出全壘打牆') : e.d2 < e.lo ? '落在守備範圍前方' : e.d2 > e.hi ? '超過守備範圍' : '在守備範圍內'}</div>${e.ev != null ? `<div class="zl${anim ? ' fade' : ''} ${e.err ? 'good' : 'bad'}" style="animation-delay:${(L.c2 + 0.3) * T}s">失誤骰 ${e.er1} ≤ 失誤值 ${e.ev}：${esc(e.efn || '')} 失誤${e.scoop ? `・一壘手救球骰 ${e.scoop.roll}（範圍 ${e.scoop.lo}–${e.scoop.hi}）${e.scoop.ok ? '救起來，出局！' : '沒救到'}` : ''}</div>` : ''}</div>`;
 }

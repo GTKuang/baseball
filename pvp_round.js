@@ -14,7 +14,7 @@ const PVP = {
   FORFEIT: 50,              // 棄權罰金
   LOG_N: 30,
   MIN_P: 11,                // 投手至少 11 人
-  VER: 2,                   // 規則版本：網頁和後台不一致時請玩家重新整理
+  VER: 3,                   // 規則版本（3：2026/12/11 球員池擴充）：網頁和後台不一致時請玩家重新整理
   API: 'https://script.google.com/macros/s/AKfycbx4aikW5BECoyo9dvGVeNmxsWjGNCmh0ZZ8oqYhPRxoqnNK8BoVyHRTa0BcdOo9v-oU/exec'   // 後台網址（部署新版本時網址不變）
 };
 const r1 = v => Math.round(v * 10) / 10;
