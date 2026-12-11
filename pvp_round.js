@@ -7,7 +7,7 @@ const PVP = {
   REV_K: 0.7,               // 比賽收入打七折（不讓玩家太有錢：平均每場小賺，輸多了會慢慢虧）
   DAY_MIN: 15, WEEK_MIN: 60, // 日冠軍、週冠軍最低場數
   DAY_BONUS: 150, WEEK_BONUS: 600,
-  IDLE_DAYS: 3,             // 幾天沒上線就暫停出賽
+  IDLE_DAYS: 2,             // 幾天沒上線就暫停出賽（登入「我的球隊」、上傳、暫停／恢復都算上線）
   LOG_N: 30,
   MIN_P: 11                 // PVP 投手至少 11 人：一小時一場，投手太少會全部累垮，只能派野手上去投
 };
@@ -57,7 +57,13 @@ function runRound(state, S, tplJSON, now) {
     fill(p => p.kind === 'P', PVP.MIN_P);
     if (got.length) addNews(state, `🧢 ${T.name} 人數不足，系統自動補進最低薪的球員：${got.join('、')}`, now);
   }
-  const act = Object.values(state.teams).filter(T => T.alive && !T.paused && T.roster && T.roster.length && now - (T.seen || 0) < PVP.IDLE_DAYS * 86400e3);
+  for (const T of Object.values(state.teams)) if (T.alive && !T.house) {   // 閒置：超過 IDLE_DAYS 天沒上線就不排比賽；狀態改變時發聯盟消息
+    const idle = now - (T.seen || 0) >= PVP.IDLE_DAYS * 86400e3;
+    if (idle && !T.idle) addNews(state, `💤 ${T.name} 超過 ${PVP.IDLE_DAYS} 天沒上線，暫停出賽（登入「我的球隊」就會恢復）`, now);
+    if (!idle && T.idle) addNews(state, `👋 ${T.name} 回來了，恢復出賽`, now);
+    T.idle = idle;
+  }
+  const act = Object.values(state.teams).filter(T => T.alive && !T.paused && !T.idle && T.roster && T.roster.length);
   for (let i = act.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [act[i], act[j]] = [act[j], act[i]]; }
   if (act.length % 2 && state.house) act.push(state.house);
   const out = [];
@@ -71,7 +77,7 @@ function runRound(state, S, tplJSON, now) {
       if (!Z.house) { addRec(state.day, Z.key, g.sc, me); addRec(state.week, Z.key, g.sc, me); }
       (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win: g.w === me, inn: g.inn, rev: inc, head: g.head, body: g.body, line: g.line, sp: g.sp, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
       if (Z.log.length > PVP.LOG_N) Z.log.length = PVP.LOG_N;
-      if (Z.g % S.WEEK === 0) { const mp = S.pvpPayroll(tpl, Z), pay = r1(mp / 4 + S.luxTaxLine(S.capOf(1), mp) / 4); Z.cash = r1(Z.cash - pay); Z.log[0].pay = pay; }   // 每 WEEK 場發一次週薪（月薪的 1/4），超過稅線另繳豪華稅（月稅的 1/4）
+      { const mp = S.pvpPayroll(tpl, Z), pay = r1((mp + S.luxTaxLine(S.capOf(1), mp)) / (4 * S.WEEK)); Z.cash = r1(Z.cash - pay); Z.log[0].pay = pay; }   // 12/11：改成每場都發日薪（月薪＋豪華稅 ÷ 一個月的場數），總額跟週薪一樣，但不會一次被扣一大筆
       if (Z.house) Z.cash = Math.max(Z.cash, 1000);   // 電腦隊不會破產
       else if (Z.cash < 0 && Z.alive) { Z.alive = false; Z.out = now; addNews(state, `💸 ${Z.name} 資金用盡，淘汰出局（${Z.w} 勝 ${Z.l} 敗）`, now); }
     });

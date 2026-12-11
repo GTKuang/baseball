@@ -71,7 +71,7 @@ function rosterTable(ids, me, mark) {
 }
 function rules() {
   return `<div class="card notice"><b>🧪 測試版</b>：規則還在調整，資料可能會重置，請多包涵。<br>
-  <span class="mute">玩法：用 ${BUDGET} 萬月薪預算從夢幻台灣大聯盟 698 位歷代球星選秀組隊（同一位球員可以被很多隊選走），開場現金 ${P.PVP.START_CASH} 萬。每小時整點自動跟其他玩家的球隊打一場（電腦代你指揮，地獄等級的頭腦），照季賽規則：每場有收入、每 ${S.WEEK} 場發一次週薪、投手體力每天回復、會受傷、手感會起伏。兩場之間可以補進 1 位球員。現金變負就淘汰。每天、每週勝率第一名有獎金（日冠軍至少 ${P.PVP.DAY_MIN} 場、週冠軍至少 ${P.PVP.WEEK_MIN} 場；勝率相同比場數，再比得失分差）。睡覺時可以暫停出賽。</span></div>`;
+  <span class="mute">玩法：用 ${BUDGET} 萬月薪預算從夢幻台灣大聯盟 698 位歷代球星選秀組隊（同一位球員可以被很多隊選走），開場現金 ${P.PVP.START_CASH} 萬。每小時整點自動跟其他玩家的球隊打一場（電腦代你指揮，地獄等級的頭腦），照季賽規則：每場有收入、每場發日薪、投手體力每天回復、會受傷、手感會起伏（剛加入的球員手感高低和走向都隨機）。建議至少選 4～5 位先發投手，輪值才撐得住。兩場之間可以補進 1 位球員。現金變負就淘汰。每天、每週勝率第一名有獎金（日冠軍至少 ${P.PVP.DAY_MIN} 場、週冠軍至少 ${P.PVP.WEEK_MIN} 場；勝率相同比場數，再比得失分差）。睡覺時可以暫停出賽；超過 ${P.PVP.IDLE_DAYS} 天沒登入會自動停賽。</span></div>`;
 }
 
 /* ---------- 畫面 ---------- */
@@ -83,7 +83,7 @@ function vBoard() {
   const all = b.teams.slice().sort((a, c) => (c.alive - a.alive) || (c.w / Math.max(1, c.w + c.l)) - (a.w / Math.max(1, a.w + a.l)) || c.g - a.g);
   return `<div class="card"><h2>🏅 今日戰績（${b.day ? b.day.id : ''}）</h2>${recT(b.day && b.day.rec, P.PVP.DAY_MIN)}</div>
   <div class="card"><h2>🏆 本週戰績（${b.week ? b.week.id : ''} 起）</h2>${recT(b.week && b.week.rec, P.PVP.WEEK_MIN)}</div>
-  <div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${!t.alive ? '💸 淘汰' : t.paused ? '😴 暫停' : '⚾ 出賽中'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>
+  <div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${!t.alive ? '💸 淘汰' : t.paused ? '😴 暫停' : t.idle ? `💤 閒置（${P.PVP.IDLE_DAYS} 天沒上線）` : '⚾ 出賽中'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>
   <div class="card"><h2>👑 歷屆冠軍</h2>${(b.champs || []).length ? b.champs.map(c => `<div>${c.kind === 'day' ? '🏅 日冠軍' : '🏆 週冠軍'} ${esc(c.id)}：<b>${esc(c.name)}</b>（${c.w} 勝 ${c.l} 敗，獎金 ${c.bonus} 萬）</div>`).join('') : '<p class="mute">還沒有冠軍</p>'}</div>
   <div class="card"><h2>📰 聯盟消息</h2>${(b.news || []).map(n => `<div>${esc(n.t)} <span class="mute">${new Date(n.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') || '<p class="mute">還沒有消息</p>'}</div>
   <p class="mute">已經打了 ${b.rounds} 輪${b.last ? `・上一輪 ${new Date(b.last).toLocaleString('zh-TW')}` : ''}</p>`;
@@ -115,7 +115,7 @@ function vMe() {
   return `<div class="card"><h2>${esc(T.name)} ${!T.alive ? '💸 已淘汰' : T.paused ? '😴 暫停出賽中' : '⚾ 出賽中'}</h2>
     <div class="row"><b>${T.w || 0} 勝 ${T.l || 0} 敗</b>（勝率 ${pct(T.w || 0, T.l || 0)}）・得 ${T.rs || 0} 失 ${T.ra || 0}・現金 <b>${Math.round(T.cash)}</b> 萬・月薪 ${p0} 萬（稅線 ${LINE}、硬上限 ${HARD}）</div>
     <div class="row">${T.alive ? `<button class="${T.paused ? 'go' : 'warn'}" data-a="pause">${T.paused ? '▶ 恢復出賽' : '😴 暫停出賽'}</button>` : ''}<button data-a="logout">登出</button><button class="warn" data-a="disband">解散球隊、重新選秀</button></div>
-    <p class="mute">每 ${S.WEEK} 場發一次週薪（月薪的 1/4${lux ? `，另繳豪華稅每月 ${lux} 萬的 1/4` : ''}）。已打 ${T.g || 0} 場，${T.g ? `再 ${S.WEEK - (T.g % S.WEEK)} 場發薪` : ''}。</p></div>
+    <p class="mute">每場比賽後發日薪：每場約 ${r1((p0 + S.luxTaxLine(LINE, p0)) / (4 * S.WEEK))} 萬（月薪${lux ? '＋豪華稅' : ''} ÷ ${4 * S.WEEK} 場）。已打 ${T.g || 0} 場。<br>⚠️ 超過 ${P.PVP.IDLE_DAYS} 天沒登入「我的球隊」會自動停賽，登入就恢復。</p></div>
   ${T.alive ? `<div class="card"><h2>名單調度</h2>
     <p class="mute">投手少於 ${P.PVP.MIN_P} 人、野手少於 ${S.MINF} 人或沒有捕手時，下一輪開打前系統會自動補進最低薪的球員，之後你可以自己換掉。兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>這一小時已經補過了</b>）' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
     ${rosterTable(ed, T, 'rel')}
@@ -133,10 +133,12 @@ function vDraft() {
   if (nP < P.PVP.MIN_P) why.push(`投手還差 ${P.PVP.MIN_P - nP} 人（每小時一場，投手太少會累垮）`);
   if (ids.length > S.MAXT) why.push(`總人數超過 ${S.MAXT} 人`);
   if (!hasC) why.push('至少要有一位捕手');
+  const nSP = ids.filter(id => PLX[id].kind === 'P' && PLX[id].role === '先發').length;
   const ok = !why.length;
   return `<div class="card"><h2>🆕 報名選秀</h2>
+    ${ids.length && nSP < 4 ? `<p class="err">💡 先發投手只有 ${nSP} 位，建議至少選 4 位（最好 5 位），不然輪值撐不住、投手會累垮</p>` : ''}
     ${p > BUDGET ? `<p class="err">⚠️ 超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員才能報名</p>` : ''}
-    <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${S.MINF}）・投手 ${nP}（至少 ${P.PVP.MIN_P}）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
+    <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${S.MINF}）・投手 ${nP}（至少 ${P.PVP.MIN_P}，其中先發 ${nSP}，建議 4 位以上）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
     <div class="bar ${p > BUDGET ? 'over' : ''}"><i style="width:${Math.min(100, p / BUDGET * 100)}%"></i></div>
     <div class="row"><button data-a="auto">🤖 剩下的電腦幫我選</button><button data-a="clear">全部清空</button></div>
     <p class="mute">建議選滿約 ${S.TGTF} 位野手、${S.TGTP} 位投手（至少 5 位能先發的投手），剩下的錢留作補人。</p>
