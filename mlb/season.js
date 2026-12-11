@@ -2304,6 +2304,7 @@ function pvpMatch(tplJSON, X, Y, seed) {
       const nid = m(id), b = L.pl[id]; if (!b) continue;
       L.pl[nid] = Object.assign({}, b, { id: nid }); L.sal[nid] = L.sal[id]; L.own[nid] = k; base[nid] = id;
       for (const key of PVP_KEYS) { const v = Z[key] && Z[key][id]; if (v != null) L[key][nid] = v; }
+      if (!L.form[nid]) L.form[nid] = { lv: 1 + ri(L, 5), dir: ri(L, 2) ? 1 : -1 };   // PVP：新加入的球員手感等級和走向都隨機（不然剛組成的球隊全都從普通往上走，比較佔便宜）
       if (b.kind === 'P') L.sta[nid] = L.sta[nid] == null ? b.mx : Math.min(b.mx, L.sta[nid]);   // 體力上限調整過時，存的體力不超過現在的上限
       const st = Z.stats && Z.stats[id]; if (st) L.stats[nid] = JSON.parse(JSON.stringify(st));
     }
