@@ -86,7 +86,7 @@ function rules() {
   ・<b>訓練</b>：每天晚上 11 點全隊各練一次。<br>
   ・<b>被挑戰</b>：你不在線上時，別人可以挑戰你的球隊，由電腦代你指揮。網頁開著（在線上）、正在比賽、或兩天沒上線的隊伍不會被抽到。<br>
   ・<b>體力照場數回復</b>：每打完一場（挑戰或被挑戰都算）就像季賽過了一天。比賽進行中兩隊都鎖住，不會同時打兩場。<br>
-  ・<b>每場結算</b>：先算門票收入，再扣這場的薪水（月薪 ÷ ${P.PVP.PAY_DIV}，超過稅線另扣豪華稅同比例）。現金變負就淘汰。<br>
+  ・<b>每場結算</b>：先算門票收入，再扣這場的薪水（月薪 ÷ ${P.PVP.PAY_DIV}，超過稅線另扣豪華稅同比例）。現金變負就進入「整頓」：月薪總額要降到 ${P.PVP.DEBT_PAY} 萬以下才能出賽，不能簽人、不列入排行，現金回到正數就恢復正常。<br>
   ・<b>中途離開</b>：比賽中 ${P.PVP.HB_MIN} 分鐘沒有動作就判棄權：記一敗、罰 ${P.PVP.FORFEIT} 萬，對手不受影響，薪水、體力都不算。打到一半可以按「模擬剩下的比賽」讓電腦打完。<br>
   ・<b>冠軍</b>（只算主動挑戰的場次，台灣時間晚上 11 點結算）：每天勝率冠軍（至少 ${P.PVP.DAY_MIN} 場）、勝場冠軍各 ${P.PVP.DAY_BONUS} 萬；每週勝率冠軍（至少 ${P.PVP.WEEK_MIN} 場）、勝場冠軍各 ${P.PVP.WEEK_BONUS} 萬。<br>
   ・兩場比賽之間可以補進 1 位球員；比賽進行中不能調整名單。</span></div>`;
@@ -96,14 +96,14 @@ function rules() {
 function vBoard() {
   const b = G.board; if (!b) return '<div class="card">讀取排行榜中…</div>';
   const nm = {}; b.teams.forEach(t => nm[t.key] = t);
-  const recT = (rec, min) => { const ks = Object.keys(rec || {}).filter(k => nm[k]).sort((a, c) => { const A = rec[a], C = rec[c], pa = A.w / Math.max(1, A.w + A.l), pc = C.w / Math.max(1, C.w + C.l); return pc - pa || (C.w + C.l) - (A.w + A.l) || (C.rs - C.ra) - (A.rs - A.ra); });
+  const recT = (rec, min) => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt).sort((a, c) => { const A = rec[a], C = rec[c], pa = A.w / Math.max(1, A.w + A.l), pc = C.w / Math.max(1, C.w + C.l); return pc - pa || (C.w + C.l) - (A.w + A.l) || (C.rs - C.ra) - (A.rs - A.ra); });
     return ks.length ? `<table><tr><th>#</th><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">得失分差</th><th></th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${esc(nm[k].name)}</td><td class="n">${r.w}-${r.l}</td><td class="n">${pct(r.w, r.l)}</td><td class="n">${r.rs - r.ra > 0 ? '+' : ''}${r.rs - r.ra}</td><td class="mute">${r.w + r.l < min ? `未滿 ${min} 場` : ''}</td></tr>`; }).join('')}</table>` : '<p class="mute">還沒有比賽</p>'; };
-  const all = b.teams.slice().sort((a, c) => (c.alive - a.alive) || (c.w / Math.max(1, c.w + c.l)) - (a.w / Math.max(1, a.w + a.l)) || c.g - a.g);
-  const winsT = rec => { const ks = Object.keys(rec || {}).filter(k => nm[k]).sort((a, c) => P.betterWins(rec[a], rec[c]) ? -1 : P.betterWins(rec[c], rec[a]) ? 1 : 0).slice(0, 5);
+  const all = b.teams.slice().sort((a, c) => (!!a.debt - !!c.debt) || (c.w / Math.max(1, c.w + c.l)) - (a.w / Math.max(1, a.w + a.l)) || c.g - a.g);
+  const winsT = rec => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt).sort((a, c) => P.betterWins(rec[a], rec[c]) ? -1 : P.betterWins(rec[c], rec[a]) ? 1 : 0).slice(0, 5);
     return ks.length ? `<p class="mute">勝場排行：${ks.map((k, i) => `${i + 1}. ${esc(nm[k].name)} ${rec[k].w} 勝`).join('・')}</p>` : ''; };
-  return `<div class="card"><h2>🏅 今日戰績（${b.day ? b.day.id : ''}，晚上 11 點結算）</h2><p class="mute">勝率冠軍至少 ${P.PVP.DAY_MIN} 場；勝場冠軍不限場數。只算主動挑戰的場次。</p>${recT(b.day && b.day.rec, P.PVP.DAY_MIN)}${winsT(b.day && b.day.rec)}</div>
+  return `<div class="card"><h2>🏅 今日戰績（${b.day ? b.day.id : ''}，晚上 11 點結算）</h2><p class="mute">勝率冠軍至少 ${P.PVP.DAY_MIN} 場；勝場冠軍不限場數。只算主動挑戰的場次；現金是負數（整頓中）的球隊不列入排行，整頓期間打的比賽也不算。</p>${recT(b.day && b.day.rec, P.PVP.DAY_MIN)}${winsT(b.day && b.day.rec)}</div>
   <div class="card"><h2>🏆 本週戰績（${b.week ? b.week.id : ''} 起，星期日晚上 11 點結算）</h2><p class="mute">勝率冠軍至少 ${P.PVP.WEEK_MIN} 場；勝場冠軍不限場數。</p>${recT(b.week && b.week.rec, P.PVP.WEEK_MIN)}${winsT(b.week && b.week.rec)}</div>
-  <div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${!t.alive ? '💸 淘汰' : t.busy === 'att' ? '⚔️ 挑戰中' : t.busy === 'def' ? '🛡️ 迎戰中' : t.on ? '🟢 在線上' : '⚾ 可被挑戰'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>
+  <div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${t.debt ? '💸 整頓中（不列入排行）' : t.busy === 'att' ? '⚔️ 挑戰中' : t.busy === 'def' ? '🛡️ 迎戰中' : t.on ? '🟢 在線上' : '⚾ 可被挑戰'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>
   <div class="card"><h2>👑 歷屆冠軍</h2>${(b.champs || []).length ? b.champs.map(c => `<div>${c.kind === 'day' ? '🏅 日' : '🏆 週'}${c.cat === 'wins' ? '勝場' : c.cat === 'pct' ? '勝率' : ''}冠軍 ${esc(c.id)}：<b>${esc(c.name)}</b>（${c.w} 勝 ${c.l} 敗，獎金 ${c.bonus} 萬）</div>`).join('') : '<p class="mute">還沒有冠軍</p>'}</div>
   <div class="card"><h2>📰 聯盟消息</h2>${(b.news || []).map(n => `<div>${esc(n.t)} <span class="mute">${new Date(n.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') || '<p class="mute">還沒有消息</p>'}</div>`;
 }
@@ -132,11 +132,15 @@ function vMe() {
   const added = ed.filter(id => !T.roster.includes(id)), acqUsed = T.acqG != null && T.acqG === (T.g || 0), locked = !!T.lock;
   const lux = S.luxTaxLine(LINE, p1);
   const mp = S.pvpPayroll(TPL, T), per = r1(mp / P.PVP.PAY_DIV + S.luxTaxLine(LINE, mp) / P.PVP.PAY_DIV);
+  const neg = T.cash < 0, stop = neg && mp > P.PVP.DEBT_PAY;
+  const debtCard = !neg ? '' : `<div class="card notice"><h2>${stop ? '⛔ 停賽整頓中' : '💸 整頓中'}</h2>
+    <p>現金是負數（${Math.round(T.cash)} 萬）。${stop ? `月薪總額 <b>${mp}</b> 萬，要降到 <b>${P.PVP.DEBT_PAY}</b> 萬以下（還差 <b>${r1(mp - P.PVP.DEBT_PAY)}</b> 萬）才能出賽：在下面「名單調度」釋出高薪球員後上傳。人數不夠時，開打前系統會自動補最低薪的球員。` : `月薪總額 ${mp} 萬已經在 ${P.PVP.DEBT_PAY} 萬以下，可以出賽，用比賽收入把現金賺回正數。`}</p>
+    <p class="mute">整頓期間：不能簽自由球員、不列入每日／每週排行（這段時間打的比賽也不算）${stop ? '、不會被其他球隊抽到' : ''}。現金回到 0 以上就恢復正常。</p></div>`;
   const fight = !T.alive ? '' : G.match ? `<div class="card ok"><h2>⚔️ 你有一場比賽還沒打完</h2><p>對手：<b>${esc(G.match.opp.name)}</b>。${P.PVP.HB_MIN} 分鐘沒有動作會判棄權。</p><button class="go" data-a="resume">繼續比賽</button></div>`
     : G.defending ? `<div class="card notice"><h2>🛡️ 你的球隊正在迎戰 ${esc(G.defending.by)}</h2><p class="mute">對方打完（最晚約 ${Math.max(1, Math.ceil((Math.max(G.defending.at, G.defending.hb || 0) + P.PVP.HB_MIN * 60e3 - Date.now()) / 60e3))} 分鐘內沒動作就判棄權）就會解鎖，到時候就可以出賽、調整名單。</p><button data-a="refresh">重新整理</button></div>`
     : `<div class="card"><h2>⚔️ 挑戰</h2><p class="mute">隨機抽一支其他玩家的球隊，對手由電腦代管。<b>手動</b>：你親自指揮整場比賽。<b>自動</b>：整場交給電腦（地獄等級，照你的球隊設定），馬上出結果。每場薪水 ${per} 萬（月薪 ÷ ${P.PVP.PAY_DIV}${S.luxTaxLine(LINE, mp) ? '，含豪華稅' : ''}）。</p>
-      <div class="row"><button class="go" data-a="challenge" ${G.busy || T.cash < 0 ? 'disabled' : ''}>⚔️ 挑戰一支球隊（手動）</button><button class="go" data-a="challengeauto" ${G.busy || T.cash < 0 ? 'disabled' : ''}>🤖 挑戰一支球隊（自動）</button></div></div>`;
-  return `${fight}<div class="card"><h2>${esc(T.name)} ${!T.alive ? '💸 已淘汰' : locked ? '🔒 比賽中' : '⚾ 可出賽'}</h2>
+      <div class="row"><button class="go" data-a="challenge" ${G.busy || stop ? 'disabled' : ''}>⚔️ 挑戰一支球隊（手動）</button><button class="go" data-a="challengeauto" ${G.busy || stop ? 'disabled' : ''}>🤖 挑戰一支球隊（自動）</button></div></div>`;
+  return `${debtCard}${fight}<div class="card"><h2>${esc(T.name)} ${locked ? '🔒 比賽中' : stop ? '⛔ 停賽整頓' : neg ? '💸 整頓中' : '⚾ 可出賽'}</h2>
     <div class="row"><b>${T.w || 0} 勝 ${T.l || 0} 敗</b>（勝率 ${pct(T.w || 0, T.l || 0)}）・得 ${T.rs || 0} 失 ${T.ra || 0}・現金 <b>${Math.round(T.cash)}</b> 萬・月薪 ${p0} 萬（稅線 ${LINE}、硬上限 ${HARD}）</div>
     <div class="row"><button data-a="logout">登出</button><button class="warn" data-a="disband" ${locked ? 'disabled' : ''}>解散球隊、重新選秀</button></div>
     <p class="mute">每場結算：先收門票，再扣這場薪水 ${per} 萬（月薪 ${mp} 萬 ÷ ${P.PVP.PAY_DIV}${S.luxTaxLine(LINE, mp) ? `，含豪華稅每月 ${S.luxTaxLine(LINE, mp)} 萬 ÷ ${P.PVP.PAY_DIV}` : ''}）。已打 ${T.g || 0} 場。</p></div>
@@ -145,7 +149,7 @@ function vMe() {
     ${rosterTable(ed, T, 'rel')}
     <div class="row">調整後月薪 <b class="${p1 > HARD ? 'err' : ''}">${p1}</b> 萬${p1 > LINE ? `（超過稅線，每月豪華稅 ${lux} 萬）` : ''}・${added.length ? `補進：${added.map(id => esc(PLX[id].n)).join('、')}` : '還沒補人'}
       <button class="go" data-a="save" ${chg && !G.busy && !locked ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>
-  <div class="card"><h2>簽自由球員</h2>${added.length || acqUsed ? '<p class="mute">已經選好要補的人了，上傳後下一場生效；打完下一場才能再補</p>' : poolTable(G.fa, ed, 'sign')}</div>` : ''}
+  <div class="card"><h2>簽自由球員</h2>${neg ? '<p class="mute">現金是負數，整頓期間不能簽人</p>' : added.length || acqUsed ? '<p class="mute">已經選好要補的人了，上傳後下一場生效；打完下一場才能再補</p>' : poolTable(G.fa, ed, 'sign')}</div>` : ''}
   ${T.alive ? setCard(T) : ''}
   ${statsCard(T)}
   <div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => g.forfeit ? `<div class="game"><span class="L">敗</span> 挑戰 ${esc(g.opp)} 中途離開，判棄權（罰 ${g.pay} 萬）<span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>` : `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.att === false ? '🛡️ 被挑戰' : g.att ? '⚔️ 挑戰' : ''} ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・薪水 −${g.pay}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b></summary><pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，按「⚔️ 挑戰」開始</p>'}</div>`;
@@ -187,7 +191,7 @@ function setCard(T) {
   const lu = st.lu || { field: {}, order: [] }, posOfLu = id => Object.keys(lu.field).find(k => lu.field[k] === id) || '';
   const inLu = id => lu.order.includes(id), bench = F.filter(id => !inLu(id));
   const opt = (v, cur, lab) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(lab)}</option>`;
-  const fLab = id => { const p = plOf(id); return `${p.n}（${p.pos.join('/')}・技${p.sk} 力${p.pw} 速${p.sp}）`; };
+  const fLab = id => { const p = plOf(id); return `${p.n}（${p.pos.join('/')}・技${p.sk} 力${p.pw} 速${p.sp}・守${rngW(p, p.pos[0])} 肩${p.ar} 誤${E.erOf(p)}）`; };
   const pLab = id => { const p = plOf(id); return `${p.n}（${p.role || ''}・控${p.ctl} 威${p.vel} 體${SX(p.mx)}）`; };
   const fInfo = id => { const p = plOf(id); return `<span class="mute">${esc(p.pos.join('/'))}・技${p.sk} 力${p.pw} 速${p.sp}・守${rngW(p, p.pos[0])} 誤${E.erOf(p)}</span>`; };
   const nav = `<div class="row stabs">${STABS.map(([k, l]) => `<button data-stab="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -197,8 +201,8 @@ function setCard(T) {
     const le = luErr(st.lu);
     const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => { const id = lu.order[i] || '', ps = id ? posOfLu(id) : '', p = id && plOf(id), off = p && ps && ps !== 'DH' && !p.pos.includes(ps);
       return `<div class="slot"><b class="bo">${i + 1}</b><select data-set="slotp" data-i="${i}">${opt('', id, '（選球員）')}${F.map(x => opt(x, id, fLab(x) + (inLu(x) && x !== id ? ` ← 第 ${lu.order.indexOf(x) + 1} 棒` : ''))).join('')}</select>
-        <select data-set="slotpos" data-i="${i}" ${id ? '' : 'disabled'}>${opt('', ps, '（守位）')}${SLOT9.map(k => opt(k, ps, PZH[k] + (lu.field[k] && lu.field[k] !== id ? `（${plOf(lu.field[k]).n}）` : ''))).join('')}</select>${off ? '<span class="err sm">不熟的守位</span>' : ''}</div>`; }).join('');
-    body = `<p class="mute">自己指揮和被挑戰時都用這份打線。選到已經在別棒的人，兩棒會互換；選到別人的守位，兩人守位互換。</p>
+        <select data-set="slotpos" data-i="${i}" ${id ? '' : 'disabled'}${off ? ' class="offpos"' : ''}>${opt('', ps, '（守位）')}${SLOT9.map(k => opt(k, ps, PZH[k] + (p && k !== 'DH' ? ` 守${rngW(p, k)}${p.pos.includes(k) ? '' : '（不熟）'}` : '') + (lu.field[k] && lu.field[k] !== id ? `・${plOf(lu.field[k]).n}` : ''))).join('')}</select></div>`; }).join('');
+    body = `<p class="mute">自己指揮和被挑戰時都用這份打線。選到已經在別棒的人，兩棒會互換；選到別人的守位，兩人守位互換。守＝守備範圍大小（越大越好，守位選單裡是他守每個位置的範圍，不熟的守位已經扣減）、肩＝肩力、誤＝失誤值（1–6，越小越穩）。</p>
       ${modeBtns('lu', st.luMode, '📋 照我排的打線', '🤖 電腦依對手先發調整')}
       <p class="mute sm">${st.luMode === 'ai' ? '比賽前電腦會看對手先發投手重新排，下面這份只是參考。' : '比賽一律照下面這份打線上場。'}</p>
       <div class="slots">${rows}</div>

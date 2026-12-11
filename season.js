@@ -2375,7 +2375,7 @@ function pvpFinish(L, s, X, Y, base) {
   sides.forEach((Z, k) => {
     const T = L.teams[k];
     if (Z.house) return;   // 電腦隊：狀態不保留（每次都是休息充足的電腦隊）
-    Z.cash = T.cash; Z.rotI = T.rotI;
+    Z.cash0 = Z.cash; Z.cash = T.cash; Z.rotI = T.rotI;   // cash0：開打前的現金（後台判斷是不是整頓中）
     for (const key of PVP_KEYS) Z[key] = Z[key] || {};   // 不在名單上的人保留舊紀錄（釋出再簽回來，體力不會變滿）
     Z.stats = Z.stats || {};
     for (const nid of T.roster) { const id = base[nid];

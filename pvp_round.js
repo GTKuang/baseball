@@ -14,7 +14,8 @@ const PVP = {
   FORFEIT: 50,              // 棄權罰金
   LOG_N: 30,
   MIN_P: 11,                // 投手至少 11 人
-  VER: 5,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異）：網頁和後台不一致時請玩家重新整理
+  DEBT_PAY: 900,            // 現金變負＝整頓中：月薪總額要在這條線以下才能出賽（2026/12/12：取代淘汰）
+  VER: 6,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓）：網頁和後台不一致時請玩家重新整理
   API: 'https://script.google.com/macros/s/AKfycbx4aikW5BECoyo9dvGVeNmxsWjGNCmh0ZZ8oqYhPRxoqnNK8BoVyHRTa0BcdOo9v-oU/exec'   // 後台網址（部署新版本時網址不變）
 };
 const r1 = v => Math.round(v * 10) / 10;
@@ -36,7 +37,7 @@ function betterWins(a, b) {
 }
 function champOf(rec, min, teams, better) {
   let best = null; better = better || betterPct;
-  for (const k in rec) { const r = rec[k], T = teams[k]; if (!T || r.w + r.l < min || (better === betterWins && !r.w)) continue;
+  for (const k in rec) { const r = rec[k], T = teams[k]; if (!T || T.cash < 0 || r.w + r.l < min || (better === betterWins && !r.w)) continue;
     if (!best || better(r, best.r)) best = { k, r }; }
   return best;
 }
@@ -56,6 +57,8 @@ function addRec(P, k, rs, ra, win) { const r = P.rec[k] || (P.rec[k] = { w: 0, l
 /* 日、週換期：每次有動作時檢查（後台每小時也會檢查一次，冠軍準時結算） */
 function settle(state, now, onDay) {
   state.champs = state.champs || []; state.news = state.news || []; state.teams = state.teams || {}; state.matches = state.matches || {};
+  for (const T of Object.values(state.teams)) if (T.alive === false && !T.house) {   // 2026/12/12：以前資金用盡被淘汰的隊伍救回來，改成整頓中
+    T.alive = true; delete T.out; T.debt = T.debt || now; addNews(state, `🔄 ${T.name} 回來了：改為「整頓中」，月薪總額降到 ${PVP.DEBT_PAY} 萬以下就能出賽，現金回到正數後恢復正常`, now); }
   const dId = dayId(now), wId = weekId(now);
   if (state.day && state.day.id !== dId) {
     closePeriod(state, 'day', now);
@@ -82,16 +85,17 @@ function autoFill(state, S, tpl, T, now) {
    玩家按「挑戰」：後台隨機抽一支「不在線上、沒在比賽、兩天內上線過」的隊伍，兩隊都鎖住，發一個種子。
    玩家在自己的網頁上打（對手由地獄電腦代管），打完把操作紀錄傳回來，後台用同一個種子重播核對，再照季賽規則結算。
    比賽中網頁每隔一陣子回報一次；超過 15 分鐘沒回報＝棄權：比賽作廢，攻方記一敗、罰 50 萬，守方不計，雙方薪水、體力都不算。 */
-function eligible(state, T, now, online) {
-  return T && T.alive && !T.house && !T.lock && T.roster && T.roster.length && now - (T.seen || 0) < PVP.IDLE_DAYS * 86400e3 && !(online && online(T.key));
+function eligible(state, T, now, online, stop) {
+  return T && T.alive && !T.house && !T.lock && !(stop && stop(T)) && T.roster && T.roster.length && now - (T.seen || 0) < PVP.IDLE_DAYS * 86400e3 && !(online && online(T.key));
 }
 function startChallenge(state, S, tpl, A, now, rnd, online) {
   settle(state, now);
   if (!A.alive) return { err: '球隊已經淘汰' };
   if (A.lock) return { err: A.lock.role === 'att' ? '你還有一場比賽沒打完' : '你的球隊正在被挑戰，比賽結束後才能出賽' };
-  if (A.cash < 0) return { err: '現金是負的，不能出賽' };
   autoFill(state, S, tpl, A, now);
-  const pool = Object.values(state.teams).filter(T => T.key !== A.key && eligible(state, T, now, online));
+  const stop = T => stopped(S, tpl, T);
+  if (stop(A)) return { err: `停賽整頓中：月薪總額 ${S.pvpPayroll(tpl, A)} 萬，要降到 ${PVP.DEBT_PAY} 萬以下才能出賽` };
+  const pool = Object.values(state.teams).filter(T => T.key !== A.key && eligible(state, T, now, online, stop));
   let B = pool.length ? pool[Math.floor(rnd() * pool.length)] : null;
   if (B) autoFill(state, S, tpl, B, now);
   if (!B) { if (!state.house) return { err: '現在沒有可以挑戰的隊伍' }; B = state.house; }
@@ -127,9 +131,16 @@ function forfeit(state, M, now) {
   addNews(state, `🏳️ ${A.name} 挑戰 ${B ? B.name : ''} 中途離開，判棄權（罰 ${PVP.FORFEIT} 萬）`, now);
   bust(state, A, now);
 }
-function bust(state, Z, now) { if (!Z.house && Z.cash < 0 && Z.alive) { Z.alive = false; Z.out = now; addNews(state, `💸 ${Z.name} 資金用盡，淘汰出局（${Z.w || 0} 勝 ${Z.l || 0} 敗）`, now); } }
+/* 資金：負數＝整頓中（不淘汰）。月薪總額超過 DEBT_PAY 時停賽（不能挑戰、不會被抽到）；整頓中打的比賽不算每日／每週排行、不能簽人；現金回到 0 以上恢復正常 */
+function bust(state, Z, now) {
+  if (Z.house) return;
+  if (Z.cash < 0 && !Z.debt) { Z.debt = now; addNews(state, `💸 ${Z.name} 資金變成負數，進入整頓：月薪總額降到 ${PVP.DEBT_PAY} 萬以下才能出賽，現金回到正數前不列入排行`, now); }
+  else if (Z.cash >= 0 && Z.debt) { delete Z.debt; addNews(state, `✅ ${Z.name} 現金回到正數，結束整頓`, now); }
+}
+function stopped(S, tpl, T) { return !T.house && T.cash < 0 && S.pvpPayroll(tpl, T) > PVP.DEBT_PAY; }
 /* 一場打完（玩家親自打的或電腦代打的）：兩隊各自結算 收入 → 每場薪水 → 破產檢查；戰績只算攻方的日／週紀錄 */
 function bookGame(state, S, tpl, X, Y, g, now, attSide) {
+  const neg = [X, Y].map(Z => { const c = Z.cash0 != null ? Z.cash0 : Z.cash; delete Z.cash0; return !Z.house && c < 0; });   // 開打前現金是負的＝整頓中，這場不算排行
   [X, Y].forEach((Z, me) => {
     const win = g.w === me, att = me === attSide;
     Z.w = (Z.w || 0) + (win ? 1 : 0); Z.l = (Z.l || 0) + (win ? 0 : 1);
@@ -139,7 +150,7 @@ function bookGame(state, S, tpl, X, Y, g, now, attSide) {
     const inc = r1(g.rev[me] * PVP.REV_K); Z.cash = r1(Z.cash - (g.rev[me] - inc));   // pvpFinish 已經把全額收入加進去，這裡扣回三成
     const mp = S.pvpPayroll(tpl, Z), pay = r1(mp / PVP.PAY_DIV + S.luxTaxLine(S.capOf(1), mp) / PVP.PAY_DIV);
     Z.cash = r1(Z.cash - pay);
-    if (att) { addRec(state.day, Z.key, g.sc[me], g.sc[1 - me], win); addRec(state.week, Z.key, g.sc[me], g.sc[1 - me], win); }
+    if (att && !neg[me]) { addRec(state.day, Z.key, g.sc[me], g.sc[1 - me], win); addRec(state.week, Z.key, g.sc[me], g.sc[1 - me], win); }
     (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, att, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win, inn: g.inn, rev: inc, pay, head: g.head, body: g.body, line: g.line, sp: g.sp, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
     if (Z.log.length > PVP.LOG_N) Z.log.length = PVP.LOG_N;
     bust(state, Z, now);
@@ -231,6 +242,6 @@ function applyTeam(state, T, v) {
   if (v.added.length && T.roster) T.acqG = T.g || 0;
   Object.assign(T, v.team);
 }
-root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, betterPct, betterWins, validateTeam, applyTeam, capLine, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
+root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, betterPct, betterWins, validateTeam, applyTeam, capLine, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
 if (typeof module !== 'undefined') module.exports = root.YQPVP;
 })(typeof window !== 'undefined' ? window : globalThis);
