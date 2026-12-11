@@ -16,7 +16,7 @@ const BASE_ZH = ['first', 'second', 'third', 'home'];
 const DIR_EN = { C: 'in front of the plate', '1B': 'to first', '2B': 'to second', '3B': 'to third', SS: 'to short', LF: 'to left', CF: 'to center', RF: 'to right' };
 
 let PL = {};
-/* 野手投球：虛擬投手 'PP' + 野手 id（控球、球威 −8，體力無限，平均型落點） */
+/* 野手投球：虛擬投手 'PP' + 野手 id（體力無限，平均型落點）。2026/12/11 起野手投球時是「平骰」：打者技巧、力量和投手控球、球威都不算（見 bat()） */
 const PP_TB = {"K":[1,6],"C":[7,11],"1B":[12,23],"2B":[24,34],"3B":[35,44],"SS":[45,55],"LF":[56,67],"CF":[68,80],"RF":[81,94],"BB":[95,100]};
 const PP_CV = -8, PP_GAP = 6;
 function mkPP(f, id) { return { id, kind: 'P', pp: f.id, n: f.n, tm: f.tm, st: 1, role: 'Hitters', ty: 'Position player pitching', sta: 9999, ctl: PP_CV, vel: PP_CV, tb: PP_TB, th: 'R', sc: 0 }; }
@@ -814,21 +814,24 @@ function intelSk(s, o, d) { const v = s.intel; if (!v) return 0; return (v[o] &&
 /* ---------- 打擊 ---------- */
 const POW_SK = 15, POW_PW = 12;   // 強振：技巧 −15、力量 +12，四壞球算三振（2026/12/11 模擬：打擊率降、長打率升，強打者划算、弱打者吃虧）
 function bat(s, mode) {
+  const flat = isPP(s.teams[defT(s)].pitcher);   // 野手投球：平骰（2026/12/11）——打者技巧、力量、戰術加減，投手控球、球威、疲勞都不算，只看骰子，避免打成籃球比分
+  if (flat && (mode === 'power' || mode === 'grind')) mode = 'bat';
   const power = mode === 'power', grind = mode === 'grind', hnr = mode === 'hitrun' && s.bases[0] && !s.bases[1];
   s.stole = false;
   const d = defT(s), o = offT(s), D = s.teams[d], O = s.teams[o];
   const bt = curBatter(s); O.li++; s.lastPA = { t: o, li: O.li, bt };
   const B = PL[bt], P = PL[D.pitcher], tb = P.tb;
   let [ctl, vel, over] = fatigue(s, d); const ctlCold = coldPen(s, D.pitcher) > 0;
+  if (flat) { ctl = 0; vel = 0; over = 0; }
   const focus = s.focusArm === d && focusOK(s, d); s.focusArm = null;   // 專注投球：控球、球威 +2，多耗體力
   if (focus) { ctl += FOCUS_UP; vel += FOCUS_UP; say(s, `${P.n} bears down!`); }
   warmTick(s);
   D.bf += (grind ? 3 : 1) + (focus ? FOCUS_STA / ((s.season && s.season.cost && s.season.cost[D.pitcher]) || 1) : 0); const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
   const hurt = isHurt(s, bt) ? HURT_F : 0;
-  const SK = B.sk - hurt + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = B.pw - hurt + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
+  const SK = flat ? 0 : B.sk - hurt + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = flat ? 0 : B.pw - hurt + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
   if (hnr) say(s, `Hit and run! ${PL[s.bases[0]].n} breaks with the pitch`);
   const r1 = d100(s), d1 = r1 - ctl + SK;
-  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, hurt: !!hurt, phurt: isHurt(s, D.pitcher), cold: ctlCold };
+  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
   let res, pos = null, d2 = null, extra = 0;
   if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
@@ -1350,7 +1353,7 @@ function posPitch(s, t, fid, emergency) {
   if (!((emergency && s.season && t === defT(s)) || posPitchOK(s, t)) || !T.bench.includes(fid) || PL[fid].kind !== 'F') return false;
   const pid = 'PP' + fid; PL[pid]; pinResp(s, t);
   T.bench.splice(T.bench.indexOf(fid), 1); T.pitcher = pid; T.usedP.push(pid); T.bf = 0; boxP(s, t, pid); addApp(s, t, pid);
-  say(s, `${s.names[t]} pitching change: position player ${PL[fid].n} takes the mound (Control, Stuff ${PP_CV})`);
+  say(s, `${s.names[t]} pitching change: position player ${PL[fid].n} takes the mound (flat dice: no adjustments for either side)`);
   if (s.pending && s.pending.type === 'offense') s.pending.options = offenseOptions(s);
   return true;
 }

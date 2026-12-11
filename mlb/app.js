@@ -150,6 +150,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/11', 'Position players pitching now use flat dice: when a team sends a position player to the mound, neither die is adjusted. Batter Contact and Power (including power swing and grinding) and the pitcher Control, Stuff and fatigue are all ignored, so blowouts no longer turn into basketball scores (before, position players pitched at Control and Stuff -8)'],
   ['2026/12/11', 'New: Errors. Every fielder now has an Error rating (1-6, lower is safer). Range decides whether he gets to the ball; Error decides whether he handles it cleanly. A ball that would be an out gets one more percentile roll, and a roll at or below the Error rating is an error. Outfield drop: batter to first, every runner up one base. Infield fielding error: batter to first, forced runners advance. Infield throwing error: the first baseman first tries to dig it out with his own range roll; if he cannot, the batter reaches second and every runner moves up two bases. Ratings start from a position baseline (more at third and short, fewer at first, outfield and catcher) adjusted by range, for every player pool. In Season mode you can train Error (slower than other skills), it creeps up with age, hot and cold form move it by 1, and it counts toward player value. The line score now has an E column and the box score lists who made errors'],
   ['2026/12/11', 'ERA now uses earned runs: a run scored by a runner who reached on an error, or any run after the inning should have ended, is unearned. Runners left on base when a pitcher leaves are charged to him (the losing pitcher is the one responsible for the go-ahead runner). Box scores add an ER column; older stats without earned runs count as all earned'],
   ['2026/12/11', 'Fixed: the game could freeze when the third out came on a close play at a base and the computer had to decide whether to challenge it'],
@@ -689,7 +690,7 @@ function modalView() {
   if (m.kind === 'pp') {
     const fs = T.bench.filter(id => PL[id].kind === 'F');
     return `<div class="modal" role="dialog" aria-modal="true"><div class="card"><h2>${esc(s.names[m.t])}: position player pitching</h2>
-    <p class="mute">Pick a position player from the bench to pitch. He has −8 Control and Stuff and unlimited stamina, and uses no season stamina. The pitcher he replaces can't return; you can still bring in a real pitcher from the bullpen later.</p>
+    <p class="mute">Pick a position player from the bench to pitch. Position players pitch with flat dice: neither die is adjusted (batter Contact and Power and pitcher Control and Stuff are ignored). He has unlimited stamina and uses no season stamina. The pitcher he replaces can't return; you can still bring in a real pitcher from the bullpen later.</p>
     <div class="plist">${fs.map(id => prow(PL[id], { btn: `<button class="go" data-act="dopp" data-v="${id}">Pitch</button>` })).join('') || '<p class="mute">No position players on the bench</p>'}</div>
     <p style="margin-top:12px"><button data-act="close">Cancel</button></p></div></div>`;
   }
