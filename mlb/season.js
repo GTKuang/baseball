@@ -2384,7 +2384,13 @@ function pvpFinish(L, s, X, Y, base) {
   });
   const nm = id => (L.pl[id] ? L.pl[id].n : id);
   const nw = E.news(s);
-  return { sc: s.score.slice(), w: s.result.winner, inn: s.result.innings, line: s.line, rev: item.rev, head: nw.head, body: [].concat(nw.body || []).join('\n').replace(/^【[^】]*】/, '[PVP] '),
+  // 精簡的比賽紀錄（box score）：用球員池編號（網頁用範本查名字），打者 [編號, 守位, 打數, 安打, 二安, 全壘打, 打點, 得分, 四壞, 三振, 盜壘]、投手 [編號, 出局數, 打者, 安打, 失分, 自責, 四壞, 三振, 全壘打]、失誤 [編號, 守位, 次數]
+  const bid = id => base[id] || String(id).replace(/^[ab]~/, '');
+  const box = [0, 1].map(t => { const T = s.teams[t], posOf = id => Object.keys(T.field).find(k => T.field[k] === id) || '';
+    const e = []; for (const [id, X] of Object.entries(((s.box.fld || [])[t]) || {})) for (const [pos, v] of Object.entries(X)) if (v[4]) e.push([bid(id), pos, v[4]]);
+    return { b: Object.entries(s.box.bat[t]).map(([id, x]) => [bid(id), posOf(id), x.ab, x.h, x.d, x.hr, x.rbi, x.r, x.bb, x.k, x.sb]),
+      p: Object.entries(s.box.pit[t]).filter(([, x]) => x.bf > 0).map(([id, x]) => [bid(id), x.outs, x.bf, x.h, x.r, E.ern(x), x.bb, x.k, x.hr]), e }; });
+  return { sc: s.score.slice(), w: s.result.winner, inn: s.result.innings, line: s.line, rev: item.rev, box, head: nw.head, body: [].concat(nw.body || []).join('\n').replace(/^【[^】]*】/, '[PVP] '),
     sp: [0, 1].map(i => nm(s.teams[i].usedP[0])), up: [0, 1].map(i => s.teams[i].usedP.map(id => (E.isPP(id) ? 'Hitters' : '') + nm(id) + '(' + (s.box.pit[i][id] ? s.box.pit[i][id].bf : '?') + ')')), feats: E.feats(s).map(f => ({ t: f.t, k: f.k, txt: f.txt })) };
 }
 function pvpMatch(tplJSON, X, Y, seed) {
