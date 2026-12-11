@@ -10,6 +10,20 @@ const pct = p => p == null ? '' : Math.round(p * 100) + '%';
 const KMAP = (window.YQ_LEAGUE && window.YQ_LEAGUE.keys) || {}, km = k => KMAP[k] || k;   // 夢幻聯盟的季賽存檔用另一組名稱
 const ld = k => { try { return JSON.parse(localStorage.getItem(km(k))); } catch (e) { return null; } };
 const sv = (k, v) => { try { localStorage.setItem(km(k), JSON.stringify(v)); } catch (e) { } };
+/* 12/11：存檔失敗（瀏覽器空間不足，Safari 上限比較小）不能再默默失敗：先刪掉最舊的自動存檔再試，還是不行就提醒玩家 */
+function svSafe(k, v) {
+  const js = JSON.stringify(v);
+  for (let i = 0; i < 5; i++) {
+    try { localStorage.setItem(km(k), js); return true; } catch (e) {
+      const a = (ld(CK_KEY) || []).filter(x => x && x.data);
+      if (k !== CK_KEY && a.length) { try { if (a.length > 1) localStorage.setItem(km(CK_KEY), JSON.stringify(a.slice(0, a.length - 1))); else localStorage.removeItem(km(CK_KEY)); } catch (e2) { localStorage.removeItem(km(CK_KEY)); } continue; }
+      try { for (const x of ['yq_save']) if (x !== k) localStorage.removeItem(km(x)); } catch (e3) { }
+      if (i >= 2) break;
+    }
+  }
+  return false;
+}
+let svWarned = 0;
 const LGID = window.YQ_LGID || '', LGS = window.YQ_LGS || [];
 
 const G = {
@@ -150,6 +164,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/11', '修正：季賽打到第 3、4 季後，Safari（Mac、iPad、iPhone）可能存不了檔。原因是存檔變大加上自動存檔有好幾份，超過瀏覽器的儲存上限，而且失敗時沒有提示。現在電腦球隊只保留兩季的財務週報、存檔變小；空間不夠時會自動少留幾份自動存檔，真的存不進去會跳出提醒'],
   ['2026/12/10', 'PVP 修正「打成籃球比賽」：(1) 投手至少要 11 人（每小時一場，投手太少會全部累垮），之前報名投手不足的隊伍，系統自動補進最便宜的投手；(2) PVP 電腦不再於大比分落後時派野手上去投球；(3) 新增提前結束：七局領先 10 分、八局領先 9 分比賽直接結束；(4) 「我的球隊」新增「解散球隊、重新選秀」；(5) 人數低於下限時不會卡住：下一輪開打前系統自動補最低薪的球員，玩家之後再自己換'],
   ['2026/12/10', '修正：季賽選了第一隊以外的球隊時，電腦球隊之間的交易可能會把玩家的球員直接交易走（玩家沒有同意）。現在電腦之間的交易只會在電腦球隊之間進行，想跟你交易一定會先提出、等你同意'],
   ['2026/12/10', '修正：先發投手體力上限從 45 調回 35（45 幾乎人人都能完投）。中職 2026、夢幻台灣大聯盟、PVP 的先發改成 24–35、後援維持 20–32，月薪跟著體力重新換算；舊存檔讀取時，體力 28 以上的投手照比例壓縮（45→35）'],
@@ -928,7 +943,7 @@ const fIcM = (id, full) => {   // 陣容調度頁面用（不在比賽中）：�
   const f = S.formOf(G.L, id); return ` <span class="form f${f.lv}" title="狀況：${S.FORM_N[f.lv]}">${S.FORM_I[f.lv]}</span>`;
 };
 const money = x => `${Math.round(x).toLocaleString('zh-TW')} 萬`;
-function saveL() { if (G.L) sv('yq_season', G.L); }
+function saveL() { if (G.L && !svSafe('yq_season', G.L) && Date.now() - svWarned > 60000) { svWarned = Date.now(); toast('⚠️ 存檔失敗：瀏覽器儲存空間不足。請到「備份存檔」匯出一份，或清掉其他模式的存檔'); } }
 function loadL() { const L = ld('yq_season'); if (L && L.v === 1) { S.mgmtFix(L); S.apply(L); if (S.fixSchedule(L)) sv('yq_season', L); return L; } return null; }
 function myT() { return G.L.teams[G.L.human]; }
 const TN = t => esc(G.L.teams[t].name);
@@ -951,7 +966,7 @@ function autoCk(L) {   // 每 16 天（一個月）自動存一次
   if (L.ckLast === key) return;
   if (L.day % 16 !== 0 && L.phase === 'regular') return;
   L.ckLast = key;
-  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { }
+  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); for (let n = 3; n >= 1; n--) { try { localStorage.setItem(km(CK_KEY), JSON.stringify(a.slice(0, n))); break; } catch (e) { if (n === 1) try { localStorage.removeItem(km(CK_KEY)); } catch (e2) { } } }   // 空間不夠就少留幾份自動存檔
 }
 function ckLoad(x) {
   if (!x || !x.data) return toast('找不到這個存檔');
@@ -1851,7 +1866,7 @@ function seasonClick(a, v) {
     case 'sdautoall': { let k = 0; while (L.phase === 'draft' && k++ < 3000) S.cpuDraftStep(L); runCpuDraft(); return true; }
     case 'sdpass': if (S.draftPass(L, t)) runCpuDraft(); else toast(`至少要有 ${S.MINF} 位野手（含捕手）和 ${S.MINP} 位投手才能結束`); return true;
     case 'ssim': simUntil(v); return true;
-    case 'ssave': { try { sv(MS_KEY, ckSnap(G.L)); toast('已手動存檔'); } catch (e) { toast('存檔失敗：瀏覽器空間不足'); } render(); return true; }
+    case 'ssave': { if (svSafe(MS_KEY, ckSnap(G.L))) toast('已手動存檔'); else toast('⚠️ 手動存檔失敗：瀏覽器儲存空間不足，請到「備份存檔」匯出一份'); render(); return true; }
     case 'sload': { if (G.ckAsk !== v) { G.ckAsk = v; render(); return true; } const x = v === 'm' ? ld(MS_KEY) : (ld(CK_KEY) || [])[+v.slice(1)]; ckLoad(x); return true; }
     case 'sscout': {
       const L = G.L, me = L.human, f = G.scf;
