@@ -124,7 +124,7 @@ function erOf(p) {
 }
 /* 比賽中的失誤值：不熟的守位 +1、帶傷 +1（季賽手感已經改在 p.er 上）；界外飛球、內野小飛球比較好接 −1（可以到 0） */
 function errVal(s, f, pos, easy) {
-  let v = erOf(f) + (f.pos.includes(pos) ? 0 : 1) + (isHurt(s, f.id) ? 1 : 0);
+  let v = erOf(f) + (f.pos.includes(pos) ? 0 : 1) + (!isHurt(s, f.id) ? 0 : pvpHurt(s) ? erOf(f) : 1);   // PVP 帶傷失誤值加倍
   v = Math.min(8, v);
   return easy ? Math.max(0, v - 1) : Math.max(1, v);
 }
@@ -460,14 +460,14 @@ function offenseOptions(s) {
   };
   if ((b[0] || b[1]) && !b[2] && s.outs < 2) dirs('bunt', 'Sacrifice bunt', pin => 1 - pin);
   if (b[2] && s.outs < 2) dirs('squeeze', 'Squeeze', pin => 1 - pin);
-  if (!b[0] && !b[1] && !b[2]) { const sp = spd(s, curBatter(s)); dirs('bunthit', 'Bunt for a hit', (pin, f) => pin * pWin(sp, f.ar + 30) + (1 - pin) * pWin(sp, f.ar)); }
+  if (!b[0] && !b[1] && !b[2]) { const sp = spd(s, curBatter(s)); dirs('bunthit', 'Bunt for a hit', (pin, f) => pin * pWin(sp, armOf(s, f) + 30) + (1 - pin) * pWin(sp, armOf(s, f))); }
   return ops;
 }
 const BUNT_DIR = [['1B', 'to first'], ['C', 'in front of the plate'], ['3B', 'to third']];
 function align(s, t) { const T = s.teams[t == null ? defT(s) : t]; return T.align || (T.align = { of: 'n', inf: false }); }
 function alignOK(s) { return s.n === 2 && (s.mode === 'cpu' || !!s.season); }
 function ofBonus(s, pos) { return OFp[pos] && align(s).of === 'in' ? 30 : 0; }
-function arm(s, pos) { return PL[s.teams[defT(s)].field[pos]].ar + ofBonus(s, pos); }
+function arm(s, pos) { const f = PL[s.teams[defT(s)].field[pos]]; return armOf(s, f) + ofBonus(s, pos); }
 /* 守備站位：外野趨前（下限 −10、上限 −10）、後退（下限 +15、上限 +10）；內野趨前（上下限各 −5） */
 function adjRange(s, pos, lo, hi) {
   const A = align(s);
@@ -476,7 +476,7 @@ function adjRange(s, pos, lo, hi) {
   lo = Math.max(1, Math.min(99, lo)); hi = Math.max(lo, Math.min(99, hi));
   return [lo, hi];
 }
-function rangeAt(s, f, pos) { const [lo, hi] = fieldRange(f, pos); return adjRange(s, pos, lo, hi); }
+function rangeAt(s, f, pos) { let [lo, hi] = fieldRange(f, pos); if (isHurt(s, f.id) && pvpHurt(s)) { const c = (lo + hi) / 2, w = (hi - lo) * HURT_K / 2; lo = Math.round(c - w); hi = Math.round(c + w); } return adjRange(s, pos, lo, hi); }   // PVP 帶傷：守備範圍縮成 53%
 function setAlign(s, t, kind, val) {
   if (!alignOK(s) || t !== defT(s) || s.result) return false;
   const A = align(s, t);
@@ -493,9 +493,9 @@ function curBatter(s) { const T = s.teams[offT(s)]; return T.order[T.li % 9]; }
 const BAD_C = 5;
 function badCatcher(s, t) { const c = PL[s.teams[t].field.C]; return !!c && !(c.pos || []).includes('C'); }
 function fatigue(s, t) {
-  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - (p.fsta || 0) - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0, hp = (isHurt(s, T.pitcher) ? HURT_P : 0) + coldPen(s, T.pitcher);
-  if (over <= 0) return [p.ctl - bc - hp, p.vel - hp, 0];
-  return [Math.max(-10, p.ctl - bc - hp - 10 * over), Math.max(-10, p.vel - hp - 10 * over), over];
+  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - (p.fsta || 0) - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0, cp = coldPen(s, T.pitcher), hc = hurtCut(s, T.pitcher, p.ctl, HURT_P) + cp, hv = hurtCut(s, T.pitcher, p.vel, HURT_P) + cp;
+  if (over <= 0) return [p.ctl - bc - hc, p.vel - hv, 0];
+  return [Math.max(-10, p.ctl - bc - hc - 10 * over), Math.max(-10, p.vel - hv - 10 * over), over];
 }
 
 /* ---------- 出局與得分 ---------- */
@@ -575,7 +575,7 @@ function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
       injRoll(s, defT(s), D.field[dpos], p, why + ' making the tag');
     }
   }
-  if (runId && isHurt(s, runId)) { att -= HURT_F; extra = [extra, `hurt −${HURT_F}`].filter(Boolean).join(', '); }   // 帶傷的跑者跑不快
+  if (runId && isHurt(s, runId)) { const hc = hurtCut(s, runId, PL[runId].sp, HURT_F); att -= hc; extra = [extra, `hurt −${hc}`].filter(Boolean).join(', '); }   // 帶傷的跑者跑不快
   let win = ra + att > rd + dfn;
   if (s._dl) {   // 挑戰判決：記下這次對決；重播時依挑戰結果改判
     const k = s._dl.length;
@@ -726,7 +726,7 @@ function bunt(s, sq, dir) {
   const att = PL[runner].sp + (forced ? 0 : 20);
   s.pending = { type: 'bunt_def', team: defT(s), options: [
     { a: 'first', label: sq ? 'Take the sure out at first (run scores)' : 'Take the sure out at first' },
-    { a: 'lead', label: `Throw to ${BASE_ZH[lead + 1]} for the lead runner${forced ? '' : ' (runner +20)'}`, p: 1 - pWin(att, r.f.ar) }] };
+    { a: 'lead', label: `Throw to ${BASE_ZH[lead + 1]} for the lead runner${forced ? '' : ' (runner +20)'}`, p: 1 - pWin(att, armOf(s, r.f)) }] };
 }
 function buntResolve(s, ch) {
   const c = s.ctx, b = s.bases, o = offT(s);
@@ -736,7 +736,7 @@ function buntResolve(s, ch) {
     const f = fielder(s, c.pos), att = PL[c.runner].sp + (c.forced ? 0 : 20);
     b[c.lead] = null;
     for (let i = c.lead - 1; i >= 0; i--) if (b[i]) { b[i + 1] = b[i]; b[i] = null; }
-    const safe = duel(s, `Bunt, throw to ${BASE_ZH[c.lead + 1]}`, c.runner, att, `${POS_ZH[c.pos]} ${f.n}`, f.ar, c.forced ? '' : 'not a force, runner +20');
+    const safe = duel(s, `Bunt, throw to ${BASE_ZH[c.lead + 1]}`, c.runner, att, `${POS_ZH[c.pos]} ${f.n}`, armOf(s, f), c.forced ? '' : 'not a force, runner +20');
     boxB(s, o, c.bt).ab++;
     if (safe) {
       if (c.lead === 2) scoreRun(s, c.runner, null); else b[c.lead + 1] = c.runner;
@@ -754,7 +754,7 @@ function buntHit(s, dir) {
   const r = buntField(s, 'drag', dir), bx = boxB(s, o, bt);
   bx.ab++;
   if (r.inside) say(s, `${POS_ZH[r.pos]} fields it quickly, arm +30`);
-  if (duel(s, 'Bunt for a hit: first', bt, PL[bt].sp, `${POS_ZH[r.pos]} ${r.f.n}`, r.f.ar + (r.inside ? 30 : 0), r.inside ? 'fields it quickly, fielder +30' : '')) {
+  if (duel(s, 'Bunt for a hit: first', bt, PL[bt].sp, `${POS_ZH[r.pos]} ${r.f.n}`, armOf(s, r.f) + (r.inside ? 30 : 0), r.inside ? 'fields it quickly, fielder +30' : '')) {
     bx.h++; px.h++; s.bases[0] = bt; say(s, `${PL[bt].n} beats out the bunt, infield single!`, 'good');
   } else { addOut(s); say(s, `${PL[bt].n} is thrown out at first`, 'bad'); }
   return after(s);
@@ -763,8 +763,13 @@ function buntHit(s, dir) {
 /* 情蒐小組（季賽）：投手情蒐讓自家打者技巧 +INTEL，打者情蒐讓對方打者技巧 −INTEL */
 const INTEL = 1;
 /* 帶傷上場：沒人可換只好硬上，野手技巧、力量 −5，投手控球、球威 −3（季賽另外多休一場） */
-const HURT_F = 5, HURT_P = 3;
 const isHurt = (s, id) => !!(s.hurt && s.hurt[id]);
+const HURT_F = 5, HURT_P = 3;
+/* 帶傷上場的懲罰：季賽野手 −5、投手 −3；PVP（2026/12/12，逼玩家準備板凳深度）所有數據打 53 折（力量 30 → 16、守備範圍變窄、肩膀變弱），失誤值加倍（2 → 4） */
+const HURT_K = 0.53;
+const pvpHurt = s => !!(s.season && s.season.pvp);
+const hurtCut = (s, id, v, flat) => !isHurt(s, id) ? 0 : pvpHurt(s) ? Math.max(0, v - Math.round(v * HURT_K)) : flat;
+const armOf = (s, f) => f.ar - hurtCut(s, f.id, f.ar, 0);
 /* 投手體力區：以體力點數算，剩 6 點以下黃色、3 點以下紅色（先發每人 1 點＝剩 6／3 人次；後援每人 3 點＝剩 2／1 人次）、透支 3 */
 const STA_Y = 6, STA_R = 3;
 function pCost(s, t, id) { return (s.season && s.season.cost && s.season.cost[id]) || (s.teams[t].usedP[0] === id ? 1 : 3); }
@@ -798,7 +803,7 @@ function warmTick(s) {   // 每個打席開始時呼叫：防守方的牛棚往�
   }
 }
 const coldPen = (s, id) => s.cold && s.cold[id] > 0 ? COLD_PEN : 0;
-const spd = (s, id) => PL[id].sp - (isHurt(s, id) ? HURT_F : 0);
+const spd = (s, id) => PL[id].sp - hurtCut(s, id, PL[id].sp, HURT_F);
 function markHurt(s, id) { (s.hurt || (s.hurt = {}))[id] = 1; }
 /* 專注投球（季賽）：這個打席控球、球威 +2，體力每位打者多 3 點 */
 const FOCUS_UP = 2, FOCUS_STA = 3;
@@ -847,8 +852,8 @@ function bat(s, mode) {
   if (s.season) staUse(s, d, (grind ? grindU(s, D.pitcher) : eco ? ECO_U : 1) + (focus ? FOCUS_U : 0) + (rispP(s) ? RISP_U : 0));
   else D.bf += grind ? 3 : 1;
   const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
-  const hurt = isHurt(s, bt) ? HURT_F : 0;
-  const SK = flat ? PP_BAT : B.sk - hurt + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = flat ? PP_BAT : B.pw - hurt + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
+  const hurt = isHurt(s, bt) ? 1 : 0, hSk = hurtCut(s, bt, B.sk, HURT_F), hPw = hurtCut(s, bt, B.pw, HURT_F);
+  const SK = flat ? PP_BAT : B.sk - hSk + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = flat ? PP_BAT : B.pw - hPw + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
   if (hnr) say(s, `Hit and run! ${PL[s.bases[0]].n} breaks with the pitch`);
   const r1 = d100(s), d1 = r1 - ctl + SK;
   const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, eco, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
@@ -950,8 +955,8 @@ function diveResolve(s, go) {
   const F = boxF(s, d, f.id, c.pos); F[0]++;
   if (!safe) { F[1]++; c.res = inf ? 'GO' : 'FLY'; c.dove = true; }
   else if (c.res === '2B_OF') { c.res = '3B_OF'; say(s, 'The ball skips past the glove for a triple!', 'good'); }
-  // 受傷骰：1–70 沒事、71–90 退場、91–95 退場並休息 1 場、96–99 休息 2 場、100 休息 3 場
-  const r = d100(s), games = r <= 70 ? -1 : r <= 90 ? 0 : r <= 95 ? 1 : r <= 99 ? 2 : 3;
+  // 受傷骰：1–85 沒事、86–95 退場、96–98 退場並休息 1 場、99 休息 2 場、100 休息 3 場
+  const r = d100(s), games = r <= 85 ? -1 : r <= 95 ? 0 : r <= 98 ? 1 : r <= 99 ? 2 : 3;   // 2026/12/12 調降：受傷 30% → 15%
   if (games < 0) say(s, `Injury roll ${r}: ${f.n} is fine`);
   else {
     say(s, `Injury roll ${r}: ${f.n} ${games === 0 ? ' injured, must leave the game' : ` injured and leaves the game, out for ${games} games`}`, 'bad');
@@ -979,7 +984,7 @@ function injurySubs(s) {
     if (T.order.indexOf(x.id) < 0) { s.injOut.shift(); continue; }
     const { pos, cand } = injCands(s, x);
     if (!pos) { s.injOut.shift(); continue; }
-    if (!cand.length) { s.injOut.shift(); markHurt(s, x.id); say(s, `No position players left on the bench, ${PL[x.id].n} has to keep playing hurt (Contact, Power −${HURT_F})`, 'bad'); continue; }
+    if (!cand.length) { s.injOut.shift(); markHurt(s, x.id); say(s, `No position players left on the bench, ${PL[x.id].n} has to keep playing hurt (${pvpHurt(s) ? 'every rating cut to 53%, error value doubled' : `Contact, Power −${HURT_F}`})`, 'bad'); continue; }
     if (s.human[x.t]) {
       s.pending = { type: 'injsub', team: x.t, inj: PL[x.id].n, pos: POS_ZH[pos], options: cand.map(id => { const q = PL[id], [lo, hi] = pos === 'DH' ? [0, 0] : fieldRange(q, pos), rw = hi - lo; return { a: id, label: q.n, sub: `${POS_ZH[pos]}range ${rw} · Con ${q.sk} Pow ${q.pw} Spd ${q.sp}` }; }) };
       return true;
