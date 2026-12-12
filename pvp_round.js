@@ -7,8 +7,11 @@ const PVP = {
   REV_K: 0.84,              // 2026/12/12：收入 ×1.2（原本 0.7）
   REV_K0: 0.7,               // 比賽收入打七折（不讓玩家太有錢：平均每場小賺，輸多了會慢慢虧）
   PAY_DIV: 16,              // 每場薪水＝月薪 ÷ 16（一個月 4 週、每週 4 場）；豪華稅同比例
-  DAY_MIN: 20, WEEK_MIN: 100, // 勝率冠軍最低場數（只算主動挑戰的場次）
-  DAY_BONUS: 50, WEEK_BONUS: 100, // 日冠軍、週冠軍（勝率、勝場各一位）獎金
+  DAY_MIN: 50, WEEK_MIN: 100, // 勝率冠軍最低場數（只算主動挑戰的場次；2026/12/13 起日 20 → 50）
+  DAY_PRIZE: [400, 200, 100], WEEK_PRIZE: [800, 400, 200],   // 日、週排行前三名獎金（積分、勝率各一份）
+  PTS: { full: [40, -15], half: [20, -10], def: [10, -5] },   // 積分：自己從頭打到尾／中途交給電腦或自動挑戰／被挑戰（電腦代管）［贏, 輸］
+  OPP_K: 1.5, OPP_MAX: 0.3,  // 對手強弱：修正勝率每比 .500 高 1 成，贏球積分 +15%、輸球扣分 −15%，最多 ±30%（2026/12/13）
+  BAYES_C: 30, BAYES_M: 0.5,  // 勝率冠軍用貝氏平均：(勝 + C×m) ÷ (場數 + C)
   IDLE_DAYS: 2,             // 兩天沒上線就不會被抽到
   ONLINE_MIN: 5,            // 網頁開著（5 分鐘內有回報）就算在線上，不會被挑戰
   HB_MIN: 15,               // 比賽中 15 分鐘沒有回報＝棄權
@@ -19,7 +22,7 @@ const PVP = {
   MIN_F: 14,                // 野手至少 14 人（2026/12/12：PVP 要有板凳深度，帶傷上場懲罰很重）
   CAP_K: 1.2,               // 稅線、硬上限、選秀預算、整頓線都 ×1.2（2026/12/12）
   DEBT_PAY: 1080,           // 900 ×1.2            // 現金變負＝整頓中：月薪總額要在這條線以下才能出賽（2026/12/12：取代淘汰）
-  VER: 8,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓；7：撲接受傷調降；8：名單下限、收入、上限調整，帶傷懲罰）：網頁和後台不一致時請玩家重新整理
+  VER: 10,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓；7：撲接受傷調降；8：名單下限、收入、上限調整，帶傷懲罰；9：積分冠軍、貝氏勝率、攻方主場；10：積分看對手強弱）：網頁和後台不一致時請玩家重新整理
   API: 'https://script.google.com/macros/s/AKfycbx4aikW5BECoyo9dvGVeNmxsWjGNCmh0ZZ8oqYhPRxoqnNK8BoVyHRTa0BcdOo9v-oU/exec'   // 後台網址（部署新版本時網址不變）
 };
 const r1 = v => Math.round(v * 10) / 10;
@@ -28,36 +31,47 @@ const tpDate = ms => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);   // 
 const tpWeek = ms => { const d = new Date(ms + 8 * 3600e3); const day = (d.getUTCDay() + 6) % 7; return new Date(d.getTime() - day * 86400e3).toISOString().slice(0, 10); };   // 週一
 const dayId = ms => tpDate(ms + 3600e3), weekId = ms => tpWeek(ms + 3600e3);   // 台灣時間晚上 11 點結算：當天 23:00 以後算下一天；星期日 23:00 以後算下一週
 const pct = r => (r.w + r.l ? r.w / (r.w + r.l) : 0);
-/* 冠軍排序：勝率冠軍＝勝率高 → 場數多 → 得失分差；勝場冠軍＝勝場多 → 勝率高 → 得失分差 */
+/* 冠軍排序（2026/12/13 起）：積分冠軍＝積分高 → 勝場多 → 平均得失分差；勝率冠軍＝貝氏勝率高 → 場數多 → 平均得失分差 */
+const bayes = r => (r.w + PVP.BAYES_C * PVP.BAYES_M) / (r.w + r.l + PVP.BAYES_C);
 function betterPct(a, b) {
-  if (pct(a) !== pct(b)) return pct(a) > pct(b);
+  if (bayes(a) !== bayes(b)) return bayes(a) > bayes(b);
   if (a.w + a.l !== b.w + b.l) return a.w + a.l > b.w + b.l;
   return (a.rs - a.ra) / Math.max(1, a.w + a.l) > (b.rs - b.ra) / Math.max(1, b.w + b.l);   // 平均每場得失分差
+}
+function betterPts(a, b) {
+  if ((a.pts || 0) !== (b.pts || 0)) return (a.pts || 0) > (b.pts || 0);
+  if (a.w !== b.w) return a.w > b.w;
+  return (a.rs - a.ra) / Math.max(1, a.w + a.l) > (b.rs - b.ra) / Math.max(1, b.w + b.l);
 }
 function betterWins(a, b) {
   if (a.w !== b.w) return a.w > b.w;
   if (pct(a) !== pct(b)) return pct(a) > pct(b);
   return (a.rs - a.ra) / Math.max(1, a.w + a.l) > (b.rs - b.ra) / Math.max(1, b.w + b.l);
 }
-function champOf(rec, min, teams, better) {
-  let best = null; better = better || betterPct;
-  for (const k in rec) { const r = rec[k], T = teams[k]; if (!T || T.cash < 0 || r.w + r.l < min || (better === betterWins && !r.w)) continue;
-    if (!best || better(r, best.r)) best = { k, r }; }
-  return best;
+function rankOf(rec, min, teams, better) {   // 排名（整頓中的隊不列入）
+  return Object.keys(rec).filter(k => { const r = rec[k], T = teams[k]; return T && T.cash >= 0 && r.w + r.l >= min && !(better === betterWins && !r.w) && !(better === betterPts && !((r.pts || 0) > 0)); })
+    .map(k => ({ k, r: rec[k] })).sort((a, b) => better(a.r, b.r) ? -1 : better(b.r, a.r) ? 1 : 0);
 }
-function closePeriod(state, kind, now) {   // 日冠軍／週冠軍結算：勝率冠軍、勝場冠軍各一位
-  const P = state[kind], min = kind === 'day' ? PVP.DAY_MIN : PVP.WEEK_MIN, bonus = kind === 'day' ? PVP.DAY_BONUS : PVP.WEEK_BONUS;
-  const lab = kind === 'day' ? '日' : '週';
-  for (const [cat, better, m, ic] of [['pct', betterPct, min, kind === 'day' ? '🏅' : '🏆'], ['wins', betterWins, 1, kind === 'day' ? '🥇' : '👑']]) {
-    const c = champOf(P.rec, m, state.teams, better); if (!c) continue;
-    const T = state.teams[c.k]; if (T.alive) T.cash = r1(T.cash + bonus);
-    state.champs.unshift({ kind, cat, id: P.id, key: c.k, name: T.name, w: c.r.w, l: c.r.l, bonus, at: now });
-    addNews(state, `${ic} ${lab}${cat === 'pct' ? '勝率' : '勝場'}冠軍（${P.id}）：${T.name} ${c.r.w} 勝 ${c.r.l} 敗，獎金 ${bonus} 萬`, now);
+function champOf(rec, min, teams, better) { return rankOf(rec, min, teams, better || betterPct)[0] || null; }
+function closePeriod(state, kind, now) {   // 日／週結算：積分、勝率各發獎（日：前三名；週：冠軍）
+  const P = state[kind], min = kind === 'day' ? PVP.DAY_MIN : PVP.WEEK_MIN, prize = kind === 'day' ? PVP.DAY_PRIZE : PVP.WEEK_PRIZE;
+  const lab = kind === 'day' ? '日' : '週', place = ['冠軍', '亞軍', '季軍'];
+  for (const [cat, better, m, ic] of [['pts', betterPts, 0, kind === 'day' ? '🥇' : '👑'], ['pct', betterPct, min, kind === 'day' ? '🏅' : '🏆']]) {
+    rankOf(P.rec, m, state.teams, better).slice(0, prize.length).forEach((c, i) => {
+      const T = state.teams[c.k], bonus = prize[i]; if (T.alive) T.cash = r1(T.cash + bonus);
+      state.champs.unshift({ kind, cat, place: i + 1, id: P.id, key: c.k, name: T.name, w: c.r.w, l: c.r.l, pts: c.r.pts || 0, adj: Math.round(bayes(c.r) * 1000) / 10, bonus, at: now });
+      addNews(state, `${i ? ['', '🥈', '🥉'][i] : ic} ${lab}${cat === 'pts' ? '積分' : '勝率'}${place[i]}（${P.id}）：${T.name} ${cat === 'pts' ? `${c.r.pts || 0} 分` : `修正勝率 ${(bayes(c.r) * 100).toFixed(1)}%`}（${c.r.w} 勝 ${c.r.l} 敗），獎金 ${bonus} 萬`, now);
+    });
   }
   if (state.champs.length > 200) state.champs.length = 200;
 }
+/* 對手強度倍率：對手 PVP 總戰績（挑戰＋被挑戰）的修正勝率；電腦隊算 .500 */
+const oppAdj = T => (T.house ? PVP.BAYES_M : ((T.w || 0) + PVP.BAYES_C * PVP.BAYES_M) / ((T.w || 0) + (T.l || 0) + PVP.BAYES_C));
+const rnd0 = v => Math.sign(v) * Math.round(Math.abs(v));   // 四捨五入（負數也是 .5 進位：−19.5 → −20）
+const oppMul = (p, win) => { const d = Math.max(-PVP.OPP_MAX, Math.min(PVP.OPP_MAX, (p - 0.5) * PVP.OPP_K)); return win ? 1 + d : 1 - d; };
 function addNews(state, t, now) { state.news.unshift({ t, at: now }); if (state.news.length > 100) state.news.length = 100; }
-function addRec(P, k, rs, ra, win) { const r = P.rec[k] || (P.rec[k] = { w: 0, l: 0, rs: 0, ra: 0 }); if (win) r.w++; else r.l++; r.rs += rs; r.ra += ra; }
+function addRec(P, k, rs, ra, win, pts) { const r = P.rec[k] || (P.rec[k] = { w: 0, l: 0, rs: 0, ra: 0 }); if (win) r.w++; else r.l++; r.rs += rs; r.ra += ra; r.pts = (r.pts || 0) + (pts || 0); }
+function addDef(P, k, win, pts) { const r = P.rec[k] || (P.rec[k] = { w: 0, l: 0, rs: 0, ra: 0 }); if (win) r.dw = (r.dw || 0) + 1; else r.dl = (r.dl || 0) + 1; r.pts = (r.pts || 0) + pts; }   // 被挑戰：只算積分（勝率、場數只算主動挑戰）
 /* 日、週換期：每次有動作時檢查（後台每小時也會檢查一次，冠軍準時結算） */
 function settle(state, now, onDay) {
   state.champs = state.champs || []; state.news = state.news || []; state.teams = state.teams || {}; state.matches = state.matches || {};
@@ -103,7 +117,7 @@ function startChallenge(state, S, tpl, A, now, rnd, online) {
   let B = pool.length ? pool[Math.floor(rnd() * pool.length)] : null;
   if (B) autoFill(state, S, tpl, B, now);
   if (!B) { if (!state.house) return { err: '現在沒有可以挑戰的隊伍' }; B = state.house; }
-  const id = 'm' + now.toString(36) + Math.floor(rnd() * 1e6).toString(36), side = rnd() < 0.5 ? 0 : 1;   // side：攻方是客隊（0）還是主隊（1）
+  const id = 'm' + now.toString(36) + Math.floor(rnd() * 1e6).toString(36), side = rnd() < 0.5 ? 1 : 1;   // side：攻方是主隊（1）——2026/12/13 起挑戰別人＝自己主場、被挑戰＝去客場（rnd 照樣呼叫，亂數順序不變）
   const M = { id, a: A.key, b: B.key, side, seed: (rnd() * 2 ** 31) | 0 || 7, at: now };
   state.matches[id] = M;
   A.lock = { id, role: 'att', at: now };
@@ -129,7 +143,7 @@ function forfeit(state, M, now) {
   unlock(state, M);
   if (!A) return;
   A.l = (A.l || 0) + 1; A.cash = r1(A.cash - PVP.FORFEIT);
-  addRec(state.day, A.key, 0, 0, false); addRec(state.week, A.key, 0, 0, false);
+  addRec(state.day, A.key, 0, 0, false, PVP.PTS.full[1]); addRec(state.week, A.key, 0, 0, false, PVP.PTS.full[1]);   // 棄權照自己打輸扣分
   (A.log = A.log || []).unshift({ at: now, opp: B ? B.name : '？', forfeit: true, win: false, att: true, pay: PVP.FORFEIT });
   if (A.log.length > PVP.LOG_N) A.log.length = PVP.LOG_N;
   addNews(state, `🏳️ ${A.name} 挑戰 ${B ? B.name : ''} 中途離開，判棄權（罰 ${PVP.FORFEIT} 萬）`, now);
@@ -143,10 +157,11 @@ function bust(state, Z, now) {
 }
 function stopped(S, tpl, T) { return !T.house && T.cash < 0 && S.pvpPayroll(tpl, T) > PVP.DEBT_PAY; }
 /* 一場打完（玩家親自打的或電腦代打的）：兩隊各自結算 收入 → 每場薪水 → 破產檢查；戰績只算攻方的日／週紀錄 */
-function bookGame(state, S, tpl, X, Y, g, now, attSide) {
+function bookGame(state, S, tpl, X, Y, g, now, attSide, mode) {   // mode：'full' 自己從頭打到尾、其他＝中途交給電腦或自動挑戰
   const neg = [X, Y].map(Z => { const c = Z.cash0 != null ? Z.cash0 : Z.cash; delete Z.cash0; return !Z.house && c < 0; });   // 開打前現金是負的＝整頓中，這場不算排行
+  const adj = [oppAdj(X), oppAdj(Y)];   // 開打前的戰績
   [X, Y].forEach((Z, me) => {
-    const win = g.w === me, att = me === attSide;
+    const win = g.w === me, att = me === attSide, oa = adj[1 - me];
     Z.w = (Z.w || 0) + (win ? 1 : 0); Z.l = (Z.l || 0) + (win ? 0 : 1);
     Z.rs = (Z.rs || 0) + g.sc[me]; Z.ra = (Z.ra || 0) + g.sc[1 - me];
     if (Z.house) return;
@@ -154,8 +169,11 @@ function bookGame(state, S, tpl, X, Y, g, now, attSide) {
     const inc = r1(g.rev[me] * PVP.REV_K); Z.cash = r1(Z.cash - (g.rev[me] - inc));   // pvpFinish 已經把全額收入加進去，這裡扣回三成
     const mp = S.pvpPayroll(tpl, Z), pay = r1(mp / PVP.PAY_DIV + S.luxTaxLine(capLine(S), mp) / PVP.PAY_DIV);
     Z.cash = r1(Z.cash - pay);
-    if (att && !neg[me]) { addRec(state.day, Z.key, g.sc[me], g.sc[1 - me], win); addRec(state.week, Z.key, g.sc[me], g.sc[1 - me], win); }
-    (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, att, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win, inn: g.inn, rev: inc, pay, head: g.head, body: g.body, line: g.line, sp: g.sp, box: g.box, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
+    const pt = neg[me] ? null : rnd0((att ? PVP.PTS[mode === 'full' ? 'full' : 'half'] : PVP.PTS.def)[win ? 0 : 1] * oppMul(oa, win));
+    if (pt != null) {
+      if (att) { addRec(state.day, Z.key, g.sc[me], g.sc[1 - me], win, pt); addRec(state.week, Z.key, g.sc[me], g.sc[1 - me], win, pt); }
+      else { addDef(state.day, Z.key, win, pt); addDef(state.week, Z.key, win, pt); } }
+    (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, att, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win, pts: pt, oa: Math.round(oa * 1000) / 1000, inn: g.inn, rev: inc, pay, head: g.head, body: g.body, line: g.line, sp: g.sp, box: g.box, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
     if (Z.log.length > PVP.LOG_N) Z.log.length = PVP.LOG_N;
     for (let i = PVP.LOG_BOX; i < Z.log.length; i++) delete Z.log[i].box;   // 比賽紀錄只留最近幾場，雲端存檔才不會太大
     bust(state, Z, now);
@@ -172,7 +190,8 @@ function finishChallenge(state, S, tplJSON, A, mid, log, now) {
   const R = S.pvpReplay(tplJSON, X, Y, M.seed, M.side, log);
   if (R.err) return { err: R.err };
   const g = S.pvpFinish(R.L, R.s, X, Y, R.base);
-  bookGame(state, S, JSON.parse(tplJSON), X, Y, g, now, M.side);
+  const full = Array.isArray(log) && !log.some(o => o && o[0] === 'auto');   // 中途按「模擬剩下的比賽」或自動挑戰＝一半積分
+  bookGame(state, S, JSON.parse(tplJSON), X, Y, g, now, M.side, full ? 'full' : 'half');
   unlock(state, M);
   addNews(state, `⚔️ ${A.name} ${g.w === M.side ? '擊敗' : '敗給'} ${B.name} ${g.sc[M.side]}:${g.sc[1 - M.side]}`, now);
   return { ok: true, g, side: M.side };
@@ -248,6 +267,6 @@ function applyTeam(state, T, v) {
   if (v.added.length && T.roster) T.acqG = T.g || 0;
   Object.assign(T, v.team);
 }
-root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
+root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
 if (typeof module !== 'undefined') module.exports = root.YQPVP;
 })(typeof window !== 'undefined' ? window : globalThis);
