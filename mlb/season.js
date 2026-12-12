@@ -2330,6 +2330,7 @@ function pvpTemplate(seed) {
   const L = newLeague({ seed: seed || 20261210, names: TEAM_NAMES, diff: 2, human: 0, preset: true });
   for (const T of L.teams) { T.roster = []; T.lu = null; T.rot = []; T.rotI = 0; }
   L.own = {}; L.free = Object.keys(L.pl); L.sta = {}; L.rest = {}; L.form = {}; L.streak = {}; L.inj = {}; L.stats = {}; L.log = []; L.news = []; L.role = {};
+  for (const p of Object.values(L.pl)) if (p.kind === 'P' && p.role === 'SP') { p.mx = p.ssta = Math.floor(p.mx * 3 * 0.9) / 3; if (p.base) p.base.ssta = p.ssta; }   // 2026/12/12：PVP 先發投手體力 ×0.9（畫面點數無條件捨去）
   L.human = -1; L.gm = 1; L.gmY = L.year;
   return L;
 }
