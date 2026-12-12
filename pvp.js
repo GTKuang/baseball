@@ -4,12 +4,13 @@
 const E = window.YQ, S = window.YQS, P = window.YQPVP, API = P.PVP.API;
 E.init(window.YQ_DATA);
 const TPL = S.pvpTemplate(), PLX = TPL.pl;
-const BUDGET = P.capLine(S) - S.DRAFT_ROOM, LINE = P.capLine(S), HARD = Math.round(LINE * 1.5);
+const BUDGET = P.budget(S), LINE = P.capLine(S), HARD = Math.round(LINE * 1.5);
 const app = document.getElementById('app');
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 const r1 = v => Math.round(v * 10) / 10, SX = v => Math.round((+v || 0) * 3);   // 體力：畫面點數是內部的 3 倍
+const dpg = r => (r.rs - r.ra) / Math.max(1, r.w + r.l), fdpg = r => { const v = Math.round(dpg(r) * 10) / 10; return (v > 0 ? '+' : '') + v.toFixed(1); };   // 平均每場得失分差
 const stars = n => '★'.repeat(Math.max(0, Math.min(6, n || 0)));
 const posOf = p => p.kind === 'P' ? (p.role || '投手') : (p.pos || []).join('/');
 const pay = ids => r1(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0));
@@ -80,7 +81,8 @@ function rosterTable(ids, me, mark) {
 }
 function rules() {
   return `<div class="card notice"><b>🧪 測試版</b>：規則還在調整，資料可能會重置，請多包涵。<br>
-  <span class="mute">玩法：用 ${BUDGET} 萬月薪預算從夢幻台灣大聯盟歷代球星選秀組隊（同一位球員可以被很多隊選走），開場現金 ${P.PVP.START_CASH} 萬。<br>
+  <span class="mute">玩法：用 ${BUDGET} 萬月薪預算從夢幻台灣大聯盟歷代球星選秀組隊（同一位球員可以被很多隊選走），開場現金 ${P.PVP.START_CASH} 萬。名單至少野手 ${P.PVP.MIN_F} 人、投手 ${P.PVP.MIN_P} 人。<br>
+  ・<b>帶傷上場</b>：板凳沒人可換、受傷的人硬上時，所有數據打 53 折（例如力量 30 變 16，守備範圍、肩膀、跑速、控球、球威都一樣），失誤值加倍（2 變 4），一定要準備好板凳深度。<br>
   ・<b>主動挑戰</b>：隨機抽一支其他玩家的球隊，對手由電腦代管（地獄等級）。「手動」你自己指揮整場（像季賽一樣）；「自動」整場交給電腦照你的球隊設定打完，馬上出結果。想打幾場就打幾場。<br>
   ・<b>球隊設定</b>：先發打線、先發組／牛棚組／終結者、代打順位、代跑、防守組、戰術（可以交給電腦）、每位球員的訓練項目。電腦代管時（被挑戰、自動挑戰、模擬剩下的比賽）照這些設定。<br>
   ・<b>訓練</b>：每天晚上 11 點全隊各練一次。<br>
@@ -96,8 +98,8 @@ function rules() {
 function vBoard() {
   const b = G.board; if (!b) return '<div class="card">讀取排行榜中…</div>';
   const nm = {}; b.teams.forEach(t => nm[t.key] = t);
-  const recT = (rec, min) => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt).sort((a, c) => { const A = rec[a], C = rec[c], pa = A.w / Math.max(1, A.w + A.l), pc = C.w / Math.max(1, C.w + C.l); return pc - pa || (C.w + C.l) - (A.w + A.l) || (C.rs - C.ra) - (A.rs - A.ra); });
-    return ks.length ? `<table><tr><th>#</th><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">得失分差</th><th></th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${esc(nm[k].name)}</td><td class="n">${r.w}-${r.l}</td><td class="n">${pct(r.w, r.l)}</td><td class="n">${r.rs - r.ra > 0 ? '+' : ''}${r.rs - r.ra}</td><td class="mute">${r.w + r.l < min ? `未滿 ${min} 場` : ''}</td></tr>`; }).join('')}</table>` : '<p class="mute">還沒有比賽</p>'; };
+  const recT = (rec, min) => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt).sort((a, c) => { const A = rec[a], C = rec[c], pa = A.w / Math.max(1, A.w + A.l), pc = C.w / Math.max(1, C.w + C.l); return pc - pa || (C.w + C.l) - (A.w + A.l) || dpg(C) - dpg(A); });
+    return ks.length ? `<table><tr><th>#</th><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">平均每場<br>得失分差</th><th></th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${esc(nm[k].name)}</td><td class="n">${r.w}-${r.l}</td><td class="n">${pct(r.w, r.l)}</td><td class="n">${fdpg(r)}</td><td class="mute">${r.w + r.l < min ? `未滿 ${min} 場` : ''}</td></tr>`; }).join('')}</table>` : '<p class="mute">還沒有比賽</p>'; };
   const all = b.teams.slice().sort((a, c) => (!!a.debt - !!c.debt) || (c.w / Math.max(1, c.w + c.l)) - (a.w / Math.max(1, a.w + a.l)) || c.g - a.g);
   const winsT = rec => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt).sort((a, c) => P.betterWins(rec[a], rec[c]) ? -1 : P.betterWins(rec[c], rec[a]) ? 1 : 0).slice(0, 5);
     return ks.length ? `<p class="mute">勝場排行：${ks.map((k, i) => `${i + 1}. ${esc(nm[k].name)} ${rec[k].w} 勝`).join('・')}</p>` : ''; };
@@ -162,7 +164,7 @@ function vMe() {
     <div class="row"><button data-a="logout">登出</button><button class="warn" data-a="disband" ${locked ? 'disabled' : ''}>解散球隊、重新選秀</button></div>
     <p class="mute">每場結算：先收門票，再扣這場薪水 ${per} 萬（月薪 ${mp} 萬 ÷ ${P.PVP.PAY_DIV}${S.luxTaxLine(LINE, mp) ? `，含豪華稅每月 ${S.luxTaxLine(LINE, mp)} 萬 ÷ ${P.PVP.PAY_DIV}` : ''}）。已打 ${T.g || 0} 場。</p></div>
   ${T.alive ? `<div class="card"><h2>名單調度</h2>
-    <p class="mute">投手少於 ${P.PVP.MIN_P} 人、野手少於 ${S.MINF} 人或沒有捕手時，下一場開打前系統會自動補進最低薪的球員，之後你可以自己換掉。兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>已經補過了，打完下一場才能再補</b>）' : ''}${locked ? '。<b>比賽進行中不能調整名單。</b>' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
+    <p class="mute">投手少於 ${P.PVP.MIN_P} 人、野手少於 ${P.PVP.MIN_F} 人或沒有捕手時，下一場開打前系統會自動補進最低薪的球員，之後你可以自己換掉。兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>已經補過了，打完下一場才能再補</b>）' : ''}${locked ? '。<b>比賽進行中不能調整名單。</b>' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
     ${rosterTable(ed, T, 'rel')}
     <div class="row">調整後月薪 <b class="${p1 > HARD ? 'err' : ''}">${p1}</b> 萬${p1 > LINE ? `（超過稅線，每月豪華稅 ${lux} 萬）` : ''}・${added.length ? `補進：${added.map(id => esc(PLX[id].n)).join('、')}` : '還沒補人'}
       <button class="go" data-a="save" ${chg && !G.busy && !locked ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>
@@ -285,14 +287,14 @@ function vDraft() {
   const d = G.draft, ids = d.ids, p = pay(ids), nF = ids.filter(id => PLX[id].kind === 'F').length, nP = ids.length - nF, hasC = ids.some(id => PLX[id].kind === 'F' && PLX[id].pos.includes('C'));
   const why = [];   // 還不能送出的原因（直接寫出來，不然按鈕反灰不知道為什麼）
   if (p > BUDGET) why.push(`月薪超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員`);
-  if (nF < S.MINF) why.push(`野手還差 ${S.MINF - nF} 人`);
+  if (nF < P.PVP.MIN_F) why.push(`野手還差 ${P.PVP.MIN_F - nF} 人`);
   if (nP < P.PVP.MIN_P) why.push(`投手還差 ${P.PVP.MIN_P - nP} 人（投手太少會累垮）`);
   if (ids.length > S.MAXT) why.push(`總人數超過 ${S.MAXT} 人`);
   if (!hasC) why.push('至少要有一位捕手');
   const ok = !why.length;
   return `<div class="card"><h2>🆕 報名選秀</h2>
     ${p > BUDGET ? `<p class="err">⚠️ 超過預算 ${r1(p - BUDGET)} 萬，請移除一些球員才能報名</p>` : ''}
-    <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${S.MINF}）・投手 ${nP}（至少 ${P.PVP.MIN_P}）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
+    <div class="row">預算 <b class="${p > BUDGET ? 'err' : ''}">${p}</b> / ${BUDGET} 萬・野手 ${nF}（至少 ${P.PVP.MIN_F}）・投手 ${nP}（至少 ${P.PVP.MIN_P}）・共 ${ids.length}/${S.MAXT} ${hasC ? '' : '・<span class="err">還沒有捕手</span>'}</div>
     <div class="bar ${p > BUDGET ? 'over' : ''}"><i style="width:${Math.min(100, p / BUDGET * 100)}%"></i></div>
     <div class="row"><button data-a="auto">🤖 剩下的電腦幫我選</button><button data-a="clear">全部清空</button></div>
     <p class="mute">建議選滿約 ${S.TGTF} 位野手、${S.TGTP} 位投手（至少 5 位能先發的投手），剩下的錢留作補人。</p>
@@ -302,10 +304,21 @@ function vDraft() {
   ${why.length ? `<p class="err">還不能送出：${why.join('；')}</p>` : ''}
   <p class="mute">密碼忘記就救不回來，請記好。之後用隊名＋密碼登入管理球隊。</p></div>`;
 }
+/* PVP 改動公告（2026/12/12）：pvp_news.js 由 build_site.py 從首頁的更新說明抽出 PVP 項目。看過幾項記在 pvp_news_seen（首頁也用同一個） */
+const NEWS = window.PVP_NEWS || [];
+function newsUnseen() { const v = ld('pvp_news_seen'); return Math.max(0, NEWS.length - (v == null ? NEWS.length - Math.min(5, NEWS.length) : v)); }
+function newsCard() {
+  if (!NEWS.length) return '';
+  const nw = newsUnseen(), li = (u, i) => `<li class="${i < nw ? 'new' : ''}">${i < nw ? '<span class="newtag">NEW</span>' : ''}<span class="mute">${u[0]}</span> ${esc(u[1])}</li>`;
+  if (!nw) return `<details class="card pnews"><summary>📢 PVP 改動紀錄（${NEWS.length} 項）</summary><ul>${NEWS.map(li).join('')}</ul></details>`;
+  return `<div class="card notice pnews"><h2>📢 PVP 規則有改動（${nw} 項新的）</h2><ul>${NEWS.slice(0, Math.max(nw, 3)).map(li).join('')}</ul>
+    ${NEWS.length > Math.max(nw, 3) ? `<details><summary class="mute">以前的改動（${NEWS.length - Math.max(nw, 3)} 項）</summary><ul>${NEWS.slice(Math.max(nw, 3)).map(li).join('')}</ul></details>` : ''}
+    <button class="go" data-a="newsok">知道了</button></div>`;
+}
 function render() {
   const tabs = [['board', '🏆 排行榜'], ['me', '⚾ 我的球隊'], ['draft', '🆕 報名選秀']];
   const keep = [...app.querySelectorAll('.scroll')].map(e => e.scrollTop);
-  app.innerHTML = rules() + `<div class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${G.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  app.innerHTML = newsCard() + rules() + `<div class="tabs">${tabs.map(([k, t]) => `<button data-tab="${k}" class="${G.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${G.err ? `<div class="card err">${esc(G.err)}</div>` : ''}${G.msg ? `<div class="card ok">${esc(G.msg)}</div>` : ''}${G.busy ? '<div class="card mute">連線中…</div>' : ''}
     ${G.tab === 'board' ? vBoard() : G.tab === 'me' ? vMe() : vDraft()}`;
   const els = app.querySelectorAll('.scroll'); if (els.length === keep.length) els.forEach((e, i) => e.scrollTop = keep[i]);
@@ -353,6 +366,7 @@ app.addEventListener('click', e => {
     if (!G.draft.ids.some(id => PLX[id].kind === 'F' && PLX[id].pos.includes('C'))) G.err = '電腦選完還是沒有捕手，請自己換一位捕手進來';
     return render();
   }
+  if (a === 'newsok') { sv('pvp_news_seen', NEWS.length); return render(); }
   if (a === 'clear') { G.draft.ids = []; return render(); }
   if (a === 'undo') { G.edit.roster = G.me.roster.slice(); return render(); }
   if (a === 'logout') { G.auth = null; G.me = null; sv('pvp_auth', null); return render(); }

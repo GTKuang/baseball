@@ -36,6 +36,9 @@ th.sort { cursor: pointer; text-decoration: underline dotted; } th.sort.on { col
 td.n, th.n { text-align: right; }
 tr.me td { background: #eef8f1; font-weight: 700; }
 .scroll { max-height: 460px; overflow: auto; }
+.scroll td:first-child, .scroll th:first-child { position: sticky; left: 0; z-index: 2; background: var(--card); box-shadow: 1px 0 0 var(--line); }
+.scroll thead th:first-child { z-index: 3; }
+.scroll tr:nth-child(even) td { background: color-mix(in srgb, var(--card) 90%, #000); }
 .mute { color: var(--mute); font-size: 13px; }
 .err { color: var(--red); font-weight: 700; }
 .ok { color: var(--go); font-weight: 700; }
@@ -62,6 +65,7 @@ tr.me td { background: #eef8f1; font-weight: 700; }
 .slot select[data-set="slotpos"] { flex: 0 0 12em; }
 .slot .bo { min-width: 2.2em; text-align: center; background: #eef3ee; border-radius: 6px; padding: 4px 0; }
 .slot .nm { min-width: 7.5em; }
+.pnews ul { margin: 6px 0; padding-left: 18px; } .pnews li { margin: 4px 0; } .newtag { background: #c0392b; color: #fff; border-radius: 4px; padding: 0 5px; font-size: 12px; margin-right: 4px; } .pnews li.new { font-weight: 600; }
 .gbox { margin: 8px 0; } .gbox h3 { margin: 12px 0 4px; font-size: 15px; } .gbox table { font-size: 13px; } .gbox .ls td, .gbox .ls th { padding: 2px 6px; }
 .slot select.offpos { border-color: #c0392b; color: #c0392b; }
 .brow { padding: 4px 0; border-bottom: 1px dashed var(--line); }
@@ -83,6 +87,7 @@ tr.me td { background: #eef8f1; font-weight: 700; }
 <script src="engine.js"></script>
 <script src="season.js"></script>
 <script src="pvp_round.js"></script>
+<script src="pvp_news.js"></script>
 <script src="pvp.js"></script>
 </body>
 </html>

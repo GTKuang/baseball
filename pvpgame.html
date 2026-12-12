@@ -200,6 +200,11 @@ table.t th,table.t td{padding:6px 8px;border-bottom:1px solid #1f4d36;text-align
 table.t th{color:var(--mute);font-weight:500;font-size:13px}
 table.t td:first-child,table.t th:first-child,table.t td.l,table.t th.l{text-align:left}
 table.t tr.sel{background:#1a5a3b}
+.pnewsh{display:block;margin:12px 0;text-decoration:none;color:inherit;border-color:var(--gold)}.pnewsh ul{margin:6px 0;padding-left:18px}.pnewsh li{margin:4px 0;font-size:14px}.newtag{background:var(--red);color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
+/* 2026/12/12 寬表格往右滑時姓名欄固定在左邊，列加黑白（深淺）條紋 */
+.scroll table.t:not(.pt) td:first-child,.scroll table.t:not(.pt) th:first-child{position:sticky;left:0;z-index:2;background:#123d28;box-shadow:1px 0 0 var(--line)}
+table.t:not(.pt) tbody tr:nth-child(even) td{background:#18483a}
+table.t:not(.pt) tr.sel td{background:#1a5a3b}
 table.tstat td.best{color:var(--gold);font-weight:700}
 table.t tr.cutline td{border-bottom:2px dashed var(--gold)}
 .linkb{background:none;border:0;padding:0;min-height:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}.linkb:hover{color:var(--gold)}table.lgfin tr.sel td{outline:1px solid var(--gold)}table.lgfin td:first-child{white-space:nowrap}

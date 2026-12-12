@@ -4,7 +4,8 @@
 (function (root) {
 const PVP = {
   START_CASH: 500,          // 開場現金（季賽的一半）
-  REV_K: 0.7,               // 比賽收入打七折（不讓玩家太有錢：平均每場小賺，輸多了會慢慢虧）
+  REV_K: 0.84,              // 2026/12/12：收入 ×1.2（原本 0.7）
+  REV_K0: 0.7,               // 比賽收入打七折（不讓玩家太有錢：平均每場小賺，輸多了會慢慢虧）
   PAY_DIV: 16,              // 每場薪水＝月薪 ÷ 16（一個月 4 週、每週 4 場）；豪華稅同比例
   DAY_MIN: 20, WEEK_MIN: 100, // 勝率冠軍最低場數（只算主動挑戰的場次）
   DAY_BONUS: 50, WEEK_BONUS: 100, // 日冠軍、週冠軍（勝率、勝場各一位）獎金
@@ -14,9 +15,11 @@ const PVP = {
   FORFEIT: 50,              // 棄權罰金
   LOG_N: 30,
   LOG_BOX: 10,               // 最近 10 場保留完整比賽紀錄（box score）
-  MIN_P: 11,                // 投手至少 11 人
-  DEBT_PAY: 900,            // 現金變負＝整頓中：月薪總額要在這條線以下才能出賽（2026/12/12：取代淘汰）
-  VER: 6,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓）：網頁和後台不一致時請玩家重新整理
+  MIN_P: 9,                 // 投手至少 9 人（2026/12/12：11 → 9）
+  MIN_F: 14,                // 野手至少 14 人（2026/12/12：PVP 要有板凳深度，帶傷上場懲罰很重）
+  CAP_K: 1.2,               // 稅線、硬上限、選秀預算、整頓線都 ×1.2（2026/12/12）
+  DEBT_PAY: 1080,           // 900 ×1.2            // 現金變負＝整頓中：月薪總額要在這條線以下才能出賽（2026/12/12：取代淘汰）
+  VER: 8,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓；7：撲接受傷調降；8：名單下限、收入、上限調整，帶傷懲罰）：網頁和後台不一致時請玩家重新整理
   API: 'https://script.google.com/macros/s/AKfycbx4aikW5BECoyo9dvGVeNmxsWjGNCmh0ZZ8oqYhPRxoqnNK8BoVyHRTa0BcdOo9v-oU/exec'   // 後台網址（部署新版本時網址不變）
 };
 const r1 = v => Math.round(v * 10) / 10;
@@ -29,12 +32,12 @@ const pct = r => (r.w + r.l ? r.w / (r.w + r.l) : 0);
 function betterPct(a, b) {
   if (pct(a) !== pct(b)) return pct(a) > pct(b);
   if (a.w + a.l !== b.w + b.l) return a.w + a.l > b.w + b.l;
-  return a.rs - a.ra > b.rs - b.ra;
+  return (a.rs - a.ra) / Math.max(1, a.w + a.l) > (b.rs - b.ra) / Math.max(1, b.w + b.l);   // 平均每場得失分差
 }
 function betterWins(a, b) {
   if (a.w !== b.w) return a.w > b.w;
   if (pct(a) !== pct(b)) return pct(a) > pct(b);
-  return a.rs - a.ra > b.rs - b.ra;
+  return (a.rs - a.ra) / Math.max(1, a.w + a.l) > (b.rs - b.ra) / Math.max(1, b.w + b.l);
 }
 function champOf(rec, min, teams, better) {
   let best = null; better = better || betterPct;
@@ -78,7 +81,7 @@ function autoFill(state, S, tpl, T, now) {
   const fill = (f, n) => { const add = Object.keys(tpl.pl).filter(id => f(tpl.pl[id]) && !T.roster.includes(id)).sort((a, b) => tpl.sal[a] - tpl.sal[b] || tpl.pl[b].sc - tpl.pl[a].sc);
     while (cnt(f) < n && add.length) { const id = add.shift(); T.roster.push(id); got.push(tpl.pl[id].n); } };
   fill(p => p.kind === 'F' && p.pos.includes('C'), 1);
-  fill(p => p.kind === 'F', S.MINF);
+  fill(p => p.kind === 'F', PVP.MIN_F);
   fill(p => p.kind === 'P', PVP.MIN_P);
   if (got.length) addNews(state, `🧢 ${T.name} 人數不足，系統自動補進最低薪的球員：${got.join('、')}`, now);
 }
@@ -149,7 +152,7 @@ function bookGame(state, S, tpl, X, Y, g, now, attSide) {
     if (Z.house) return;
     Z.g = (Z.g || 0) + 1;
     const inc = r1(g.rev[me] * PVP.REV_K); Z.cash = r1(Z.cash - (g.rev[me] - inc));   // pvpFinish 已經把全額收入加進去，這裡扣回三成
-    const mp = S.pvpPayroll(tpl, Z), pay = r1(mp / PVP.PAY_DIV + S.luxTaxLine(S.capOf(1), mp) / PVP.PAY_DIV);
+    const mp = S.pvpPayroll(tpl, Z), pay = r1(mp / PVP.PAY_DIV + S.luxTaxLine(capLine(S), mp) / PVP.PAY_DIV);
     Z.cash = r1(Z.cash - pay);
     if (att && !neg[me]) { addRec(state.day, Z.key, g.sc[me], g.sc[1 - me], win); addRec(state.week, Z.key, g.sc[me], g.sc[1 - me], win); }
     (Z.log = Z.log || []).unshift({ at: now, opp: (me ? X : Y).name, att, home: !!me, sc: [g.sc[me], g.sc[1 - me]], win, inn: g.inn, rev: inc, pay, head: g.head, body: g.body, line: g.line, sp: g.sp, box: g.box, feats: g.feats.filter(f => f.t === me).map(f => f.txt) });
@@ -196,7 +199,8 @@ function runRound(state, S, tplJSON, now) {
 /* 檢查玩家送來的隊伍（防作弊：網頁上的資料玩家改得到，所以後台全部重新檢查）
    old＝後台現在的隊伍（新註冊時為 null）。回傳 { err } 或 { team }（只留合法欄位） */
 const SLOTS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
-function capLine(S) { return S.capOf(1); }
+function capLine(S) { return Math.round(S.capOf(1) * PVP.CAP_K); }
+function budget(S) { return Math.round((S.capOf(1) - S.DRAFT_ROOM) * PVP.CAP_K); }   // 選秀預算
 function validateTeam(S, tpl, old, nu, state) {
   if (!nu || !Array.isArray(nu.roster)) return { err: '沒有名單' };
   const ids = nu.roster.map(String), set = new Set(ids);
@@ -204,12 +208,12 @@ function validateTeam(S, tpl, old, nu, state) {
   for (const id of ids) if (!tpl.pl[id]) return { err: `找不到球員 ${id}` };
   const F = ids.filter(id => tpl.pl[id].kind === 'F'), Pp = ids.filter(id => tpl.pl[id].kind === 'P');
   if (old && old.lock) return { err: '比賽進行中，不能調整名單（等比賽結束再改）' };
-  if (!old && (F.length < S.MINF || Pp.length < PVP.MIN_P)) return { err: `名單不足：野手至少 ${S.MINF} 人、投手至少 ${PVP.MIN_P} 人（投手太少會累垮）` };
+  if (!old && (F.length < PVP.MIN_F || Pp.length < PVP.MIN_P)) return { err: `名單不足：野手至少 ${PVP.MIN_F} 人、投手至少 ${PVP.MIN_P} 人（投手太少會累垮）` };
   if (F.length > S.MAXF || Pp.length > S.MAXP || ids.length > S.MAXT) return { err: `名單太多：最多 ${S.MAXT} 人` };
   if (!old && !F.some(id => tpl.pl[id].pos.includes('C'))) return { err: '名單裡至少要有一位捕手' };   // 報名時檢查；之後少了捕手由系統自動補
   const pay = r1(ids.reduce((a, id) => a + (tpl.sal[id] || 0), 0));
   const added = old ? ids.filter(id => !old.roster.includes(id)) : ids;
-  if (!old) { const b = capLine(S) - S.DRAFT_ROOM; if (pay > b) return { err: `選秀月薪 ${pay} 萬超過預算 ${b} 萬` }; }
+  if (!old) { const b = budget(S); if (pay > b) return { err: `選秀月薪 ${pay} 萬超過預算 ${b} 萬` }; }
   else if (added.length) {
     if (added.length > 1) return { err: '一次最多補進 1 位球員' };
     if (old.acqG != null && old.acqG === (old.g || 0)) return { err: '已經補過人了，打完下一場比賽後才能再補' };
@@ -244,6 +248,6 @@ function applyTeam(state, T, v) {
   if (v.added.length && T.roster) T.acqG = T.g || 0;
   Object.assign(T, v.team);
 }
-root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, betterPct, betterWins, validateTeam, applyTeam, capLine, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
+root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
 if (typeof module !== 'undefined') module.exports = root.YQPVP;
 })(typeof window !== 'undefined' ? window : globalThis);
