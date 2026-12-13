@@ -152,6 +152,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === 'Intl' && !S.LG.intl) || p.tm === 'Rookie') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/13', 'Fixed phone drag-and-drop for substitutions and position swaps: dragging no longer gets cut off when your finger moves slightly or the browser starts scrolling'],
   ['2026/12/12', 'Diving injuries cut in half: the injury roll is now 1–85 fine, 86–95 leaves the game, 96–98 leaves and misses 1 game, 99 misses 2 games, 100 misses 3 games (was 30% injured, now 15%)'],
   ['2026/12/12', 'When you scroll a wide player table sideways, the name column now stays pinned on the left, and rows are striped so they are easier to follow'],
   ['2026/12/12', 'Pitcher stamina now varies and is no longer always a multiple of 3: Season stamina is adjusted by pitcher type (efficient ground-ball, control and soft-tossing pitchers +1, extreme ground-ball +2; strikeout pitchers -1, strikeout kings and wild flamethrowers -2), plus a fixed -1 to +1 per pitcher; rookies too. Stamina training now gains 1-3 points at a time and aging takes away 1-3 (it was always 3). Seasons already in progress keep their numbers; new seasons use the new stamina'],
@@ -1967,28 +1968,43 @@ app.addEventListener('pointerdown', e => {
   drag = { src: c.dataset.drag, x: e.clientX, y: e.clientY, el: c, ghost: null, touch: e.pointerType === 'touch', ready: e.pointerType !== 'touch' };
   if (drag.touch) { const d = drag; d.timer = setTimeout(() => { if (drag === d) { d.ready = true; d.el.classList.add('lift'); try { navigator.vibrate && navigator.vibrate(15); } catch (x) { } } }, 220); }
 });
-/* 手機：按住約 0.2 秒才開始拖曳，直接滑動就是捲動畫面 */
-window.addEventListener('touchmove', e => { if (drag && drag.ready) e.preventDefault(); }, { passive: false });
-window.addEventListener('pointermove', e => {
-  if (!drag) return;
-  if (!drag.ready) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= 8) { clearTimeout(drag.timer); drag = null; } return; }
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-drag]')) e.preventDefault(); });   // 長按球員不要跳出系統選單
+/* 手機：按住約 0.2 秒才開始拖曳，直接滑動就是捲動畫面。
+   2026/12/13 修正：手機瀏覽器（特別是 iPhone）開始滑動時常會送 pointercancel 把拖曳中斷，所以觸控拖曳改用 touch 事件來移動和放下；
+   按住期間手指抖動 14px 以內不算滑動 */
+function dragMove(x, y) {
   if (!drag.ghost) {
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    if (Math.hypot(x - drag.x, y - drag.y) < 8) return;
     drag.ghost = drag.el.cloneNode(true); drag.ghost.className = 'chip ghost'; drag.ghost.removeAttribute('style');
     document.body.appendChild(drag.ghost); drag.el.classList.add('lift');
   }
-  e.preventDefault();
-  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
-  document.querySelectorAll('.chip.over').forEach(x => x.classList.remove('over'));
-  const el = document.elementFromPoint(e.clientX, e.clientY), tgt = el && el.closest('[data-drop]');
+  drag.ghost.style.left = x + 'px'; drag.ghost.style.top = y + 'px';
+  document.querySelectorAll('.chip.over').forEach(c => c.classList.remove('over'));
+  const el = document.elementFromPoint(x, y), tgt = el && el.closest('[data-drop]');
   if (tgt && tgt !== drag.el) tgt.classList.add('over');
-}, { passive: false });
-window.addEventListener('pointerup', e => {
-  if (!drag) return;
+}
+function dragEnd(x, y) {
   const d = drag; drag = null; clearTimeout(d.timer); if (!d.ghost) d.el.classList.remove('lift');
-  if (d.ghost) { d.ghost.remove(); skipClick = true; setTimeout(() => { skipClick = false; }, 0); dropAt(d.src, e.clientX, e.clientY); }
-});
-window.addEventListener('pointercancel', () => { if (!drag) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
+  if (d.ghost) { d.ghost.remove(); skipClick = true; setTimeout(() => { skipClick = false; }, 0); dropAt(d.src, x, y); }
+}
+window.addEventListener('touchmove', e => {
+  if (!drag || !drag.touch) return;
+  const t = e.touches[0]; if (!t) return;
+  if (!drag.ready) { if (Math.hypot(t.clientX - drag.x, t.clientY - drag.y) >= 14) { clearTimeout(drag.timer); drag = null; } return; }
+  e.preventDefault(); drag.lx = t.clientX; drag.ly = t.clientY; dragMove(t.clientX, t.clientY);
+}, { passive: false });
+window.addEventListener('touchend', e => {
+  if (!drag || !drag.touch) return;
+  const t = e.changedTouches[0]; if (drag.ghost) e.preventDefault();
+  dragEnd(t ? t.clientX : drag.lx, t ? t.clientY : drag.ly);
+}, { passive: false });
+window.addEventListener('touchcancel', () => { if (!drag || !drag.touch) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
+window.addEventListener('pointermove', e => {
+  if (!drag || drag.touch) return;   // 觸控由 touchmove 處理
+  e.preventDefault(); dragMove(e.clientX, e.clientY);
+}, { passive: false });
+window.addEventListener('pointerup', e => { if (!drag || drag.touch) return; dragEnd(e.clientX, e.clientY); });
+window.addEventListener('pointercancel', () => { if (!drag || drag.touch) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
 
 /* 圖表提示框：滑過或點一下 data-tip 元素 */
 let vtip = null;
