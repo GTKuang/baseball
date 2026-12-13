@@ -154,6 +154,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/13', '修正手機拖曳換人、換守位容易中斷的問題：手指稍微抖動或瀏覽器開始捲動時不會再斷掉，長按球員也不會跳出系統選單'],
   ['2026/12/13', 'PVP 調整：先發投手體力 ×0.9（無條件捨去）；稅線、硬上限、選秀預算、整頓線、比賽收入都打九折（稅線 1166 萬、硬上限約 1749 萬、選秀預算 1021 萬、整頓線 972 萬）'],
   ['2026/12/13', 'PVP 冠軍制度改版（12/13 起算）：①積分冠軍取代勝場冠軍——自己從頭打到尾贏 +40／輸 −15，中途交給電腦或自動挑戰贏 +20／輸 −10，被挑戰（電腦代管）贏 +10／輸 −5，棄權 −15；②勝率冠軍改用修正勝率（勝場 + 15）÷（場數 + 30），只算主動挑戰，每天至少 50 場；③每天積分、勝率各取前三名，獎金 400／200／100 萬；每週也是各取前三名，獎金 800／400／200 萬；④積分看對手強弱：以對手 PVP 總戰績的修正勝率為準，每比 .500 高 1 成，贏球多 15%、輸球少扣 15%，最多 ±30%（贏 .700 的隊自己打完 +52、輸給 .300 的隊 −20）；⑤挑戰別人一律在自己主場，被挑戰是去客場。戰報每場會寫拿到幾分'],
   ['2026/12/12', 'PVP 調整：名單下限改成投手 9 人、野手 14 人（不夠的球隊下一場開打前自動補最低薪的人）；比賽收入 ×1.2；稅線、硬上限、選秀預算、整頓線都 ×1.2（稅線 1296 萬、硬上限 1944 萬、選秀預算 1134 萬、整頓線 1080 萬）'],
@@ -2104,28 +2105,43 @@ app.addEventListener('pointerdown', e => {
   drag = { src: c.dataset.drag, x: e.clientX, y: e.clientY, el: c, ghost: null, touch: e.pointerType === 'touch', ready: e.pointerType !== 'touch' };
   if (drag.touch) { const d = drag; d.timer = setTimeout(() => { if (drag === d) { d.ready = true; d.el.classList.add('lift'); try { navigator.vibrate && navigator.vibrate(15); } catch (x) { } } }, 220); }
 });
-/* 手機：按住約 0.2 秒才開始拖曳，直接滑動就是捲動畫面 */
-window.addEventListener('touchmove', e => { if (drag && drag.ready) e.preventDefault(); }, { passive: false });
-window.addEventListener('pointermove', e => {
-  if (!drag) return;
-  if (!drag.ready) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= 8) { clearTimeout(drag.timer); drag = null; } return; }
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-drag]')) e.preventDefault(); });   // 長按球員不要跳出系統選單
+/* 手機：按住約 0.2 秒才開始拖曳，直接滑動就是捲動畫面。
+   2026/12/13 修正：手機瀏覽器（特別是 iPhone）開始滑動時常會送 pointercancel 把拖曳中斷，所以觸控拖曳改用 touch 事件來移動和放下；
+   按住期間手指抖動 14px 以內不算滑動 */
+function dragMove(x, y) {
   if (!drag.ghost) {
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    if (Math.hypot(x - drag.x, y - drag.y) < 8) return;
     drag.ghost = drag.el.cloneNode(true); drag.ghost.className = 'chip ghost'; drag.ghost.removeAttribute('style');
     document.body.appendChild(drag.ghost); drag.el.classList.add('lift');
   }
-  e.preventDefault();
-  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
-  document.querySelectorAll('.chip.over').forEach(x => x.classList.remove('over'));
-  const el = document.elementFromPoint(e.clientX, e.clientY), tgt = el && el.closest('[data-drop]');
+  drag.ghost.style.left = x + 'px'; drag.ghost.style.top = y + 'px';
+  document.querySelectorAll('.chip.over').forEach(c => c.classList.remove('over'));
+  const el = document.elementFromPoint(x, y), tgt = el && el.closest('[data-drop]');
   if (tgt && tgt !== drag.el) tgt.classList.add('over');
-}, { passive: false });
-window.addEventListener('pointerup', e => {
-  if (!drag) return;
+}
+function dragEnd(x, y) {
   const d = drag; drag = null; clearTimeout(d.timer); if (!d.ghost) d.el.classList.remove('lift');
-  if (d.ghost) { d.ghost.remove(); skipClick = true; setTimeout(() => { skipClick = false; }, 0); dropAt(d.src, e.clientX, e.clientY); }
-});
-window.addEventListener('pointercancel', () => { if (!drag) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
+  if (d.ghost) { d.ghost.remove(); skipClick = true; setTimeout(() => { skipClick = false; }, 0); dropAt(d.src, x, y); }
+}
+window.addEventListener('touchmove', e => {
+  if (!drag || !drag.touch) return;
+  const t = e.touches[0]; if (!t) return;
+  if (!drag.ready) { if (Math.hypot(t.clientX - drag.x, t.clientY - drag.y) >= 14) { clearTimeout(drag.timer); drag = null; } return; }
+  e.preventDefault(); drag.lx = t.clientX; drag.ly = t.clientY; dragMove(t.clientX, t.clientY);
+}, { passive: false });
+window.addEventListener('touchend', e => {
+  if (!drag || !drag.touch) return;
+  const t = e.changedTouches[0]; if (drag.ghost) e.preventDefault();
+  dragEnd(t ? t.clientX : drag.lx, t ? t.clientY : drag.ly);
+}, { passive: false });
+window.addEventListener('touchcancel', () => { if (!drag || !drag.touch) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
+window.addEventListener('pointermove', e => {
+  if (!drag || drag.touch) return;   // 觸控由 touchmove 處理
+  e.preventDefault(); dragMove(e.clientX, e.clientY);
+}, { passive: false });
+window.addEventListener('pointerup', e => { if (!drag || drag.touch) return; dragEnd(e.clientX, e.clientY); });
+window.addEventListener('pointercancel', () => { if (!drag || drag.touch) return; clearTimeout(drag.timer); const had = !!drag.ghost; if (had) drag.ghost.remove(); drag.el.classList.remove('lift'); drag = null; if (had) render(); });
 
 /* 圖表提示框：滑過或點一下 data-tip 元素 */
 let vtip = null;
