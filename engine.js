@@ -61,11 +61,11 @@ function init(data, libs) {
   centerPool(data.pitchers); for (const L of Object.values(libs || {})) centerPool(L.pitchers);
   PL = new Proxy({}, { get(t, k) { if (isPP(k) && !t[k] && t[k.slice(2)]) t[k] = mkPP(t[k.slice(2)], k); return t[k]; } });
   for (const f of data.fielders) PL[f.id] = starCap(Object.assign({ kind: 'F' }, f));
-  for (const p of data.pitchers) PL[p.id] = Object.assign({ kind: 'P' }, p);
+  for (const p of data.pitchers) PL[p.id] = padj(Object.assign({ kind: 'P' }, p));
   // 額外球員庫：全部先載入（存檔裡的球員才找得到），每場比賽再依玩家勾選決定球池
   for (const [k, L] of Object.entries(libs || {})) {
     for (const f of L.fielders) PL[f.id] = k === 'sg' ? Object.assign({ kind: 'F' }, f) : starCap(Object.assign({ kind: 'F' }, f));   // 三國球池本來就要打擊戰，不壓
-    for (const p of L.pitchers) PL[p.id] = Object.assign({ kind: 'P' }, p);
+    for (const p of L.pitchers) PL[p.id] = k === 'sg' ? Object.assign({ kind: 'P' }, p) : padj(Object.assign({ kind: 'P' }, p));
   }
 }
 /* 球員屬於哪個球員庫：看編號開頭。F/P＝2026 中職、H＝台灣名人堂、J＝日職明星、X＝MLB 明星、G＝三國武將 */
@@ -394,7 +394,8 @@ function startHalf(s) {
   emit(s, { k: 'half', inning: s.inning, top: s.top, off: o, def: defT(s), hn: halfName(s), text: `${s.inning} 局${halfName(s)}，${s.names[o]}進攻、${s.names[defT(s)]}防守` });
   if (s.inning >= 10 && !(s.season && s.season.noGhost)) {   // MLB 季後賽沒有突破僵局
     const T = s.teams[o]; const r = T.order[(T.li + 8) % 9];
-    s.bases[1] = r; say(s, `突破僵局：${PL[r].n} 站上二壘`);
+    if (s.season && s.season.p12) { const r1 = T.order[(T.li + 7) % 9]; s.bases[0] = r1; s.bases[1] = r; say(s, `突破僵局：${PL[r1].n} 站上一壘、${PL[r].n} 站上二壘`); }   // 世界 12 強：一二壘有人
+    else { s.bases[1] = r; say(s, `突破僵局：${PL[r].n} 站上二壘`); }
   }
   prePA(s);
 }
@@ -445,7 +446,7 @@ function prePA(s) {
 }
 function offenseOptions(s) {
   const b = s.bases, ops = [{ a: 'bat', label: '打擊' }, { a: 'power', label: '強振', sub: `技巧 −${POW_SK}、力量 +${POW_PW}・四壞球算三振` }], c = arm(s, 'C');
-  if (s.season && !isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手這位打者扣 6 點體力（後援 15）、省力投球無效' });   // 季賽：干擾投手體力
+  if (!isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手這位打者扣 6 點體力（後援 15）、省力投球無效' });   // 季賽：干擾投手體力
   if (!s.stole) {
     if (b[0] && !b[1]) ops.push({ a: 'steal2', label: '盜二壘', p: pWin(spd(s, b[0]), c) });
     if (b[0] && !b[1] && b[2]) ops.push({ a: 'dsteal', label: '雙盜壘', p: null });
@@ -464,7 +465,7 @@ function offenseOptions(s) {
 }
 const BUNT_DIR = [['1B', '一壘方向'], ['C', '捕手前'], ['3B', '三壘方向']];
 function align(s, t) { const T = s.teams[t == null ? defT(s) : t]; return T.align || (T.align = { of: 'n', inf: false }); }
-function alignOK(s) { return s.n === 2 && (s.mode === 'cpu' || !!s.season); }
+function alignOK(s) { return s.n === 2; }   // 2026/12/15：所有兩隊對戰的模式都有守備佈陣
 function ofBonus(s, pos) { return OFp[pos] && align(s).of === 'in' ? 30 : 0; }
 function arm(s, pos) { const f = PL[s.teams[defT(s)].field[pos]]; return armOf(s, f) + ofBonus(s, pos); }
 /* 守備站位：外野趨前（下限 −10、上限 −10）、後退（下限 +15、上限 +10）；內野趨前（上下限各 −5） */
@@ -715,7 +716,7 @@ function buntField(s, kind, dir) {
 function bunt(s, sq, dir) {
   s.stole = false;
   const T = s.teams[defT(s)], bt = curBatter(s); s.teams[offT(s)].li++; s.lastPA = { t: offT(s), li: s.teams[offT(s)].li, bt };
-  warmTick(s); if (s.season) staUse(s, defT(s), 1 + (rispP(s) ? RISP_U : 0)); else T.bf++; boxP(s, defT(s), T.pitcher).bf++; s.pa++;
+  warmTick(s); if (s.season) staUse(s, defT(s), 1 + (rispP(s) ? RISP_U : 0)); else T.bf += 1 + (rispP(s) ? RISP_U : 0); boxP(s, defT(s), T.pitcher).bf++; s.pa++;
   emit(s, { k: 'pa', batter: PL[bt].n, pitcher: PL[T.pitcher].n, bunt: true, squeeze: !!sq });
   const r = buntField(s, sq ? 'sq' : 'sac', dir), b = s.bases;
   const lead = b[2] ? 2 : b[1] ? 1 : 0, runner = b[lead];
@@ -748,7 +749,7 @@ function buntResolve(s, ch) {
 function buntHit(s, dir) {
   s.stole = false;
   const D = defT(s), T = s.teams[D], bt = curBatter(s), o = offT(s); s.teams[o].li++; s.lastPA = { t: o, li: s.teams[o].li, bt };
-  warmTick(s); if (s.season) staUse(s, D, 1 + (rispP(s) ? RISP_U : 0)); else T.bf++; const px = boxP(s, D, T.pitcher); px.bf++; s.pa++;
+  warmTick(s); if (s.season) staUse(s, D, 1 + (rispP(s) ? RISP_U : 0)); else T.bf += 1 + (rispP(s) ? RISP_U : 0); const px = boxP(s, D, T.pitcher); px.bf++; s.pa++;
   emit(s, { k: 'pa', batter: PL[bt].n, pitcher: PL[T.pitcher].n, bunt: true, drag: true });
   const r = buntField(s, 'drag', dir), bx = boxB(s, o, bt);
   bx.ab++;
@@ -762,11 +763,23 @@ function buntHit(s, dir) {
 /* 情蒐小組（季賽）：投手情蒐讓自家打者技巧 +INTEL，打者情蒐讓對方打者技巧 −INTEL */
 const INTEL = 1;
 /* 帶傷上場：沒人可換只好硬上，野手技巧、力量 −5，投手控球、球威 −3（季賽另外多休一場） */
+/* 對電腦、雙人、三人、快速比賽的球員庫（2026 中職、名人堂、日職、MLB 明星）投手校正：2026/12/15 打席核心改版後得分從每隊每場 7.6 升到 9.4，使用者要約 8 分 */
+const OLD_PADJ = [2, 2];   // 控球、球威各 +2（模擬：7.6 → 改版 9.4 → 校正後約 8.2）
+const padj = p => { p.ctl += OLD_PADJ[0]; p.vel += OLD_PADJ[1]; return p; };
+const DIFF_CAP = 25, SHIFT_MAX = 10, FLOOR_K = 3, FLOOR_BB = 2;   // 打席核心（2026/12/15）：能力差封頂、平移上限、保底（原始點數 1–3 三振、98–99 四壞、100 觸身）
+/* 落點表平移：sh > 0（打者技巧比較好）三振區縮小 sh 格、守備區往左 sh 格、四壞區往左擴大 sh 格；sh < 0 反過來（三振區至少到 1、四壞區至少剩 1 格） */
+function shiftTb(tb, sh) {
+  if (!sh) return tb;
+  const o = {}, k1 = Math.max(1, Math.min(97, tb.K[1] - sh)), b0 = Math.max(k1 + 2, Math.min(100, tb.BB[0] - sh));
+  o.K = [1, k1]; o.BB = [b0, 100];
+  for (const q of POS) if (tb[q]) { const a = Math.max(k1 + 1, tb[q][0] - sh), b = Math.min(b0 - 1, tb[q][1] - sh); if (a <= b) o[q] = [a, b]; }
+  return o;
+}
 const isHurt = (s, id) => !!(s.hurt && s.hurt[id]);
 const HURT_F = 5, HURT_P = 3;
 /* 帶傷上場的懲罰：季賽野手 −5、投手 −3；PVP（2026/12/12，逼玩家準備板凳深度）所有數據打 53 折（力量 30 → 16、守備範圍變窄、肩膀變弱），失誤值加倍（2 → 4） */
-const HURT_K = 0.53;
-const pvpHurt = s => !!(s.season && s.season.pvp);
+const HURT_K = 0.5;   // 2026/12/15：所有模式統一打五折（原本 PVP 打 53 折、季賽 −5／−3）
+const pvpHurt = s => true;
 const hurtCut = (s, id, v, flat) => !isHurt(s, id) ? 0 : pvpHurt(s) ? Math.max(0, v - Math.round(v * HURT_K)) : flat;
 const armOf = (s, f) => f.ar - hurtCut(s, f.id, f.ar, 0);
 /* 投手體力區：以體力點數算，剩 6 點以下黃色、3 點以下紅色（先發每人 1 點＝剩 6／3 人次；後援每人 3 點＝剩 2／1 人次）、透支 3 */
@@ -778,7 +791,7 @@ function staZone(s, t) { const T = s.teams[t], id = T.pitcher; if (isPP(id)) ret
    只算自己防守時的打席。沒熱好就上場：差幾個打席就罰幾位打者（冷的投手罰 2 位），控球、球威各 −5。
    局首換投、投手受傷被迫換人不罰。同時最多 2 人在熱身。 */
 const WARM_NEED = 2, WARM_KEEP = 5, WARM_MAX = 2, COLD_PEN = 5;
-const warmOK = s => !!s.season;
+const warmOK = s => true;   // 2026/12/15：熱身所有模式都有
 function warmOf(s, t) { s.warm = s.warm || {}; return s.warm[t] || (s.warm[t] = {}); }
 function warmPts(s, t) { s.wpts = s.wpts || {}; return s.wpts[t] || (s.wpts[t] = {}); }
 function warmState(s, t, id) { const w = s.warm && s.warm[t] && s.warm[t][id]; return !w ? { st: 'cold' } : w.need > 0 ? { st: 'warming', need: w.need } : { st: 'ready', left: WARM_KEEP - w.ready }; }
@@ -813,8 +826,8 @@ const FOCUS_U = 2 / 3, ECO_U = 2 / 3, ECO_CTL = 2, ECO_VEL = 6, RISP_U = 1 / 3;
 const costOf = (s, pid) => (s.season && s.season.cost && s.season.cost[pid]) || 1;
 const grindU = (s, pid) => costOf(s, pid) >= 3 ? 5 / 3 : 2;   // 纏鬥：先發 6 點＝2 人次；後援 15 點＝5/3 人次
 function staUse(s, d, u) { const D = s.teams[d]; D.bf += u; const px = boxP(s, d, D.pitcher); px.su = (px.su || 0) + u; }
-const rispP = s => !!(s.season && (s.bases[1] || s.bases[2]));   // 得點圈壓力（只在季賽／PVP）
-function focusOK(s, t) { return !!(s.season && !isPP(s.teams[t].pitcher)); }
+const rispP = s => !!(s.season && (s.bases[1] || s.bases[2]));   // 得點圈壓力（只在季賽／PVP；非季賽模式投手只有 3–7 人次，加了會太快累垮）
+function focusOK(s, t) { return !isPP(s.teams[t].pitcher); }   // 專注、省力投球所有模式都有（2026/12/15）
 function setFocus(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.focusArm = on ? d : null; if (on) s.ecoArm = null; return true; }
 function setEco(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.ecoArm = on ? d : null; if (on) s.focusArm = null; return true; }   // 省力投球（只對這一位打者）
 function cpuEco(s, d) {   // 電腦：壘上沒人、比分不是一分差、打者比對方打線平均弱，就省力投球
@@ -849,21 +862,33 @@ function bat(s, mode) {
   if (eco) { ctl -= ECO_CTL; vel -= ECO_VEL; say(s, `${P.n} 省力投球`); }
   warmTick(s);
   if (s.season) staUse(s, d, (grind ? grindU(s, D.pitcher) : eco ? ECO_U : 1) + (focus ? FOCUS_U : 0) + (rispP(s) ? RISP_U : 0));
-  else D.bf += grind ? 3 : 1;
+  else D.bf += (grind ? 2 : eco ? ECO_U : 1) + (focus ? FOCUS_U : 0) + (rispP(s) ? RISP_U : 0);   // 非季賽模式（可投人次）：同一套耗損，畫面 ×3 顯示
   const px0 = boxP(s, d, D.pitcher); px0.bf++; if (grind) px0.grind = (px0.grind || 0) + 1; if (focus) px0.focus = (px0.focus || 0) + 1; s.pa++;   // 干擾：比賽中算 3 人次
   const hurt = isHurt(s, bt) ? 1 : 0, hSk = hurtCut(s, bt, B.sk, HURT_F), hPw = hurtCut(s, bt, B.pw, HURT_F);
   const SK = flat ? PP_BAT : B.sk - hSk + intelSk(s, o, d) - (power ? POW_SK : grind ? 10 : hnr ? HNR_SK : 0), PW = flat ? PP_BAT : B.pw - hPw + (power ? POW_PW : grind ? -10 : hnr ? -HNR_PW : 0);
   if (hnr) say(s, `打帶跑！${PL[s.bases[0]].n} 投手一出手就起跑`);
-  const r1 = d100(s), d1 = r1 - ctl + SK;
-  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb, power: !!power, grind, hnr, focus, eco, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
+  /* 2026/12/15 打席核心（所有模式同一套）：
+     ① 投打能力差封頂：技巧 − 控球、力量 − 球威各最多 ±25（三國武將球池不封頂）；情境加減（強振、專注、省力、疲勞、帶傷、干擾、熱身不足……）在封頂之外另算
+     ② 技巧差平移落點表：差值的一半（最多 ±10 格）——打者強：三振區變小、四壞區變大、守備區往左移；投手強反過來
+     ③ 保底：第一顆骰原始點數 1–3 一定三振、98–99 一定四壞、100 一定觸身球（取代原本「四壞有 10% 是觸身」） */
+  const sgP = !!(s.libs && s.libs.includes('sg'));
+  const b1 = flat ? 0 : B.sk - P.ctl, b2 = flat ? 0 : B.pw - P.vel;
+  const c1 = sgP ? b1 : Math.max(-DIFF_CAP, Math.min(DIFF_CAP, b1)), c2 = sgP ? b2 : Math.max(-DIFF_CAP, Math.min(DIFF_CAP, b2));
+  const sh = flat ? 0 : Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.trunc(c1 / 2)));
+  const tbS = shiftTb(tb, sh);
+  const r1 = d100(s), d1 = r1 - ctl + SK - (b1 - c1);
+  const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb: tbS, tb0: tb, sh, cap1: b1 - c1, cap2: b2 - c2, power: !!power, grind, hnr, focus, eco, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
   let res, pos = null, d2 = null, extra = 0;
-  if (d1 <= 0 || d1 <= tb.K[1]) res = 'K';
+  if (r1 <= FLOOR_K) { res = 'K'; e.floor = 'K'; }
+  else if (r1 === 100) { res = 'BB'; e.hbp = true; e.floor = 'HBP'; }
+  else if (r1 >= 100 - FLOOR_BB) { res = power ? 'K' : 'BB'; e.floor = 'BB'; }
+  else if (d1 <= 0 || d1 <= tbS.K[1]) res = 'K';
   else if (d1 > 100) { pos = pick(s, ['LF', 'CF', 'RF']); extra = d1 - 100; }
-  else if (d1 >= tb.BB[0]) res = power ? 'K' : 'BB';   // 強振見球就揮：四壞球區也算三振（2026/12/11）
-  else pos = POS.find(q => tb[q][0] <= d1 && d1 <= tb[q][1]);
+  else if (d1 >= tbS.BB[0]) res = power ? 'K' : 'BB';   // 強振見球就揮：四壞球區也算三振（2026/12/11）
+  else pos = POS.find(q => tbS[q] && tbS[q][0] <= d1 && d1 <= tbS[q][1]) || (d1 < (tbS.BB[0] + tbS.K[1]) / 2 ? 'C' : 'RF');
   e.zone = res || pos; e.over100 = extra;
   if (!res) {
-    const r2 = d100(s); d2 = r2 - vel + PW + extra;
+    const r2 = d100(s); d2 = r2 - vel + PW + extra - (b2 - c2);
     const nat = r2 === 100;   // 第二顆骰到 100（2026/12/08）：不扣球威，內野直接二壘安打、外野直接全壘打，給弱棒一條生路（捕手區照舊最多一壘安打）
     if (nat) d2 = Math.max(d2, 100);
     const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), inf = !!INF[pos];
@@ -877,7 +902,7 @@ function bat(s, mode) {
   }
   const er = (res === 'GO' || res === 'FLY' || res === 'POP') ? errCheck(s, pos, res, d2) : null;   // 本來會出局的球：擲失誤骰
   if (er) { e.base = res; res = er.res; Object.assign(e, { ev: er.v, er1: er.roll, efn: er.fname }); if (er.kind !== 'S') e.err = er.kind; if (er.scoop) e.scoop = er.scoop; }
-  e.res = res; e.text = er ? er.text : resText(res, pos, d2);
+  e.res = res; e.text = er ? er.text : e.hbp ? '觸身球' : resText(res, pos, d2);
   const dv = s.season && pos ? diveChance(res, pos, d2, e.lo, e.hi) : null;
   if (dv) { const f = fielder(s, pos); e.dive = dv.diff; e.text = `${DIR_ZH[pos] || ''}的強勁擊球，${f.n} 有機會撲接！`; }
   else if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos], pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; if (e.err) F[4] = (F[4] || 0) + 1; }
@@ -983,7 +1008,7 @@ function injurySubs(s) {
     if (T.order.indexOf(x.id) < 0) { s.injOut.shift(); continue; }
     const { pos, cand } = injCands(s, x);
     if (!pos) { s.injOut.shift(); continue; }
-    if (!cand.length) { s.injOut.shift(); markHurt(s, x.id); say(s, `板凳沒有野手，${PL[x.id].n} 只好帶傷繼續上場（${pvpHurt(s) ? '所有數據打 53 折、失誤值加倍' : `技巧、力量 −${HURT_F}`}）`, 'bad'); continue; }
+    if (!cand.length) { s.injOut.shift(); markHurt(s, x.id); say(s, `板凳沒有野手，${PL[x.id].n} 只好帶傷繼續上場（所有數據打五折、失誤值加倍）`, 'bad'); continue; }
     if (s.human[x.t]) {
       s.pending = { type: 'injsub', team: x.t, inj: PL[x.id].n, pos: POS_ZH[pos], options: cand.map(id => { const q = PL[id], [lo, hi] = pos === 'DH' ? [0, 0] : fieldRange(q, pos), rw = hi - lo; return { a: id, label: q.n, sub: `${POS_ZH[pos]}範圍 ${rw} ・技 ${q.sk} 力 ${q.pw} 速 ${q.sp}` }; }) };
       return true;
@@ -1010,7 +1035,7 @@ function finishPA(s) {
     case 'K': bx.k++; px.k++; addOut(s); if (c.hnr) hnrK(s); return after(s);
     case 'BB': {
       bx.bb++; px.bb++;
-      if (rnd(s) < 0.1) { bx.hbp = (bx.hbp || 0) + 1; px.hbp = (px.hbp || 0) + 1; say(s, `觸身球！${PL[bt].n} 保送上一壘`, 'bad'); forceAdvance(s, bt, bt); injRoll(s, o, bt, INJ_HBP, '被觸身球打中'); return after(s); }
+      if (c.hbp) { bx.hbp = (bx.hbp || 0) + 1; px.hbp = (px.hbp || 0) + 1; say(s, `觸身球！${PL[bt].n} 保送上一壘`, 'bad'); forceAdvance(s, bt, bt); injRoll(s, o, bt, INJ_HBP, '被觸身球打中'); return after(s); }
       forceAdvance(s, bt, bt); return after(s); }
     case 'POP': addOut(s); return after(s);
     case 'FLY': addOut(s); if (c.hnr && OFp[pos]) hnrBack(s); return flyAfter(s);
@@ -1290,6 +1315,7 @@ function batter3Resolve(s, go) {
 /* ---------- 每個動作結束後 ---------- */
 // 提前結束（call game）：打完 4 局領先 10 分、5 局 8 分、7 局 6 分（領先＝第一名領先第二名）
 function mercy(inn, s) {
+  if (s && s.season && s.season.p12) return s.season.p12.mercy ? (inn >= 7 ? 10 : inn >= 5 ? 15 : Infinity) : Infinity;   // 世界 12 強：5 局差 15 分、7 局差 10 分；冠軍戰、季軍戰沒有
   if (s && s.season && s.season.pvp) return inn >= 8 ? 9 : inn >= 7 ? 10 : Infinity;   // PVP：七局領先 10 分、八局領先 9 分提前結束
   if (s && s.season) return Infinity;   // 季賽不提前結束（會影響門票收入）
   return inn >= 7 ? 6 : inn >= 5 ? 8 : inn >= 4 ? 10 : Infinity; }
@@ -1348,9 +1374,12 @@ function endGame(s) {
 
 /* ---------- 換人 ---------- */
 function canManage(s, t) { return s.phase === 'play' && s.pending && s.pending.type === 'offense'; }
+/* 世界 12 強：三打席最低限制——投手上場後要面對 3 位打者，或投完那個半局，才能換（受傷除外） */
+function p3ok(s, t) { if (!(s.season && s.season.p12)) return true; const T = s.teams[t], top = !s.hs || s.pa === s.hs.pa, x = s.box.pit[t][T.pitcher]; return top || !x || x.bf >= 3; }
 function changePitcher(s, t, pid, forced) {
   const T = s.teams[t];
   if (!T.pen.includes(pid) || t !== defT(s)) return false;
+  if (!forced && !p3ok(s, t)) { if (s.human[t]) say(s, `${PL[T.pitcher].n} 還沒面對滿 3 位打者，不能換投（12 強三打席最低限制）`); return false; }
   let pen = 0, note = '';
   if (warmOK(s)) {   // 熱身：局首換投自動熱好（沒熱過的扣 1 點）；受傷被迫換人不罰；其他差幾個打席罰幾位
     const W = warmOf(s, t), w = W[pid], P = warmPts(s, t), top = !s.hs || s.pa === s.hs.pa;
@@ -1361,7 +1390,7 @@ function changePitcher(s, t, pid, forced) {
   }
   pinResp(s, t); T.pen.splice(T.pen.indexOf(pid), 1); T.pitcher = pid; T.usedP.push(pid); boxP(s, t, pid);
   const wp = (s.wpts && s.wpts[t] && s.wpts[t][pid]) || 0, cst = (s.season && s.season.cost && s.season.cost[pid]) || 1;
-  T.bf = wp / cst;   // 熱身花掉的體力（換算成人次）
+  T.bf = s.season ? wp / cst : wp / 3;   // 熱身花掉的體力（換算成人次；非季賽模式 1 點＝1/3 人次，畫面上就是體力 −1）
   if (pen) (s.cold = s.cold || {})[pid] = pen;
   (s.relief = s.relief || {})[t] = { id: pid, lead: s.score[t] - Math.max(...TEAMS(s).filter(u => u !== t).map(u => s.score[u])) };
   addApp(s, t, pid);
@@ -1408,19 +1437,21 @@ function swapPositions(s, t, a, b) {
 function closeGame(s) { const o = offT(s), best = Math.max(...s.active.filter(t => t !== o).map(t => s.score[t])); return Math.abs(s.score[o] - best) <= 1; }
 const RV = { K: -0.29, O: -0.26, BB: 0.31, S: 0.46, D: 0.77, H: 1.40 };
 function paEV(b, p, rng) {
-  const tb = p.tb; let ev = 0;
+  const c1 = Math.max(-DIFF_CAP, Math.min(DIFF_CAP, b.sk - p.ctl)), c2 = Math.max(-DIFF_CAP, Math.min(DIFF_CAP, b.pw - p.vel));   // 跟 bat() 同一套：封頂、平移、保底
+  const tb = shiftTb(p.tb, Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.trunc(c1 / 2)))); let ev = 0;
   for (let r1 = 1; r1 <= 100; r1++) {
-    const d1 = r1 - p.ctl + b.sk;
+    if (r1 <= FLOOR_K) { ev += RV.K; continue; } if (r1 >= 100 - FLOOR_BB) { ev += RV.BB; continue; }
+    const d1 = r1 + c1;
     if (d1 <= 0 || d1 <= tb.K[1]) { ev += RV.K; continue; }
     let poss, extra = 0;
     if (d1 > 100) { poss = ['LF', 'CF', 'RF']; extra = d1 - 100; }
     else if (d1 >= tb.BB[0]) { ev += RV.BB; continue; }
-    else { const q = POS.find(z => tb[z][0] <= d1 && d1 <= tb[z][1]); if (!q) { ev += RV.O; continue; } poss = [q]; }
+    else { const q = POS.find(z => tb[z] && tb[z][0] <= d1 && d1 <= tb[z][1]); if (!q) { ev += RV.O; continue; } poss = [q]; }
     let sub = 0;
     for (const pos of poss) {
       const [lo, hi] = rng[pos] || [10, 60], inf = pos === 'C' || pos === '1B' || pos === '2B' || pos === '3B' || pos === 'SS';
       for (let r2 = 1; r2 <= 100; r2++) {
-        const d2 = r2 - p.vel + b.pw + extra;
+        const d2 = r2 + c2 + extra;
         if (r2 === 100 || d2 >= 100) sub += pos === 'C' ? RV.S : inf ? RV.D : RV.H;
         else if (d2 <= 0 || (d2 >= lo && d2 <= hi)) sub += RV.O;
         else if (d2 < lo) sub += RV.S;
@@ -1509,8 +1540,9 @@ function cpuBullpen(s, t) {
   const lead = s.score[t] - Math.max(...TEAMS(s).filter(u => u !== t).map(u => s.score[u]));
   const need = staZone(s, t) >= 1 || ((s.bases[1] || s.bases[2]) && closeGame(s) && s.inning >= 6) || (s.inning >= 8 && lead >= 1 && lead <= 3);
   if (need) {
-    if (Object.keys(W).length) return;
-    const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id)), pool = rp.length ? rp : T.pen;
+    if (Object.keys(W).length >= (s.season ? 1 : WARM_MAX)) return;   // 非季賽模式投手只投 3–7 人次，換投很頻繁：牛棚同時熱兩位
+    const sp = (s.season && s.season.spPen) || [], rp = T.pen.filter(id => !sp.includes(id) && !W[id]), pool = rp.length ? rp : T.pen.filter(id => !W[id]);
+    if (!pool.length) return;
     warmUp(s, t, hellOn(s, t, 'rp') ? hellRP(s, t, pool) : pool.slice().sort((a, b) => PL[b].sc - PL[a].sc)[0]);
   } else for (const id in W) if (W[id].ready >= WARM_KEEP) sitDown(s, t, id);   // 快要再扣體力了，而且暫時用不到
 }
@@ -1749,7 +1781,7 @@ function summary(s) {      // 給後台的精簡紀錄
   };
 }
 
-const api = { TEST, setEco, ECO_CTL, ECO_VEL, erOf, errVal, ern, ER_BASE, idNoise, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
+const api = { TEST, p3ok, shiftTb, setEco, ECO_CTL, ECO_VEL, erOf, errVal, ern, ER_BASE, idNoise, staZone, warmOK, warmState, warmUp, sitDown, WARM_NEED, WARM_KEEP, WARM_MAX, COLD_PEN, HURT_F, HURT_P, markHurt, isHurt, FOCUS_UP, FOCUS_STA, focusOK, setFocus, init, libOf, OFFER, offerSize, halves, halfName, standing, TEAMS, pl, newGame, coinRoll, coinChoose, draftPick, draftPass, validPick, setLineup, setStarter, lineupReady,
   act, review, noReview, diveChance, decisions, feats, starCap, CAP_T, badCatcher, BAD_C, cpuReview, cpuDecide, ibb, posPitch, posPitchOK, isPP, setAlign, align, alignOK, rangeAt, cpuStep, changePitcher, substitute, swapPositions, canManage, fieldRange, paEV, centerPool, pWin, fatigue, curBatter, offT, defT,
   news, summary, ip, POS, SLOTS, POS_ZH, LEVELS, BASE_ZH, battingOrder, useGame, PLmap: () => PL };
 if (typeof module !== 'undefined') module.exports = api; else root.YQ = api;

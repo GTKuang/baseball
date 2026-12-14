@@ -26,6 +26,7 @@
     { id: 'tw', open: 'draft', title: '夢幻台灣大聯盟 12 隊', sub: '歷代球星選秀，北中南東四區' }];
   window.YQ_LGID = lg === 'tw' ? 'tw' : 'cpbl';
   if (lg !== 'tw') window.YQ_LEAGUE = { id: 'cpbl', title: '中職 2026', dataVar: 'YQ_CP26', payK: 1.35, presetPay: 1000, luxTax: true };   // 中職：2026 新球員庫（cpbl_data.js）；直接開打每隊挑約 1000 萬的 26 人
+  if (lg === 'p12') { window.YQ_LGID = 'p12'; window.YQ_LEAGUE = { id: 'p12', title: '世界 12 強', dataVar: 'YQ_P12', keys: { yq_season: 'yq_p12_season', yq_ckpt: 'yq_p12_ckpt', yq_msave: 'yq_p12_msave', yq_steam: 'yq_p12_steam' } }; return; }   // 世界 12 強頁面（p12.html，2026/12/15）
   if (lg === 'tw') { window.YQ_LEAGUE = TW; if (typeof document !== 'undefined' && document.write && !window.YQ_TW) document.write('<script src="tw_data.js"><\/script>'); }   // 只有選夢幻聯盟時才載入球員池
 })();
 /* 快速比賽（新手用）：六隊用 2026 中職新球員庫（cpbl_data.js 的各隊名單），不管薪水，各隊挑最強的 26 人 */
