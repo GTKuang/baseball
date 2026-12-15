@@ -283,8 +283,12 @@ function betOffer(state, S, tplJSON, T, now, rnd) {
   const pool = Object.values(state.teams).filter(X => X.key !== T.key && X.alive && X.roster && X.roster.length);
   if (pool.length < 2 && state.house) pool.push(state.house);
   if (pool.length < 2) return { err: '其他隊伍不夠，還不能開盤' };
-  const i = Math.floor(rnd() * pool.length); let j = Math.floor(rnd() * (pool.length - 1)); if (j >= i) j++;
-  const X = pool[i], Y = pool[j], seed = (rnd() * 2 ** 31) | 0 || 7, r = S.betSimPvp(tplJSON, X, Y, seed, BET_SIMS);
+  /* 2026/12/15：隨機抽幾組，先快速模擬估勝率，挑最接近五五波的那組（避免一面倒太好猜） */
+  const pairs = [];
+  for (let k = 0; k < Math.min(4, pool.length * (pool.length - 1) / 2); k++) { const i = Math.floor(rnd() * pool.length); let j = Math.floor(rnd() * (pool.length - 1)); if (j >= i) j++; pairs.push([pool[i], pool[j]]); }
+  let best = pairs[0];
+  if (pairs.length > 1) best = pairs.map(([A, B]) => { const q = S.betSimPvp(tplJSON, A, B, (rnd() * 2 ** 31) | 0 || 7, 12).mk[0].opts; return { A, B, d: Math.abs(q[0].odds - q[1].odds) }; }).sort((a, b) => a.d - b.d).map(x => [x.A, x.B])[0];
+  const X = best[0], Y = best[1], seed = (rnd() * 2 ** 31) | 0 || 7, r = S.betSimPvp(tplJSON, X, Y, seed, BET_SIMS);
   const rec = Z => Z.house ? '電腦隊' : `${Z.w || 0} 勝 ${Z.l || 0} 敗`;
   T.betOff = { a: X.house ? 'house' : X.key, b: Y.house ? 'house' : Y.key, names: [X.name, Y.name], rec: [rec(X), rec(Y)], seed, mk: r.mk, prev: r.prev, exp: now + BET_TTL };
   return { off: T.betOff };

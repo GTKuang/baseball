@@ -194,6 +194,9 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/15', '賭場（季賽、PVP）改成挑實力最接近的比賽開盤：先快速模擬估勝率，選最接近五五波的那場，不再出現一面倒、太好猜的盤口'],
+  ['2026/12/15', '季賽新增第四段難度「煉獄」（比地獄更難，開新賽季時選，或在「球隊管理 → 難度與戰術」隨時切換）：電腦隊比賽收入 ×2、薪資上限可超過稅線 20%、更積極補強、練球進步較快；你的比賽收入打 6 折、豪華稅稅線打 85 折、硬上限只有稅線 1.3 倍、訓練較難、特訓有 30% 失敗、球員老化提早 2 歲且機率 ×1.5'],
+  ['2026/12/15', '季賽教練從 32 位增加到 71 位（夢幻台灣大聯盟 12 隊之前一下就被搶光）：打擊、守備、跑壘、投手、體能教練每一類都至少 12 位，已經聘的教練不受影響'],
   ['2026/12/15', '季賽新增「🏆 霸主挑戰」分頁（台灣霸主挑戰）：用雲端存檔／PVP 同一組帳號，每天可以帶你的季賽球隊報名一次（最多 20 隊），每晚 23:10 後台跟其他玩家的季賽球隊單循環、每兩隊打 3 場；參加就有 20 萬，前三名再加 300／150／80 萬，下次打開季賽自動入帳。只是複製一份陣容去比，不影響你的季賽'],
   ['2026/12/15', '修正手機（特別是 iPhone）季賽玩到後面存不了檔：自動存檔點、手動存檔改成壓縮儲存（約小 7～10 倍），舊的存檔點打開遊戲就會自動壓縮；財報歷史只留最近幾季；萬一空間還是不夠，會先丟最舊的自動存檔點，再不行會跳出提示，不會再默默存檔失敗'],
   ['2026/12/15', 'PVP 頁面整理成分頁：「我的球隊」分成 🏠 總覽（球隊資料、最近比賽）、📋 名單調度、✍️ 簽球員、🎰 賭場、⚙️ 球隊設定、📊 成績，挑戰區一直放在最上面；「排行榜」分成 🏅 今日排行、🏆 本週排行、📋 全部球隊、👑 歷屆冠軍、📰 聯盟消息；都會記住你上次看的分頁'],
@@ -1068,7 +1071,7 @@ function saveCard() {
   <div class="plist" style="margin-top:8px">${ms && ms.data ? row(ms, 'm') : '<p class="mute">還沒有手動存檔。</p>'}${ck.map((x, i) => row(x, 'a' + i)).join('') || '<p class="mute">還沒有自動存檔點，打滿一個月就會出現。</p>'}</div></div>`;
 }
 function seasonTop() {
-  const L = G.L, T = myT(), t = L.human, cap = S.curCap(L), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
+  const L = G.L, T = myT(), t = L.human, cap = L.phase === 'draft' ? S.curCap(L) : S.lineOf(L), pay = S.payroll(L, t), R = L.rec && L.rec.year[t];
   const oth = LGS.find(x => x.id !== LGID);   // 中職版：可以直接切到另一個聯盟，兩邊進度都保留
   return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span>${oth ? ` <button class="sm lgsw" data-act="slg" data-v="${oth.id}" title="這邊的進度會保留">🔁 切換到${oth.id === 'tw' ? esc(oth.title) : '中職 2026'}</button>` : ''}</div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span>${luxBar(L, t, pay, cap)}<span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
@@ -1325,7 +1328,7 @@ function vSHub() {
   const key = L.day < S.HALF ? 'h1' : 'h2';
   const mine = L.log.filter(it => it.a === me || it.h === me).slice(0, 10);
   const myPay = S.payroll(L, me), myTax = S.LUX && L.phase !== 'draft' ? S.luxTax(L, myPay) : 0;   // 月薪超過稅線：提醒要繳豪華稅、怎麼降
-  const luxNote = myTax ? `<div class="card" style="border-color:#c9a227"><h3>⚠️ 月薪超過豪華稅稅線</h3><p>你的月薪 <b>${myPay} 萬</b>，稅線 ${S.curCap(L)} 萬，每月要繳豪華稅 <b class="tired">${money(myTax)}</b>（跟著每週發薪扣）。</p><p class="mute">想少繳稅：到「陣容與訓練」釋出用不到的板凳，或用交易把高薪球員換成便宜的。降到稅線以下就不用繳，還能分到別隊繳的稅金。</p><button class="ghost" data-act="sv" data-v="roster">去調整陣容</button></div>` : '';
+  const luxNote = myTax ? `<div class="card" style="border-color:#c9a227"><h3>⚠️ 月薪超過豪華稅稅線</h3><p>你的月薪 <b>${myPay} 萬</b>，稅線 ${S.lineOf(L)} 萬，每月要繳豪華稅 <b class="tired">${money(myTax)}</b>（跟著每週發薪扣）。</p><p class="mute">想少繳稅：到「陣容與訓練」釋出用不到的板凳，或用交易把高薪球員換成便宜的。降到稅線以下就不用繳，還能分到別隊繳的稅金。</p><button class="ghost" data-act="sv" data-v="roster">去調整陣容</button></div>` : '';
   const lb = (L.betLog || [])[0], betNote = lb && lb.y === L.year && L.day - lb.day <= 1 ? `<div class="card ${lb.done.win ? 'ok' : ''}"><p style="margin:0">🎰 賭場開獎：${esc(S.betDesc(lb))} → ${lb.done.sc[0]}:${lb.done.sc[1]}，${lb.done.win ? `<b class="up">中了！拿回 ${lb.done.pay} 萬</b>` : '<span class="tired">沒中</span>'} <button class="ghost sm" data-act="sv" data-v="casino">去賭場</button></p></div>` : '';
   return `<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${next}${betNote}${luxNote}${L.offer ? offerCard() : ''}${po}
   ${L.rec ? (S.DIVS ? '' : standTable(L.phase === 'regular' ? key : 'year', L.phase === 'regular' ? (key === 'h1' ? '上半季戰績' : '下半季戰績') : '全年戰績')) : ''}
@@ -1440,13 +1443,13 @@ function finCard() {
   const top = ros.slice().sort((a, b) => b.s - a.s).slice(0, 5).map(x => { const st = (L.stats || {})[x.id], line2 = !st ? '' : x.p.kind === 'P' ? (st.outs ? `${st.w || 0} 勝・防禦率 ${(E.ern(st) * 27 / st.outs).toFixed(2)}` : '本季未出賽') : (st.ab ? `打擊率 ${(st.h / st.ab).toFixed(3).replace(/^0/, '')}・${st.hr} 轟` : '本季未出賽');
     return `<div class="prow"><div class="nm"><span class="stars">${'★'.repeat(x.p.st || 1)}</span> <b>${esc(x.p.n)}</b>${FR(x.p) ? ' <span class="tag">洋將</span>' : ''} <span class="mute">${x.p.kind === 'P' ? '投手' : '野手'}${line2 ? '・' + line2 : ''}</span></div><div class="num">${x.s} 萬 <span class="mute">${Math.round(x.s / tot0 * 100)}%</span></div></div>`; }).join('');
   const struct = `<div class="grid2"><div>${split('野手 vs 投手', ['野手', sumBy(x => x.p.kind === 'F')], ['投手', sumBy(x => x.p.kind === 'P')])}${S.LG.intl ? '' : split('本土 vs 洋將', ['本土', sumBy(x => !x.p.fr)], ['洋將', sumBy(x => x.p.fr)])}
-    <p class="mute sm">月薪總額 ${Math.round(tot0)} 萬${S0.LUX ? `／豪華稅稅線 ${S0.curCap(L)} 萬（硬上限 ${S0.hardCap(L)} 萬）${S0.luxTax(L, tot0) ? `，超過稅線每月要繳豪華稅 ${money(S0.luxTax(L, tot0))}` : ''}` : `／上限 ${S0.curCap(L)} 萬`}，每週實際發 ${money(tot0 / 4)}。${S0.LUX ? `本季已繳豪華稅 ${money(((T.luxY || {})[L.year]) || 0)}。` : ''}</p></div><div><h3 style="margin:0 0 6px">薪水最高的 5 位</h3><div class="plist">${top}</div></div></div>`;
+    <p class="mute sm">月薪總額 ${Math.round(tot0)} 萬${S0.LUX ? `／豪華稅稅線 ${S0.lineOf(L)} 萬（硬上限 ${S0.hardCap(L)} 萬）${S0.luxTax(L, tot0) ? `，超過稅線每月要繳豪華稅 ${money(S0.luxTax(L, tot0))}` : ''}` : `／上限 ${S0.curCap(L)} 萬`}，每週實際發 ${money(tot0 / 4)}。${S0.LUX ? `本季已繳豪華稅 ${money(((T.luxY || {})[L.year]) || 0)}。` : ''}</p></div><div><h3 style="margin:0 0 6px">薪水最高的 5 位</h3><div class="plist">${top}</div></div></div>`;
   // 聯盟比較：本季（點球隊名看那隊的完整報表）
   const R = (L.rec && L.rec.year) || [];
   const lg = L.teams.map((X, t) => { const rs = (X.fin || []).filter(e => e.y === L.year && typeof e.wk === 'number'), cur = X.fcur || { i: {}, o: {} };
     const a = rs.reduce((s2, e) => s2 + fsum(e.i), 0) + fsum(cur.i), o = rs.reduce((s2, e) => s2 + fsum(e.o), 0) + fsum(cur.o), r0 = R[t] || { w: 0, l: 0 };
     const salp = rs.reduce((s2, e) => s2 + (e.o.salF || 0) + (e.o.salP || 0), 0) + (cur.o.salF || 0) + (cur.o.salP || 0), pay = S0.payroll(L, t);
-    return { t, a, o, pay, cash: X.cash, w: r0.w, l: r0.l, lux: S0.LUX ? S0.luxTax(L, pay) : 0, luxY: ((X.luxY || {})[L.year]) || 0, salp, eq: X.eq ? Object.values(X.eq).reduce((s2, v) => s2 + (+v || 0), 0) : 0 }; }).sort((x, y) => y.cash - x.cash);
+    return { t, a, o, pay, cash: X.cash, w: r0.w, l: r0.l, lux: S0.LUX ? S0.luxTax(L, pay, t) : 0, luxY: ((X.luxY || {})[L.year]) || 0, salp, eq: X.eq ? Object.values(X.eq).reduce((s2, v) => s2 + (+v || 0), 0) : 0 }; }).sort((x, y) => y.cash - x.cash);
   const league = `<div class="tscroll"><table class="ftab lgfin"><thead><tr><th>球隊</th><th>戰績</th><th>現金</th><th>月薪</th>${S0.LUX ? '<th>豪華稅／月</th><th>本季已繳稅</th>' : ''}<th>本季收入</th><th>本季支出</th><th>淨損益</th><th>薪資佔收入</th><th>每勝花費</th></tr></thead><tbody>${lg.map(x => `<tr class="${x.t === me ? 'me' : ''}${x.t === vt ? ' sel' : ''}"><td><button class="linkb" data-act="sfteam" data-v="${x.t}">${TN(x.t)}</button></td><td class="num">${x.w}-${x.l}</td><td class="num ${x.cash < 400 ? 'neg' : ''}">${Math.round(x.cash).toLocaleString('zh-TW')}</td><td class="num ${x.lux ? 'tired' : ''}">${x.pay}</td>${S0.LUX ? `<td class="num ${x.lux ? 'tired' : ''}">${x.lux ? Math.round(x.lux) : '—'}</td><td class="num">${x.luxY ? Math.round(x.luxY) : '—'}</td>` : ''}<td class="num">${Math.round(x.a).toLocaleString('zh-TW')}</td><td class="num">${Math.round(x.o).toLocaleString('zh-TW')}</td><td class="num ${x.a - x.o < 0 ? 'neg' : 'pos'}">${fmtW(x.a - x.o)}</td><td class="num">${x.a ? Math.round(x.salp / x.a * 100) + '%' : '—'}</td><td class="num">${x.w ? Math.round(x.salp / x.w) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="mute sm">點球隊名稱可以看那一隊的完整財務報表（現金走勢、每週收支、損益表、薪資結構）。依現金多寡排序，單位萬。</p>`;
   return `<div class="card fin">${head}
     <h3>聯盟財務比較 <span class="mute sm">第 ${L.year} 季</span></h3>${league}
@@ -1585,7 +1588,7 @@ function vTrade() {
     ${playerBrowser()}
     <div class="card"><h3>聯盟交易紀錄</h3>${hist}</div>`;
 }
-const DIFF_DESC = ['普通：電腦照一般方式選秀、經營、比賽。', '困難：電腦選秀更聰明（知道這個遊戲力量最吃香、會補守位）、打線排法更好、特訓優先培養年輕人、比賽戰術最佳化；你提交易時電腦要多賺 5% 才答應。', '地獄：困難的全部，而且電腦更會帶隊：每場依對手先發投手和球員狀況排名單、關鍵打席派代打、後段領先換上守備好的人、王牌後援留給關鍵局面、每週找出最弱的位置用自由球員補強、錢夠就有計畫地請教練和買設備。電腦沒有額外的金錢補貼；你提交易時電腦要多賺 10% 才答應。'];
+const DIFF_DESC = ['普通：電腦照一般方式選秀、經營、比賽。', '困難：電腦選秀更聰明（知道這個遊戲力量最吃香、會補守位）、打線排法更好、特訓優先培養年輕人、比賽戰術最佳化；你提交易時電腦要多賺 5% 才答應。', '地獄：困難的全部，而且電腦更會帶隊：每場依對手先發投手和球員狀況排名單、關鍵打席派代打、後段領先換上守備好的人、王牌後援留給關鍵局面、每週找出最弱的位置用自由球員補強、錢夠就有計畫地請教練和買設備。電腦沒有額外的金錢補貼；你提交易時電腦要多賺 10% 才答應。', '煉獄：地獄的全部，再加上：電腦隊比賽收入 ×2、薪資上限可以超過稅線 20%、每週找最弱的 3 個位置積極補強、球員練球進步較快；你的比賽收入打 6 折、豪華稅稅線打 85 折、硬上限只有稅線的 1.3 倍、訓練進步機會打 7 折、教練特訓有 30% 會失敗、球員老化提早 2 歲而且機率 ×1.5；你提交易時電腦要多賺 15% 才答應。'];
 /* 模擬戰術 */
 const TACS = [
   ['st', '🏃 盜壘', ['保守', '平衡', '積極'], ['成功率 80% 以上才盜壘，幾乎不會被阻殺', '成功率 70% 以上才盜壘', '成功率 60% 就跑，也會雙盜壘；腳快的球隊適合，但被阻殺也會變多']],
@@ -1897,7 +1900,7 @@ function vSOff() {
     <div class="row" style="margin-top:12px"><button class="go" data-act="sraiseok" ${pay > cap ? 'disabled' : ''}>確定，進行新秀選秀</button></div></div>`;
   }
   const msg = S.canStartNext(L);
-  return `${head}${awCard}<div class="card"><h2>準備第 ${L.year} 季</h2><p>${S.LUX ? `豪華稅稅線 ${S.curCap(L)} 萬、硬上限 ${S.hardCap(L)} 萬` : `薪資上限 ${S.curCap(L)} 萬`}，目前月薪 ${S.payroll(L, t)} 萬${S.LUX && S.luxTax(L, S.payroll(L, t)) ? `（豪華稅每月 ${money(S.luxTax(L, S.payroll(L, t)))}）` : ''}，現金 ${money(T.cash)}。</p>
+  return `${head}${awCard}<div class="card"><h2>準備第 ${L.year} 季</h2><p>${S.LUX ? `豪華稅稅線 ${S.lineOf(L)} 萬、硬上限 ${S.hardCap(L)} 萬` : `薪資上限 ${S.curCap(L)} 萬`}，目前月薪 ${S.payroll(L, t)} 萬${S.LUX && S.luxTax(L, S.payroll(L, t)) ? `（豪華稅每月 ${money(S.luxTax(L, S.payroll(L, t)))}）` : ''}，現金 ${money(T.cash)}。</p>
   ${msg ? `<p class="tired">${esc(msg)}</p>` : '<p class="mute">可以到「球員市場」補人、「陣容與訓練」調整打序和訓練項目。</p>'}
   <button class="go" data-act="snext" ${msg ? 'disabled' : ''}>開始第 ${L.year} 季</button></div>`;
 }
