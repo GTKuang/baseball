@@ -152,6 +152,7 @@ function vHome() {
   <div class="row"><a class="btn go" href="https://gtkuang.github.io/baseball/" target="_blank" rel="noopener">前往新網站</a><button data-act="backup">先備份我的進度</button></div></div>` : ''}<div class="home">
   <h1 class="htitle">🏆 世界 12 強開打！</h1>
   <p class="mute hsub">重現 2024 中華隊奪冠之路：12 隊國家隊照真實名單和分組，任選一隊打預賽、超級循環賽，挑戰金牌。<a href="p12.html"><b>馬上挑戰 ›</b></a>（在「單人遊戲」裡）</p>
+  <div class="hlinks htop"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button>${window.YQCLOUD ? window.YQCLOUD.btn() : ''}<button data-act="bug">🐞 回報問題</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
   ${saved ? `<button class="hresume" data-act="resume"><span class="hico">▶</span><span><b>繼續上一場</b><small>${esc(saved.names[0])} 對 ${esc(saved.names[1])}</small></span></button>` : ''}
   <div class="modes${PVP_ON ? '' : ' three'}">
     <button class="mode m1" data-act="${QUICK.length ? 'solo' : 'levels'}">${QUICK.length ? '<span class="mbadge">新手推薦</span>' : ''}<span class="mico">🎯</span><b>單人遊戲</b><small>${QUICK.length ? '快速對戰（新手推薦）或闖關挑戰，自己一個人對電腦' : `對電腦五連戰，邊打邊選秀組隊・已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關`}</small></button>
@@ -162,7 +163,6 @@ function vHome() {
   ${PVP_NEWS_HOME()}
   <a class="hfb" href="https://www.facebook.com/profile.php?id=61597046324656" target="_blank" rel="noopener"><span class="mico">💬</span><span><b>臉書粉絲專頁</b><small>來跟其他玩家討論戰術、分享戰績、回報問題</small></span><span class="harr">↗</span></a>
   <a class="hmlb" href="mlb/"><span class="mico">🇺🇸</span><span><b>也有美國職棒 MLB 版！</b><small>同樣的骰子規則，換成大聯盟球員，英文介面・點這裡去玩</small></span><span class="harr">→</span></a>
-  <div class="hlinks"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button>${window.YQCLOUD ? window.YQCLOUD.btn() : ''}<button data-act="bug">🐞 回報問題</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
   </div>
   ${updatesCard()}`;
 }
