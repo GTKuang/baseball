@@ -16,7 +16,7 @@
   }
   /* 內容摘要：照存檔裡有的模式寫一行 */
   function summary(data) {
-    const out = [], j = k => { try { return data[k] ? JSON.parse(data[k]) : null; } catch (e) { return null; } };
+    const out = [], j = k => { try { return data[k] ? (window.YQAPP && window.YQAPP.dec ? window.YQAPP.dec(data[k]) : JSON.parse(data[k])) : null; } catch (e) { return null; } };
     for (const [k, lab] of [['yq_season', '中職季賽'], ['yq_tw_season', '夢幻台灣大聯盟']]) {
       const L = j(k); if (L && L.teams && L.teams[L.human]) { const T = L.teams[L.human]; out.push(`${lab}：${T.name} 第 ${L.year} 季${L.day ? ` 第 ${L.day} 天` : ''}`); }
     }

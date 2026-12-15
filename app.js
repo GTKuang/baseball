@@ -8,8 +8,30 @@ const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&a
 const stars = n => '★'.repeat(n);
 const pct = p => p == null ? '' : Math.round(p * 100) + '%';
 const KMAP = (window.YQ_LEAGUE && window.YQ_LEAGUE.keys) || {}, km = k => KMAP[k] || k;   // 夢幻聯盟的季賽存檔用另一組名稱
-const ld = k => { try { return JSON.parse(localStorage.getItem(km(k))); } catch (e) { return null; } };
-const sv = (k, v) => { try { localStorage.setItem(km(k), JSON.stringify(v)); } catch (e) { } if (window.YQCLOUD) window.YQCLOUD.dirty(); };   // 雲端存檔（cloud.js）：存檔後排自動上傳
+/* 2026/12/15 手機存不了檔（iPhone 瀏覽器空間約 5MB，季賽存檔＋3 個自動存檔點＋手動存檔＝5 份完整資料，多玩幾個聯盟、幾季就滿了，而且以前失敗時沒有任何提示）：
+   存檔點、手動存檔改用 LZ 壓縮（約 1/7）；存檔失敗時先壓縮舊存檔點、再丟最舊的自動存檔點重試，還是不行就跳出提示 */
+const LZP = 'LZ1:';
+const dec = raw => raw == null ? null : raw.startsWith(LZP) ? JSON.parse(window.LZString.decompressFromUTF16(raw.slice(LZP.length))) : JSON.parse(raw);
+const enc = v => { const j = JSON.stringify(v); return j.length > 20000 && window.LZString ? LZP + window.LZString.compressToUTF16(j) : j; };
+const ld = k => { try { return dec(localStorage.getItem(km(k))); } catch (e) { return null; } };
+const svRaw = (key, str) => { try { localStorage.setItem(key, str); return true; } catch (e) { return false; } };
+function lsShrink(skip) {   // 騰空間：① 還沒壓縮的存檔點、手動存檔壓縮起來 ② 再不夠就丟最舊的自動存檔點（每個聯盟最少留 1 個）
+  let did = false;
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), raw = k && localStorage.getItem(k);
+    if (k !== skip && /^yq_.*(ckpt|msave)/.test(k) && raw && raw.length > 20000 && !raw.startsWith(LZP)) { try { if (svRaw(k, LZP + window.LZString.compressToUTF16(raw))) did = true; } catch (e) { } } }
+  if (did) return true;
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k === skip || !/^yq_.*ckpt/.test(k)) continue;
+    let a = null; try { a = dec(localStorage.getItem(k)); } catch (e) { } if (Array.isArray(a) && a.length > 1) { a.pop(); if (svRaw(k, enc(a))) return true; } }
+  return false;
+}
+let quotaToast = 0;
+function sv(k, v, z) {   // z：大資料（存檔點）要壓縮
+  const key = km(k); let str; try { str = z ? enc(v) : JSON.stringify(v); } catch (e) { return false; }
+  let ok = svRaw(key, str); for (let n = 0; !ok && n < 6 && window.LZString && lsShrink(key); n++) ok = svRaw(key, str);
+  if (!ok && Date.now() - quotaToast > 60e3) { quotaToast = Date.now(); setTimeout(() => toast('⚠️ 存檔失敗：這個瀏覽器的儲存空間滿了。請到首頁「💾 存檔備份」匯出一份，或開「☁️ 雲端存檔」，再放棄不玩的季賽、聯盟騰出空間'), 0); }
+  if (window.YQCLOUD) window.YQCLOUD.dirty(); return ok;
+}
+setTimeout(() => { try { if (window.LZString) lsShrink(''); } catch (e) { } }, 2500);   // 開頁面後把舊的大存檔點壓縮起來   // 雲端存檔（cloud.js）：存檔後排自動上傳
 const LGID = window.YQ_LGID || '', LGS = window.YQ_LGS || [];
 
 const G = {
@@ -172,6 +194,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/15', '修正手機（特別是 iPhone）季賽玩到後面存不了檔：自動存檔點、手動存檔改成壓縮儲存（約小 7～10 倍），舊的存檔點打開遊戲就會自動壓縮；財報歷史只留最近幾季；萬一空間還是不夠，會先丟最舊的自動存檔點，再不行會跳出提示，不會再默默存檔失敗'],
   ['2026/12/15', 'PVP 頁面整理成分頁：「我的球隊」分成 🏠 總覽（球隊資料、最近比賽）、📋 名單調度、✍️ 簽球員、🎰 賭場、⚙️ 球隊設定、📊 成績，挑戰區一直放在最上面；「排行榜」分成 🏅 今日排行、🏆 本週排行、📋 全部球隊、👑 歷屆冠軍、📰 聯盟消息；都會記住你上次看的分頁'],
   ['2026/12/15', '新增「🎰 賭場」（季賽、PVP）：電腦先把比賽模擬很多次算出賠率（莊家抽 6%），可以押獨贏、讓分 1.5、大小分、首局得分，每注 10／20／50／100 萬。季賽在新分頁「🎰 賭場」，每個比賽日可以賭一場今天聯盟裡其他兩隊的真實比賽，這天比完開獎；PVP 在「我的球隊」頁，每打一場比賽可以下一注，後台隨機抽兩支其他玩家的隊伍打一場純模擬賽（不影響那兩隊的戰績、收入、體力），下注後馬上開獎'],
   ['2026/12/15', '音效換成真實錄音：木棒擊球聲（安打、出局各有不同）、接殺手套聲、一壘安打後的觀眾歡呼、主審喊三振、四壞、跑壘對決 OUT／SAFE'],
@@ -1029,7 +1052,7 @@ function autoCk(L) {   // 每 16 天（一個月）自動存一次
   if (L.ckLast === key) return;
   if (L.day % 16 !== 0 && L.phase === 'regular') return;
   L.ckLast = key;
-  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { }
+  const a = (ld(CK_KEY) || []).filter(x => x && x.data); a.unshift(ckSnap(L)); sv(CK_KEY, a.slice(0, 3), true);
 }
 function ckLoad(x) {
   if (!x || !x.data) return toast('找不到這個存檔');
@@ -1888,7 +1911,7 @@ function seasonClick(a, v) {
     case 'srestart': {
       if (!G.rstAsk) { G.rstAsk = true; render(); return true; }
       G.rstAsk = false; const L = G.L;
-      if (L && L.phase !== 'over') { const x = ckSnap(L); x.label = '放棄前・' + x.label; const a = (ld(CK_KEY) || []).filter(y => y && y.data); a.unshift(x); try { sv(CK_KEY, a.slice(0, 3)); } catch (e) { } }
+      if (L && L.phase !== 'over') { const x = ckSnap(L); x.label = '放棄前・' + x.label; const a = (ld(CK_KEY) || []).filter(y => y && y.data); a.unshift(x); sv(CK_KEY, a.slice(0, 3), true); }
       G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true; }
     case 'scancel': if (G.L0) { G.L = G.L0; G.sv = 'hub'; } render(); return true;
     case 'sv': G.sv = v; render(); return true;
@@ -1949,7 +1972,7 @@ function seasonClick(a, v) {
     case 'sdautoall': { let k = 0; while (L.phase === 'draft' && k++ < 3000) S.cpuDraftStep(L); runCpuDraft(); return true; }
     case 'sdpass': if (S.draftPass(L, t)) runCpuDraft(); else toast(`至少要有 ${S.MINF} 位野手（含捕手）和 ${S.MINP} 位投手才能結束`); return true;
     case 'ssim': simUntil(v); return true;
-    case 'ssave': { try { sv(MS_KEY, ckSnap(G.L)); toast('已手動存檔'); } catch (e) { toast('存檔失敗：瀏覽器空間不足'); } render(); return true; }
+    case 'ssave': { if (sv(MS_KEY, ckSnap(G.L), true)) toast('已手動存檔'); render(); return true; }
     case 'sload': { if (G.ckAsk !== v) { G.ckAsk = v; render(); return true; } const x = v === 'm' ? ld(MS_KEY) : (ld(CK_KEY) || [])[+v.slice(1)]; ckLoad(x); return true; }
     case 'sscout': {
       const L = G.L, me = L.human, f = G.scf;
@@ -2017,8 +2040,8 @@ function render() {
   if (keep && keep.some(x => x > 0)) try { const els = app.querySelectorAll(SCR); if (els.length === keep.length) els.forEach((e, i) => { if (keep[i] && !e.classList.contains('log')) e.scrollTop = keep[i]; }); } catch (e) { }
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
-window.YQAPP = { get G() { return G; }, render: () => render(), toast: t => toast(t), esc, top: x => top(x), startP12: o => startP12(o), luEditor: (L, t, ok) => luEditor(L, t, ok), fIcM: (id, f) => fIcM(id, f), injTag: id => injTag(id), SX, stars: v => stars(v), ZH, bkMake: () => bkMake(), bkRead: c => bkRead(c), bkImport: c => bkImport(c) };   // 給 cloud.js 用
-function toast(t) { G.toast = t; render(); setTimeout(() => { G.toast = ''; render(); }, 2200); }
+window.YQAPP = { dec, get G() { return G; }, render: () => render(), toast: t => toast(t), esc, top: x => top(x), startP12: o => startP12(o), luEditor: (L, t, ok) => luEditor(L, t, ok), fIcM: (id, f) => fIcM(id, f), injTag: id => injTag(id), SX, stars: v => stars(v), ZH, bkMake: () => bkMake(), bkRead: c => bkRead(c), bkImport: c => bkImport(c) };   // 給 cloud.js 用
+function toast(t, ms) { G.toast = t; render(); setTimeout(() => { if (G.toast === t) { G.toast = ''; render(); } }, ms || (t.length > 40 ? 8000 : 2200)); }
 
 /* ---------- 事件播放與電腦回合 ---------- */
 function delay(e) {

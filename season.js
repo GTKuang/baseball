@@ -1432,7 +1432,8 @@ function finAdd(L, t, side, cat, amt) {
 function finClose(L, t, label) {
   const T = L.teams[t], c = T.fcur || { i: {}, o: {}, g: 0, w: 0 };
   (T.fin = T.fin || []).push({ y: L.year, wk: label || weekOf(L.day - 1), ph: L.phase, cash: r1(T.cash), i: c.i, o: c.o, g: c.g, w: c.w });
-  if (T.fin.length > 300) T.fin.splice(0, T.fin.length - 300);
+  const finMax = t === L.human ? 120 : 40;   // 2026/12/15：存檔太大（手機空間不夠）→ 玩家留約 4 季、電腦隊留約 1 季
+  if (T.fin.length > finMax) T.fin.splice(0, T.fin.length - finMax);
   T.fcur = { i: {}, o: {}, g: 0, w: 0 };
 }
 /* ---------- 年齡：30 歲為基準 ---------- */
@@ -1529,6 +1530,7 @@ function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績�
 }
 function mgmtFix(L) {   // 舊存檔補欄位
   tstatBackfill(L);
+  L.teams.forEach((T, t) => { const mx = t === L.human ? 120 : 40; if (T.fin && T.fin.length > mx) T.fin.splice(0, T.fin.length - mx); });   // 12/15 財報歷史瘦身
   if (L.staV === 2 && !L.sta35) {   // 12/10 先發體力上限 45 → 35：舊存檔的投手 28 以上照比例壓縮（45→35、32→30），28 以下不變
     const sq = v => v > 28 ? r3(28 + (v - 28) * 7 / 17) : v;
     for (const id in L.pl) { const p = L.pl[id]; if (p.kind !== 'P') continue;
