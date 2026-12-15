@@ -1406,6 +1406,7 @@ function changePitcher(s, t, pid, forced) {
 }
 function posPitchOK(s, t) {
   if (!s.season || s.n !== 2 || s.result || t !== defT(s)) return false;
+  if (s.season.p12) return false;   // 世界 12 強：國際賽不派野手投球（同分比 TQB，失分很重要）；只有牛棚真的沒人時才緊急派
   return s.score[1 - t] - s.score[t] >= PP_GAP && s.teams[t].bench.some(id => PL[id].kind === 'F');
 }
 function posPitch(s, t, fid, emergency) {
