@@ -301,6 +301,67 @@ function betPlace(state, S, tplJSON, T, mi, pick, amt, now) {
   (T.bets = T.bets || []).unshift(b); if (T.bets.length > 20) T.bets.length = 20;
   return { bet: b };
 }
-root.YQPVP = { PVP, betOffer, betPlace, betCheck, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
+/* ---------- 台灣霸主挑戰（2026/12/15）：季賽球隊每天報名一次（最多 HB.MAX 隊），每晚 23:00 截止後後台單循環、每組打 HB.PER 場，
+   依勝率 → 得失分差 → 對戰成績 → 得分排名；參加就有 HB.JOIN 萬，前三名再加 HB.PRIZE。獎金在玩家打開季賽時入帳（存檔在玩家手機上） */
+const HB = { MAX: 20, PER: 3, JOIN: 20, PRIZE: [300, 150, 80], KEEP: 14 };
+const hbNum = (v, lo, hi, d) => { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : (d == null ? lo : d); };
+const HB_ZONES = ['K', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'BB'];
+function hbClean(t) {   // 檢查、整理玩家上傳的球隊快照（能力不能超過訓練的硬上限）
+  if (!t || !Array.isArray(t.pl)) return { err: '球隊資料不完整' };
+  if (JSON.stringify(t).length > 120000) return { err: '球隊資料太大' };
+  if (t.pl.length < 14 || t.pl.length > 40) return { err: '名單人數不對（14～40 人）' };
+  const pl = [], ids = new Set();
+  for (const p0 of t.pl) {
+    if (!p0 || typeof p0 !== 'object') return { err: '球員資料不對' };
+    const p = JSON.parse(JSON.stringify(p0)), id = String(p.id || '').slice(0, 24);
+    if (!id || ids.has(id)) return { err: '球員資料重複' }; ids.add(id); p.id = id; p.n = String(p.n || '?').slice(0, 24);
+    if (p.kind === 'P') {
+      Object.assign(p, { ctl: hbNum(p.ctl, 1, 40), vel: hbNum(p.vel, 1, 40), mx: hbNum(p.mx, 3, 60, 20), ssta: hbNum(p.ssta, 3, 60, 20) });
+      const tb = p.tb || {}; let a = 1;
+      for (const z of HB_ZONES) { const r = tb[z]; if (!r) continue; if (!Array.isArray(r) || r[0] !== a || r[1] < r[0]) return { err: `${p.n} 的投球表不對` }; a = r[1] + 1; }
+      if (a !== 101) return { err: `${p.n} 的投球表不對` };
+    } else {
+      p.kind = 'F'; Object.assign(p, { sk: hbNum(p.sk, 1, 40), pw: hbNum(p.pw, 1, 45), sp: hbNum(p.sp, 1, 90), ar: hbNum(p.ar, 1, 100, 50), lo: hbNum(p.lo, 1, 99, 10), hi: hbNum(p.hi, 1, 99, 60), er: hbNum(p.er, 0, 20, 2) });
+      if (!Array.isArray(p.pos) || !p.pos.length) p.pos = ['DH'];
+      if (p.hi - p.lo > 85) p.hi = p.lo + 85;
+    }
+    pl.push(p);
+  }
+  const F = pl.filter(p => p.kind === 'F'), P = pl.filter(p => p.kind === 'P');
+  if (F.length < 9 || P.length < 5) return { err: '至少要 9 個野手、5 個投手' };
+  const ok = id => ids.has(id);
+  const lu = t.lu && t.lu.field && Array.isArray(t.lu.order) && t.lu.order.length === 9 && t.lu.order.every(ok) && Object.values(t.lu.field).every(ok) ? { field: t.lu.field, order: t.lu.order } : null;
+  return { name: String(t.name || '無名隊').slice(0, 16), lg: String(t.lg || '').slice(0, 16), y: hbNum(t.y, 1, 999, 1), hbId: String(t.hbId || '').slice(0, 24), pl, lu, rot: (Array.isArray(t.rot) ? t.rot : []).filter(ok).slice(0, 8) };
+}
+function hbSched(n) { const g = []; for (let k = 0; k < HB.PER; k++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) g.push((k + i + j) % 2 ? [i, j] : [j, i]); return g; }   // [客, 主]
+function hbHash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h % 2147483646 + 1; }
+/* 跑某一天的賽事：可以分好幾次跑（deadline 到了先存進度，下次接著跑）。跑完回傳 true，結果放進 H.results */
+function hbRun(S, baseTplJSON, H, day, deadline, now) {
+  const E = H.entries[day] || {}, keys = Object.keys(E).sort(), n = keys.length;
+  const L0 = JSON.parse(baseTplJSON); L0.pl = {}; L0.sal = {}; L0.free = []; L0.own = {};
+  const Z = keys.map((k, i) => { const e = E[k], m = id => i + '.' + id;
+    for (const p of e.pl) { L0.pl[m(p.id)] = Object.assign({}, p, { id: m(p.id) }); L0.sal[m(p.id)] = 0; }
+    return { key: k, name: e.name, roster: e.pl.map(p => m(p.id)), lu: e.lu ? { field: Object.fromEntries(Object.entries(e.lu.field).map(([q, id]) => [q, m(id)])), order: e.lu.order.map(m) } : null, rot: (e.rot || []).map(m), luMode: 'mine', tacMode: 'ai' }; });
+  const js = JSON.stringify(L0), sch = n >= 2 ? hbSched(n) : [];
+  const prog = H.prog && H.prog.day === day ? H.prog : (H.prog = { day, g: [] });
+  for (let k = prog.g.length; k < sch.length; k++) {
+    if (Date.now() > deadline) return false;
+    const [a, h] = sch[k]; let r;
+    try { r = S.betPlayPvp(js, Z[a], Z[h], hbHash(day + ':' + k)); } catch (x) { r = { sc: [0, 0], inn: 0 }; }
+    prog.g.push([a, h, r.sc[0], r.sc[1], r.inn]);
+  }
+  const R = keys.map((k, i) => ({ i, key: k, acct: E[k].acct, name: E[k].name, lg: E[k].lg, y: E[k].y, hbId: E[k].hbId, w: 0, l: 0, rs: 0, ra: 0 }));
+  for (const [a, h, sa, sh, inn] of prog.g) { if (!inn) continue; const wa = sa > sh; R[a].w += wa; R[a].l += !wa; R[h].w += !wa; R[h].l += wa; R[a].rs += sa; R[a].ra += sh; R[h].rs += sh; R[h].ra += sa; }
+  const h2h = (x, y) => { let v = 0; for (const [a, h, sa, sh] of prog.g) { if (a === x.i && h === y.i) v += sa > sh ? 1 : -1; if (a === y.i && h === x.i) v += sh > sa ? 1 : -1; } return v; };
+  const pc = r => r.w / Math.max(1, r.w + r.l);
+  R.sort((x, y) => pc(y) - pc(x) || (y.rs - y.ra) - (x.rs - x.ra) || h2h(y, x) || y.rs - x.rs);
+  R.forEach((r, k) => { r.rank = k + 1; r.prize = HB.JOIN + (n >= 2 && k < 3 ? HB.PRIZE[k] : 0); });
+  const big = prog.g.slice().sort((x, y) => (y[2] + y[3]) - (x[2] + x[3]))[0];
+  (H.results = H.results || []).unshift({ day, n, games: prog.g.length, at: now, rows: R.map(r => { const c = Object.assign({}, r); delete c.i; return c; }), big: big ? { a: E[keys[big[0]]].name, h: E[keys[big[1]]].name, sc: [big[2], big[3]] } : null });
+  if (H.results.length > HB.KEEP) H.results.length = HB.KEEP;
+  delete H.entries[day]; delete H.prog;
+  return true;
+}
+root.YQPVP = { PVP, HB, hbClean, hbRun, hbSched, betOffer, betPlace, betCheck, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
 if (typeof module !== 'undefined') module.exports = root.YQPVP;
 })(typeof window !== 'undefined' ? window : globalThis);

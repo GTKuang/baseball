@@ -194,6 +194,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/15', '季賽新增「🏆 霸主挑戰」分頁（台灣霸主挑戰）：用雲端存檔／PVP 同一組帳號，每天可以帶你的季賽球隊報名一次（最多 20 隊），每晚 23:10 後台跟其他玩家的季賽球隊單循環、每兩隊打 3 場；參加就有 20 萬，前三名再加 300／150／80 萬，下次打開季賽自動入帳。只是複製一份陣容去比，不影響你的季賽'],
   ['2026/12/15', '修正手機（特別是 iPhone）季賽玩到後面存不了檔：自動存檔點、手動存檔改成壓縮儲存（約小 7～10 倍），舊的存檔點打開遊戲就會自動壓縮；財報歷史只留最近幾季；萬一空間還是不夠，會先丟最舊的自動存檔點，再不行會跳出提示，不會再默默存檔失敗'],
   ['2026/12/15', 'PVP 頁面整理成分頁：「我的球隊」分成 🏠 總覽（球隊資料、最近比賽）、📋 名單調度、✍️ 簽球員、🎰 賭場、⚙️ 球隊設定、📊 成績，挑戰區一直放在最上面；「排行榜」分成 🏅 今日排行、🏆 本週排行、📋 全部球隊、👑 歷屆冠軍、📰 聯盟消息；都會記住你上次看的分頁'],
   ['2026/12/15', '新增「🎰 賭場」（季賽、PVP）：電腦先把比賽模擬很多次算出賠率（莊家抽 6%），可以押獨贏、讓分 1.5、大小分、首局得分，每注 10／20／50／100 萬。季賽在新分頁「🎰 賭場」，每個比賽日可以賭一場今天聯盟裡其他兩隊的真實比賽，這天比完開獎；PVP 在「我的球隊」頁，每打一場比賽可以下一注，後台隨機抽兩支其他玩家的隊伍打一場純模擬賽（不影響那兩隊的戰績、收入、體力），下注後馬上開獎'],
@@ -1072,7 +1073,7 @@ function seasonTop() {
   return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span>${oth ? ` <button class="sm lgsw" data-act="slg" data-v="${oth.id}" title="這邊的進度會保留">🔁 切換到${oth.id === 'tw' ? esc(oth.title) : '中職 2026'}</button>` : ''}</div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span>${luxBar(L, t, pay, cap)}<span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' && cashZone(T.cash) ? `<div class="card warnc ${cashZone(T.cash) === 2 ? 'danger' : ''}">${cashZone(T.cash) === 2 ? `⚠️ <b>資金危險：只剩 ${money(T.cash)}</b>。現金變成負的就會經營結束！建議先關掉啦啦隊、解約教練，或釋出高薪球員；也可以先手動存檔。` : `⚠️ <b>資金偏低：${money(T.cash)}</b>，請小心理財，留意每週薪水和維護費（每週約 ${money(S.payroll(L, t) / 4 + S.upkeep(L, t))}）。`}</div>` : ''}
-  ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行'], ['mgmt', '球隊管理'], ['casino', '🎰 賭場']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
+  ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行'], ['mgmt', '球隊管理'], ['hb', '🏆 霸主挑戰'], ['casino', '🎰 賭場']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
 }
 /* 賭場（2026/12/15）：每個比賽日可以下一注，賭今天聯盟裡另一場電腦對電腦的比賽，這天比完就開獎 */
 function vSCasino() {
@@ -1087,7 +1088,53 @@ function vSCasino() {
   const mine = B ? `<div class="card ok"><h3>✅ 今天已經下注</h3><p>${esc(S.betDesc(B))}，中了拿回 <b>${Math.round(B.amt * B.odds * 10) / 10} 萬</b>。這一天的比賽打完（或模擬）就開獎。</p></div>` : '';
   return intro + mine + `<h3>今日賽事：${esc(o.names[0])} vs ${esc(o.names[1])}</h3>` + S.betHTML(o, id => L.pl[id], { esc, rec: [o.a, o.h].map(t => R && R[t] ? `今年 ${R[t].w} 勝 ${R[t].l} 敗` : ''), form: id => fIcM(id), sta: id => `${SX(L.sta[id])}/${SX(L.pl[id].mx)}`, sel: G.cb || {}, cash: T.cash, used: !!B, act: 'cb' }) + logHTML;
 }
+/* ---------- 台灣霸主挑戰（2026/12/15）：季賽球隊每天報名一次，每晚 23:10 後台跟其他報名的玩家球隊單循環（每組 3 場），參加就有獎金、前三名更多 ---------- */
+const HB_API = 'https://script.google.com/macros/s/AKfycbx4aikW5BECoyo9dvGVeNmxsWjGNCmh0ZZ8oqYhPRxoqnNK8BoVyHRTa0BcdOo9v-oU/exec';   // 跟 PVP、雲端存檔同一個後台
+const hbAuth = () => { try { return JSON.parse(localStorage.getItem('pvp_auth')); } catch (e) { return null; } };
+async function hbCall(body) { const r = await fetch(HB_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }); return r.json(); }
+function hbClaim(d) {   // 結果裡有這個存檔的名次：把獎金入帳（每天一次）
+  const L = G.L; if (!L || !L.hbId || !d || !d.results) return;
+  L.hbGot = L.hbGot || {}; let got = 0;
+  for (const R of d.results) { const r = R.rows.find(x => x.key === d.key && x.hbId === L.hbId); if (!r || L.hbGot[R.day]) continue;
+    L.hbGot[R.day] = r.rank; const T = myT(); T.cash = Math.round((T.cash + r.prize) * 10) / 10; S.finAdd ? S.finAdd(L, L.human, 'i', 'hb', r.prize) : null; got += r.prize; }
+  for (const k of Object.keys(L.hbGot)) if (!d.results.some(R => R.day === k) && Object.keys(L.hbGot).length > 30) delete L.hbGot[k];
+  if (got) { saveL(); toast(`🏆 霸主挑戰獎金 ${got} 萬入帳！`); }
+}
+async function hbLoad(join) {
+  const au = hbAuth(); if (!au) return;
+  G.hb = Object.assign({}, G.hb, { busy: true, err: '' }); render();
+  try {
+    let body = { a: 'hbme', name: au.name, pw: au.pw };
+    if (join) { const L = G.L, T = myT(); L.hbId = L.hbId || ('h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      body = { a: 'hbjoin', name: au.name, pw: au.pw, team: { name: T.name, lg: (window.YQ_LEAGUE && window.YQ_LEAGUE.title) || '中職', y: L.year, hbId: L.hbId, pl: T.roster.map(id => L.pl[id]).filter(Boolean), lu: T.lu, rot: T.rot } }; saveL(); }
+    const d = await hbCall(body);
+    if (!d.ok) G.hb = { busy: false, err: d.err || '連線失敗', d: G.hb && G.hb.d };
+    else { G.hb = { busy: false, d, at: Date.now() }; hbClaim(d); if (join) toast('報名成功！今晚 23:10 開打'); }
+  } catch (e) { G.hb = { busy: false, err: '連不上後台，請稍後再試', d: G.hb && G.hb.d }; }
+  render();
+}
+function vSHb() {
+  const L = G.L, au = hbAuth(), H = G.hb || {}, d = H.d;
+  const intro = `<div class="card"><h2>🏆 台灣霸主挑戰</h2><p class="mute">每天可以報名一次，把你季賽球隊目前的名單、能力、打線、輪值帶去跟其他玩家的季賽球隊比（只是複製一份，不影響你的季賽，體力都當作全滿）。<br>
+    每晚 23:00 截止、23:10 後台開打：每天最多 20 隊，每兩隊打 3 場，照勝率 → 得失分差 → 對戰成績排名。<b>參加就有 20 萬，第 1 名再加 300 萬、第 2 名 150 萬、第 3 名 80 萬</b>，下次打開季賽自動入帳。</p></div>`;
+  if (!au) return intro + `<div class="card notice"><p>要先登入帳號（跟 PVP、雲端存檔同一組：隊名＋密碼），沒有帳號可以免費建立。</p><button class="go" data-act="cloud">☁️ 登入或建立帳號</button></div>`;
+  if (!d && !H.busy && !H.err) { setTimeout(() => hbLoad(false), 0); }
+  if (!d) return intro + `<div class="card"><p>${H.err ? esc(H.err) + ' <button data-act="hbload">重試</button>' : '讀取中…'}</p></div>`;
+  const mine = d.joined && d.joined.hbId === L.hbId, other = d.joined && !mine;
+  const full = !d.joined && d.count >= d.max;
+  const joinBox = `<div class="card ${d.joined ? 'ok' : 'notice'}"><h3 style="margin:0 0 6px">今天（${esc(d.day)}）報名 ${d.count} / ${d.max} 隊</h3>
+    ${mine ? `<p>✅ 已報名：<b>${esc(d.joined.name)}</b>（${esc(d.joined.lg)} 第 ${d.joined.y} 季）。名單有調整的話可以重新上傳，23:00 前都算。</p>` : other ? `<p>這個帳號今天已經用另一個季賽存檔報名了（${esc(d.joined.name)}，${esc(d.joined.lg)} 第 ${d.joined.y} 季）。改用這隊報名的話會換掉那一隊。</p>` : full ? '<p>今天已經額滿了，明天請早。</p>' : '<p>還沒報名。</p>'}
+    ${full ? '' : `<button class="go" data-act="hbjoin" ${H.busy ? 'disabled' : ''}>${d.joined ? '🔄 用目前陣容重新上傳' : '🏆 報名今天的霸主挑戰'}</button>`}
+    <span class="mute sm">帳號：${esc(d.name)}</span>
+    ${d.list.length ? `<p class="mute sm" style="margin:8px 0 0">已報名：${d.list.map(x => `${esc(x.name)}（${esc(x.acct)}）`).join('、')}</p>` : ''}</div>`;
+  const res = (d.results || []).map((R, k) => { const me = R.rows.find(x => x.key === d.key);
+    return `<details ${k === 0 ? 'open' : ''} class="card"><summary><b>${esc(R.day)}</b>：${R.n} 隊、${R.games} 場・冠軍 ${esc(R.rows[0] ? R.rows[0].name : '—')}${me ? `・你第 ${me.rank} 名（+${me.prize} 萬）` : ''}</summary>
+      <div class="scroll"><table class="t"><thead><tr><th>#</th><th class="l">球隊</th><th class="l">帳號</th><th>勝</th><th>敗</th><th>得分</th><th>失分</th><th>獎金</th></tr></thead><tbody>${R.rows.map(r => `<tr class="${r.key === d.key ? 'sel' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td class="l">${esc(r.name)} <span class="mute sm">${esc(r.lg)} 第 ${r.y} 季</span></td><td class="l">${esc(r.acct)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.rs}</td><td>${r.ra}</td><td>${r.prize} 萬</td></tr>`).join('')}</tbody></table></div>
+      ${R.big ? `<p class="mute sm">最多分的一場：${esc(R.big.a)} ${R.big.sc[0]} : ${R.big.sc[1]} ${esc(R.big.h)}</p>` : ''}</details>`; }).join('');
+  return intro + joinBox + (d.running ? '<div class="card"><p>⏳ 昨晚的賽事還在後台跑，等一下再來看結果。</p></div>' : '') + (res ? `<h3>最近的結果</h3>${res}` : '<div class="card"><p class="mute">還沒有比賽結果。</p></div>') + `<div class="row" style="margin:10px 0"><button class="ghost" data-act="hbload">🔄 重新整理</button></div>`;
+}
 function vSeason() {
+  if (G.L && G.L.hbId && !G.hbChk && hbAuth()) { G.hbChk = 1; setTimeout(() => hbLoad(false), 800); }   // 霸主挑戰：打開季賽時檢查有沒有獎金要入帳
   const L = G.L;
   if (!L) return vSeasonSetup();
   if (L.phase === 'draft') return vSDraft();
@@ -1099,6 +1146,7 @@ function vSeason() {
   if (v === 'stats') return seasonTop() + vSStats();
   if (v === 'mgmt') return seasonTop() + vSMgmt();
   if (v === 'casino') return seasonTop() + vSCasino();
+  if (v === 'hb') return seasonTop() + vSHb();
   if (L.phase === 'offseason') return seasonTop() + vSOff();
   return seasonTop() + vSHub();
 }
@@ -1915,6 +1963,8 @@ function seasonClick(a, v) {
       G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true; }
     case 'scancel': if (G.L0) { G.L = G.L0; G.sv = 'hub'; } render(); return true;
     case 'sv': G.sv = v; render(); return true;
+    case 'hbjoin': hbLoad(true); return true;
+    case 'hbload': G.hb = null; hbLoad(false); return true;
     case 'cbm': { const [mi, pick] = String(v).split(':').map(Number); G.cb = Object.assign({}, G.cb, { mi, pick }); render(); return true; }
     case 'cba': G.cb = Object.assign({}, G.cb, { amt: +v }); render(); return true;
     case 'cbgo': { const c = G.cb || {}, e = S.betPlace(L, c.mi, c.pick, c.amt); if (e) toast(e); else { G.cb = null; saveL(); toast('下注成功！這一天的比賽打完就開獎'); } render(); return true; }

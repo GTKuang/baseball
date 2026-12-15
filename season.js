@@ -1394,7 +1394,7 @@ function offerReply(L, yes) {
   doTrade(L, f.t, L.human, f.give, f.get, f.cash); if (f.give.length) acqMark(L, L.human); return { ok: true };
 }
 /* ---------- 財務帳本：每週結一次帳 ---------- */
-const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金', trade: '交易收到現金', aid: '聯盟補助', diff: '地獄難度加成', bet: '賭場彩金', shareIn: '收入分享（分配）', luxIn: '豪華稅分配' };
+const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金', trade: '交易收到現金', aid: '聯盟補助', diff: '地獄難度加成', bet: '賭場彩金', hb: '霸主挑戰獎金', shareIn: '收入分享（分配）', luxIn: '豪華稅分配' };
 const FIN_OUT = { salF: '野手薪資', salP: '投手薪資', coach: '教練薪資', fac: '設備維護', build: '設備建置', cheer: '啦啦隊費用', scout: '球探費用', trade: '交易付出現金', share: '收入分享（繳交）', lux: '豪華稅', bet: '賭場下注' };
 const PART_CAT = { supp: 'pit', nohit: 'pit', perfect: 'pit', k10: 'pit', cycle: 'bat', hr3: 'bat', hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
 const r1 = v => Math.round(v * 10) / 10;
@@ -2577,7 +2577,7 @@ function pvpTrain(tplJSON, Z) {
 function pvpPayroll(tpl, Z) { return r1(Z.roster.reduce((a, id) => a + (tpl.sal[id] || 0), 0)); }
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
-  betHTML, betDesc, BET_EDGE, BET_N, BET_AMT, betOffer, betPlace, betUsed, betWin, betMarkets, betSimPvp, betPlayPvp,
+  finAdd, betHTML, betDesc, BET_EDGE, BET_N, BET_AMT, betOffer, betPlace, betUsed, betWin, betMarkets, betSimPvp, betPlayPvp,
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, SAL_CAP_PCT, salMax, raiseAgeK, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, get DRAFT_ROOM() { return DRAFT_ROOM; }, get PAYK() { return PAYK; }, useScale, isNewL, presetPick, pickLineup, poolPlayers, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
