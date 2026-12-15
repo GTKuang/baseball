@@ -151,6 +151,15 @@ function statsCard(T) {
   ${pits.map(id => { const x = st[id], inn = x.outs / 3; return `<tr><td>${esc(PLX[id].n)}</td><td class="n">${x.g}</td><td class="n">${ip(x.outs)}</td><td class="n">${x.w || 0}</td><td class="n">${x.l || 0}</td><td class="n">${x.sv || 0}</td><td class="n">${x.hd || 0}</td><td class="n">${x.r}</td><td class="n">${E.ern(x)}</td><td class="n">${x.h}</td><td class="n">${x.k}</td><td class="n">${x.bb}</td><td class="n">${(E.ern(x) * 9 / inn).toFixed(2)}</td><td class="n">${((x.h + x.bb) / inn).toFixed(2)}</td></tr>`; }).join('')}
   </tbody></table></div><p class="mute">防禦率用自責分計算（因失誤上壘的跑者、本來三出局後才得的分不算自責；舊紀錄沒有自責分的部分當作全部自責）；長打率的三壘安打算在二壘安打裡。</p></div>`;
 }
+/* 賭場（2026/12/15）：每打一場可以下一注，後台抽兩支其他隊伍打一場純模擬賽（不影響那兩隊） */
+function casinoCard(T) {
+  const e = P.betCheck(T), O = T.betOff && T.betOff.exp > Date.now() ? T.betOff : null, last = (T.bets || [])[0];
+  const lastHTML = last ? `<div class="card ${last.done.win ? 'ok' : ''}" style="margin:8px 0"><p style="margin:0">上一注：${esc(S.betDesc(last))} → <b>${esc(last.names[0])} ${last.done.sc[0]} : ${last.done.sc[1]} ${esc(last.names[1])}</b>${last.done.inn !== 9 ? `（${last.done.inn} 局）` : ''}，${last.done.win ? `<b class="ok">中了！拿回 ${last.done.pay} 萬</b>` : '沒中'}</p>${last.head ? `<p class="mute sm" style="margin:4px 0 0">${esc(last.head)}</p>` : ''}</div>` : '';
+  const hist = (T.bets || []).length > 1 ? `<details><summary>下注紀錄（${T.bets.length}）</summary><table class="t"><tbody>${T.bets.map(b => `<tr><td class="l">${esc(S.betDesc(b))}</td><td>${b.done.sc[0]}:${b.done.sc[1]}</td><td><b>${b.done.win ? '+' + b.done.pay : '−' + b.amt}</b></td></tr>`).join('')}</tbody></table></details>` : '';
+  const head = `<div class="card"><h2>🎰 賭場</h2><p class="mute">每打一場比賽可以下一注（已打 ${T.g || 0} 場、已下 ${T.betN || 0} 注）。按「開盤」後台會隨機抽兩支其他玩家的隊伍，打一場純模擬賽，不影響那兩隊的戰績、收入、體力。下注後馬上開打、馬上結算。</p>${lastHTML}`;
+  if (!O) return head + `${e ? `<p class="mute">${esc(e)}</p>` : `<button class="go" data-act="pboff" ${G.busy ? 'disabled' : ''}>🎲 開盤</button>`}${hist}</div>`;
+  return head + `<h3>${esc(O.names[0])} vs ${esc(O.names[1])}</h3>` + S.betHTML(O, id => PLX[id], { esc, rec: O.rec, sel: G.pb || {}, cash: T.cash, used: !!e || G.busy, act: 'pb', n: 60, note: '盤口 30 分鐘內有效。' }) + hist + '</div>';
+}
 function vMe() {
   if (!G.auth) return vLogin();
   const T = G.me; if (!T) return `<div class="card">讀取中…</div>${vLogin()}`;
@@ -176,6 +185,7 @@ function vMe() {
     <div class="row">調整後月薪 <b class="${p1 > HARD ? 'err' : ''}">${p1}</b> 萬${p1 > LINE ? `（超過稅線，每月豪華稅 ${lux} 萬）` : ''}・${added.length ? `補進：${added.map(id => esc(PLX[id].n)).join('、')}` : '還沒補人'}
       <button class="go" data-a="save" ${chg && !G.busy && !locked ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>
   <div class="card"><h2>簽自由球員</h2>${neg ? '<p class="mute">現金是負數，整頓期間不能簽人</p>' : added.length || acqUsed ? '<p class="mute">已經選好要補的人了，上傳後下一場生效；打完下一場才能再補</p>' : poolTable(G.fa, ed, 'sign')}</div>` : ''}
+  ${T.alive ? casinoCard(T) : ''}
   ${T.alive ? setCard(T) : ''}
   ${statsCard(T)}
   <div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => g.forfeit ? `<div class="game"><span class="L">敗</span> 挑戰 ${esc(g.opp)} 中途離開，判棄權（罰 ${g.pay} 萬・積分 ${P.PVP.PTS.full[1]}）<span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>` : `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.att === false ? '🛡️ 被挑戰' : g.att ? '⚔️ 挑戰' : ''} ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・薪水 −${g.pay}` : ''}${g.pts != null ? `・<b>積分 ${g.pts > 0 ? '+' : ''}${g.pts}</b>${g.oa != null ? `（對手修正勝率 ${g.oa.toFixed(3).replace(/^0/, '')}）` : ''}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b>${g.box ? ' <span class="mute">📋 點開看比賽紀錄</span>' : ''}</summary>${gameBox(g, T.name)}<pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，按「⚔️ 挑戰」開始</p>'}</div>`;
@@ -367,6 +377,11 @@ app.addEventListener('click', e => {
   if (ds.del) { G.draft.ids = G.draft.ids.filter(id => id !== ds.del); return render(); }
   if (ds.sign) { if (G.edit.roster.length >= S.MAXT) { G.err = `名單已滿 ${S.MAXT} 人，請先釋出一位`; return render(); } G.edit.roster.push(ds.sign); G.err = ''; return render(); }
   if (ds.rel) { G.edit.roster = G.edit.roster.filter(id => id !== ds.rel); return render(); }
+  if (ds.act === 'pboff') return run(async () => { const r = await api({ a: 'betoffer', name: G.auth.name, pw: G.auth.pw }); if (r.ok) { setMe(r); G.pb = null; } else G.err = r.err; });
+  if (ds.act === 'pbm') { const [mi, pick] = ds.v.split(':').map(Number); G.pb = Object.assign({}, G.pb, { mi, pick }); return render(); }
+  if (ds.act === 'pba') { G.pb = Object.assign({}, G.pb, { amt: +ds.v }); return render(); }
+  if (ds.act === 'pbgo') { const c = G.pb || {}; return run(async () => { const r = await api({ a: 'bet', name: G.auth.name, pw: G.auth.pw, mi: c.mi, pick: c.pick, amt: c.amt });
+    if (r.ok) { setMe(r); G.pb = null; const b = r.bet; G.msg = `🎰 ${b.names[0]} ${b.done.sc[0]}:${b.done.sc[1]} ${b.names[1]}：${b.done.win ? `中了！拿回 ${b.done.pay} 萬` : `沒中，輸掉 ${b.amt} 萬`}`; } else G.err = r.err; }); }
   const a = ds.a;
   if (a === 'auto') {
     G.draft.ids = autoDraft(G.draft.ids);

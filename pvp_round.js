@@ -22,7 +22,7 @@ const PVP = {
   MIN_F: 14,                // 野手至少 14 人（2026/12/12：PVP 要有板凳深度，帶傷上場懲罰很重）
   CAP_K: 1.08,               // 稅線、硬上限、選秀預算、整頓線都 ×1.2（2026/12/12）
   DEBT_PAY: 972,           // 900 ×1.2            // 現金變負＝整頓中：月薪總額要在這條線以下才能出賽（2026/12/12：取代淘汰）
-  VER: 13,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓；7：撲接受傷調降；8：名單下限、收入、上限調整，帶傷懲罰；9：積分冠軍、貝氏勝率、攻方主場；10：積分看對手強弱；11：先發體力 ×0.9、上限收入 ×0.9；12：打席核心規則（能力差封頂、平移、保底、觸身）、帶傷打五折、戰術全模式；13：一壘、右外野方向二壘安打打者可衝三壘）：網頁和後台不一致時請玩家重新整理
+  VER: 14,                   // 規則版本（3：球員池擴充；4：體力改版、省力投球；5：體力差異；6：資金負數改成停賽整頓；7：撲接受傷調降；8：名單下限、收入、上限調整，帶傷懲罰；9：積分冠軍、貝氏勝率、攻方主場；10：積分看對手強弱；11：先發體力 ×0.9、上限收入 ×0.9；12：打席核心規則（能力差封頂、平移、保底、觸身）、帶傷打五折、戰術全模式；13：一壘、右外野方向二壘安打打者可衝三壘；14：賭場）：網頁和後台不一致時請玩家重新整理
   API: 'https://script.google.com/macros/s/AKfycbx4aikW5BECoyo9dvGVeNmxsWjGNCmh0ZZ8oqYhPRxoqnNK8BoVyHRTa0BcdOo9v-oU/exec'   // 後台網址（部署新版本時網址不變）
 };
 const r1 = v => Math.round(v * 10) / 10;
@@ -267,6 +267,40 @@ function applyTeam(state, T, v) {
   if (v.added.length && T.roster) T.acqG = T.g || 0;
   Object.assign(T, v.team);
 }
-root.YQPVP = { PVP, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
+/* ---------- 賭場（2026/12/15）：每打一場比賽可以下一注；後台隨機抽兩支其他隊伍打一場純模擬賽（不影響兩隊任何東西）。
+   開盤：先模擬 BET_SIMS 次算賠率（莊家抽 6%），盤口 30 分鐘內有效；下注：用開盤時的種子打真正那一場，馬上結算 */
+const BET_SIMS = 60, BET_TTL = 30 * 60e3;
+function betCheck(T) {
+  if (!T.alive) return '球隊已經淘汰';
+  if (T.lock) return '比賽進行中，打完再來';
+  if (T.cash < 0) return '現金是負數，整頓期間不能下注';
+  if ((T.betN || 0) >= (T.g || 0) + 1) return `每打一場比賽可以下一注（已打 ${T.g || 0} 場、已下 ${T.betN || 0} 注），先去打一場吧`;
+  return null;
+}
+function betOffer(state, S, tplJSON, T, now, rnd) {
+  const e = betCheck(T); if (e) return { err: e };
+  if (T.betOff && T.betOff.exp > now && teamOf(state, T.betOff.a) && teamOf(state, T.betOff.b)) return { off: T.betOff };
+  const pool = Object.values(state.teams).filter(X => X.key !== T.key && X.alive && X.roster && X.roster.length);
+  if (pool.length < 2 && state.house) pool.push(state.house);
+  if (pool.length < 2) return { err: '其他隊伍不夠，還不能開盤' };
+  const i = Math.floor(rnd() * pool.length); let j = Math.floor(rnd() * (pool.length - 1)); if (j >= i) j++;
+  const X = pool[i], Y = pool[j], seed = (rnd() * 2 ** 31) | 0 || 7, r = S.betSimPvp(tplJSON, X, Y, seed, BET_SIMS);
+  const rec = Z => Z.house ? '電腦隊' : `${Z.w || 0} 勝 ${Z.l || 0} 敗`;
+  T.betOff = { a: X.house ? 'house' : X.key, b: Y.house ? 'house' : Y.key, names: [X.name, Y.name], rec: [rec(X), rec(Y)], seed, mk: r.mk, prev: r.prev, exp: now + BET_TTL };
+  return { off: T.betOff };
+}
+function betPlace(state, S, tplJSON, T, mi, pick, amt, now) {
+  const e = betCheck(T); if (e) return { err: e };
+  const O = T.betOff; if (!O || O.exp <= now) return { err: '盤口過期了，請重新開盤' };
+  const X = teamOf(state, O.a), Y = teamOf(state, O.b); if (!X || !Y) { delete T.betOff; return { err: '這場的隊伍已經不在了，請重新開盤' }; }
+  const m = O.mk[mi], op = m && m.opts[pick]; if (!op) return { err: '沒有這個賭法' };
+  amt = +amt; if (!S.BET_AMT.includes(amt)) return { err: '金額不對' }; if (T.cash < amt) return { err: '現金不夠' };
+  const r = S.betPlayPvp(tplJSON, X, Y, O.seed), win = S.betWin(m, pick, r), pay = win ? Math.round(amt * op.odds * 10) / 10 : 0;
+  T.cash = Math.round((T.cash - amt + pay) * 10) / 10; T.betN = (T.betN || 0) + 1; delete T.betOff;
+  const b = { at: now, names: O.names, m: { k: m.k, fav: m.fav, line: m.line, name: m.name }, pick, lab: op.lab, odds: op.odds, amt, done: { sc: r.sc, inn: r.inn, win, pay }, line: r.line, head: r.news };
+  (T.bets = T.bets || []).unshift(b); if (T.bets.length > 20) T.bets.length = 20;
+  return { bet: b };
+}
+root.YQPVP = { PVP, betOffer, betPlace, betCheck, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
 if (typeof module !== 'undefined') module.exports = root.YQPVP;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -900,7 +900,7 @@ function playDay(L, manualState) {
     if (isHuman && manualState) { out.push(recordGame(L, manualState)); used.push(...manualState.season.used); continue; }
     if (!rosterReady(L, g.a)) autoFix(L, g.a);
     if (!rosterReady(L, g.h)) autoFix(L, g.h);
-    const s = simGame(buildGame(L, g));
+    const s = simGame(buildGame(L, g)); betSettle(L, g, s);   // 賭場：玩家下注的那場
     out.push(recordGame(L, s)); used.push(...s.season.used);
   }
   // 沒上場的投手恢復：上一場先發 8、10、12…，上一場後援 14
@@ -1394,8 +1394,8 @@ function offerReply(L, yes) {
   doTrade(L, f.t, L.human, f.give, f.get, f.cash); if (f.give.length) acqMark(L, L.human); return { ok: true };
 }
 /* ---------- 財務帳本：每週結一次帳 ---------- */
-const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金', trade: '交易收到現金', aid: '聯盟補助', diff: '地獄難度加成', shareIn: '收入分享（分配）', luxIn: '豪華稅分配' };
-const FIN_OUT = { salF: '野手薪資', salP: '投手薪資', coach: '教練薪資', fac: '設備維護', build: '設備建置', cheer: '啦啦隊費用', scout: '球探費用', trade: '交易付出現金', share: '收入分享（繳交）', lux: '豪華稅' };
+const FIN_IN = { gate: '門票基本收入', bat: '打擊表現', pit: '投手表現', play: '守備跑壘', clutch: '關鍵時刻', cheer: '啦啦隊加成', bonus: '獎金', trade: '交易收到現金', aid: '聯盟補助', diff: '地獄難度加成', bet: '賭場彩金', shareIn: '收入分享（分配）', luxIn: '豪華稅分配' };
+const FIN_OUT = { salF: '野手薪資', salP: '投手薪資', coach: '教練薪資', fac: '設備維護', build: '設備建置', cheer: '啦啦隊費用', scout: '球探費用', trade: '交易付出現金', share: '收入分享（繳交）', lux: '豪華稅', bet: '賭場下注' };
 const PART_CAT = { supp: 'pit', nohit: 'pit', perfect: 'pit', k10: 'pit', cycle: 'bat', hr3: 'bat', hout: 'play', tout: 'play', dive: 'play', hold: 'play', base: 'gate', single: 'bat', xbh: 'bat', hr: 'bat', run: 'bat', gslam: 'bat', multi3: 'bat', multihr: 'bat', leadhr: 'bat', k: 'pit', qs: 'pit', cg: 'pit', sho: 'pit', save: 'pit', p123: 'pit', dp: 'play', sb: 'play', cs: 'play', walkoff: 'clutch', comeback: 'clutch', xwin: 'clutch', cheer: 'cheer' };
 const r1 = v => Math.round(v * 10) / 10;
 /* ---------- 投手體力（季賽） ----------
@@ -2413,6 +2413,89 @@ function pvpFinish(L, s, X, Y, base) {
   return { sc: s.score.slice(), w: s.result.winner, inn: s.result.innings, line: s.line, rev: item.rev, box, head: nw.head, body: [].concat(nw.body || []).join('\n').replace(/^【[^】]*】/, '【PVP 對戰】'),
     sp: [0, 1].map(i => nm(s.teams[i].usedP[0])), up: [0, 1].map(i => s.teams[i].usedP.map(id => (E.isPP(id) ? '野手' : '') + nm(id) + '(' + (s.box.pit[i][id] ? s.box.pit[i][id].bf : '?') + ')')), feats: E.feats(s).map(f => ({ t: f.t, k: f.k, txt: f.txt })) };
 }
+
+/* ---------- 賭場（2026/12/15）：電腦先把這場偷偷模擬 BET_N 次算出機率，再扣莊家抽成 6% 開賠率（中了拿回 下注×賠率）
+   季賽：每個比賽日可以下一注，賭今天聯盟裡另外一場電腦對電腦的真實比賽，結果算進戰績
+   PVP：每打一場可以下一注，後台隨機抽兩支其他玩家的隊伍打一場純模擬賽（不影響兩隊的戰績、收入、體力） */
+const BET_EDGE = 0.06, BET_N = 120, BET_AMT = [10, 20, 50, 100];
+const betOddsOf = p => Math.max(1.05, Math.floor((1 - BET_EDGE) / Math.max(0.03, Math.min(0.97, p)) * 20) / 20);
+function betStat(s) { return { sc: s.score.slice(0, 2), f1: ((s.line[0] || [])[0] || 0) + ((s.line[1] || [])[0] || 0) > 0, inn: s.inning }; }
+function betMarkets(R, names) {
+  const n = R.length, fr = f => R.filter(f).length / n;
+  const pA = fr(r => r.sc[0] > r.sc[1]), fav = pA >= 0.5 ? 0 : 1, dog = 1 - fav, pRL = fr(r => r.sc[fav] - r.sc[dog] >= 2);
+  const tot = r => r.sc[0] + r.sc[1], tots = R.map(tot).sort((a, b) => a - b), med = tots[Math.floor(n / 2)];
+  const line = [med - 0.5, med + 0.5].sort((a, b) => Math.abs(fr(r => tot(r) > a) - 0.5) - Math.abs(fr(r => tot(r) > b) - 0.5))[0];
+  const pO = fr(r => tot(r) > line), p1 = fr(r => r.f1);
+  return [
+    { k: 'ml', name: '獨贏', desc: '押哪一隊贏（延長賽也算）', opts: [{ lab: `${names[0]} 贏`, odds: betOddsOf(pA) }, { lab: `${names[1]} 贏`, odds: betOddsOf(1 - pA) }] },
+    { k: 'rl', name: '讓分', fav, desc: `${names[fav]} 讓 1.5 分：${names[fav]} 贏 2 分以上才算過盤，其他情況（${names[dog]} 贏、或只輸 1 分）算 ${names[dog]} 過盤`, opts: [{ lab: `${names[fav]} −1.5`, odds: betOddsOf(pRL) }, { lab: `${names[dog]} +1.5`, odds: betOddsOf(1 - pRL) }] },
+    { k: 'ou', name: '大小分', line, desc: `兩隊總分加起來大於 ${line} 是「大」，小於是「小」`, opts: [{ lab: `大 ${line}`, odds: betOddsOf(pO) }, { lab: `小 ${line}`, odds: betOddsOf(1 - pO) }] },
+    { k: 'f1', name: '首局得分', desc: '第一局（上、下半局）有沒有任何一隊得分', opts: [{ lab: '有得分', odds: betOddsOf(p1) }, { lab: '沒得分', odds: betOddsOf(1 - p1) }] }];
+}
+function betWin(m, pick, r) {
+  if (m.k === 'ml') return (r.sc[0] > r.sc[1] ? 0 : 1) === pick;
+  if (m.k === 'rl') { const cov = r.sc[m.fav] - r.sc[1 - m.fav] >= 2; return pick === 0 ? cov : !cov; }
+  if (m.k === 'ou') { const o = r.sc[0] + r.sc[1] > m.line; return pick === 0 ? o : !o; }
+  return pick === 0 ? r.f1 : !r.f1;
+}
+const betPrev = (L, s, i) => { const T = s.teams[i]; return { sp: T.pitcher, lu: T.order.map(id => ({ id, pos: Object.keys(T.field).find(k => T.field[k] === id) })) }; };
+/* 季賽 */
+function betGame(L) {
+  if (L.phase !== 'regular') return null;
+  const gs = todaysGames(L).filter(g => g.a !== L.human && g.h !== L.human); if (!gs.length) return null;
+  return gs[(L.day * 7 + L.year * 13) % gs.length];
+}
+function betOffer(L) {
+  const g = betGame(L); if (!g) return null;
+  const o = L.betOff; if (o && o.y === L.year && o.day === L.day && o.a === g.a && o.h === g.h) return o;
+  const C = JSON.parse(JSON.stringify(L)), R = [], seed0 = (L.rng ^ 0x5bd1e995) | 0; let prev = null;
+  for (let i = 0; i < BET_N; i++) { C.rng = (seed0 + i * 7919) | 0 || 1; const s = buildGame(C, g); if (!prev) prev = [betPrev(C, s, 0), betPrev(C, s, 1)]; R.push(betStat(simGame(s))); }
+  const names = [L.teams[g.a].name, L.teams[g.h].name];
+  return (L.betOff = { y: L.year, day: L.day, a: g.a, h: g.h, names, mk: betMarkets(R, names), prev });
+}
+const betUsed = L => !!(L.bet && L.bet.y === L.year && L.bet.day === L.day);
+function betPlace(L, mi, pick, amt) {
+  const o = betOffer(L), T = L.teams[L.human];
+  if (!o) return '今天沒有可以下注的比賽'; if (betUsed(L)) return '今天已經下過注了';
+  if (!BET_AMT.includes(amt)) return '金額不對'; if (T.cash < amt) return '現金不夠';
+  const m = o.mk[mi]; if (!m || !m.opts[pick]) return '沒有這個賭法';
+  T.cash = r1(T.cash - amt); finAdd(L, L.human, 'o', 'bet', amt);
+  L.bet = { y: L.year, day: L.day, a: o.a, h: o.h, names: o.names, m: { k: m.k, fav: m.fav, line: m.line, name: m.name }, pick, lab: m.opts[pick].lab, odds: m.opts[pick].odds, amt };
+  return null;
+}
+function betSettle(L, g, s) {
+  const B = L.bet; if (!B || B.done || B.y !== L.year || B.day !== L.day || B.a !== g.a || B.h !== g.h) return;
+  const r = betStat(s), win = betWin(B.m, B.pick, r), pay = win ? r1(B.amt * B.odds) : 0, T = L.teams[L.human];
+  if (pay) { T.cash = r1(T.cash + pay); finAdd(L, L.human, 'i', 'bet', pay); }
+  B.done = { sc: r.sc, inn: r.inn, win, pay };
+  (L.betLog = L.betLog || []).unshift(Object.assign({}, B)); if (L.betLog.length > 40) L.betLog.length = 40;
+}
+/* 賭場畫面（季賽、PVP 共用）：o＝盤口（names、mk、prev），P(id)＝球員資料，h＝{ esc, rec:[兩隊戰績文字], form(id), sta(id), sel:{mi,pick,amt}, cash, used, act前綴, note } */
+const POSN = { C: '捕', '1B': '一', '2B': '二', '3B': '三', SS: '游', LF: '左', CF: '中', RF: '右', DH: '指' };
+function betHTML(o, P, h) {
+  const esc = h.esc, sel = h.sel || {}, a = h.act || 'cb';
+  const team = i => { const pv = o.prev[i], sp = P(pv.sp);
+    return `<div class="card"><h3 style="margin:0 0 4px">${i ? '主隊' : '客隊'}：${esc(o.names[i])}</h3><p class="mute" style="margin:0 0 6px">${h.rec ? esc(h.rec[i]) : ''}</p>
+      ${sp ? `<p>先發投手：<b>${esc(sp.n)}</b>${h.form ? h.form(pv.sp) : ''} <span class="mute">${esc(sp.ty || '')}・控 ${sp.ctl} 威 ${sp.vel}${h.sta ? '・體力 ' + h.sta(pv.sp) : ''}</span></p>` : ''}
+      <table class="t"><tbody>${pv.lu.map((x, k) => { const q = P(x.id); return q ? `<tr><td class="num">${k + 1}</td><td class="l">${esc(q.n)}${h.form ? h.form(x.id) : ''}</td><td class="mute">${POSN[x.pos] || ''}</td><td class="num mute">${q.sk}/${q.pw}/${q.sp}</td></tr>` : ''; }).join('')}</tbody></table></div>`; };
+  const mk = o.mk.map((m, mi) => `<div class="card"><h3 style="margin:0">${esc(m.name)}</h3><p class="mute sm" style="margin:4px 0 8px">${esc(m.desc)}</p><div class="row">${m.opts.map((x, pi) =>
+    `<button class="${sel.mi === mi && sel.pick === pi ? 'go' : ''}" data-act="${a}m" data-v="${mi}:${pi}" ${h.used ? 'disabled' : ''}>${esc(x.lab)}<br><b>× ${x.odds.toFixed(2)}</b></button>`).join('')}</div></div>`).join('');
+  const pickTxt = sel.mi != null && o.mk[sel.mi] ? o.mk[sel.mi].opts[sel.pick] : null;
+  const amts = BET_AMT.map(v => `<button class="${sel.amt === v ? 'go' : ''}" data-act="${a}a" data-v="${v}" ${h.used || h.cash < v ? 'disabled' : ''}>${v} 萬</button>`).join('');
+  const go = h.used ? '' : `<div class="card notice"><h3 style="margin:0 0 6px">下注</h3><div class="row">${amts}</div>
+    <p>${pickTxt ? `押「<b>${esc(pickTxt.lab)}</b>」` : '先在上面選一個賭法'}${pickTxt && sel.amt ? `，下 ${sel.amt} 萬，中了拿回 <b>${Math.round(sel.amt * pickTxt.odds * 10) / 10} 萬</b>（含本金）` : ''}</p>
+    <button class="go" data-act="${a}go" ${pickTxt && sel.amt && h.cash >= sel.amt ? '' : 'disabled'}>確認下注</button></div>`;
+  return `<div class="grid2">${team(0)}${team(1)}</div><h3 style="margin:14px 0 6px">盤口</h3><p class="mute sm">賠率＝中了拿回的倍數（含本金）。賠率是電腦先把這場模擬 ${h.n || BET_N} 次算出來的，莊家抽 ${Math.round(BET_EDGE * 100)}%，長期亂押會小賠，看得懂陣容、先發、手感才有機會賺。${h.note || ''}</p>
+    <div class="grid2">${mk}</div>${go}`;
+}
+const betDesc = b => `${b.names[0]} vs ${b.names[1]}・${b.m.name}「${b.lab}」${b.amt} 萬 × ${b.odds.toFixed(2)}`;
+/* PVP：後台用（純模擬，不呼叫 pvpFinish，兩隊什麼都不會變） */
+function betSimPvp(tplJSON, X, Y, seed, n) {
+  const R0 = pvpSetup(tplJSON, X, Y, seed), L = R0.L, R = [], prev = [betPrev(L, R0.s, 0), betPrev(L, R0.s, 1)].map(p => ({ sp: R0.base[p.sp] || p.sp, lu: p.lu.map(x => ({ id: R0.base[x.id] || x.id, pos: x.pos })) }));
+  for (let i = 0; i < n; i++) { L.rng = (seed + 1 + i * 7919) | 0 || 1; const s = buildGame(L, { a: 0, h: 1, kind: 'reg' }); s.season.pvp = true; R.push(betStat(simGame(s))); }
+  return { mk: betMarkets(R, [X.name, Y.name]), prev };
+}
+function betPlayPvp(tplJSON, X, Y, seed) { const R0 = pvpSetup(tplJSON, X, Y, seed); simGame(R0.s); const s = R0.s; return Object.assign(betStat(s), { line: s.line.slice(0, 2).map(a => a.slice()), news: E.news(s).head }); }
 function pvpMatch(tplJSON, X, Y, seed, prep, diff) {   // prep：世界 12 強用來換規則（PVP 不傳）
   const R = pvpSetup(tplJSON, X, Y, seed, null, diff); if (prep) prep(R);
   simGame(R.s);
@@ -2492,6 +2575,7 @@ function pvpTrain(tplJSON, Z) {
 function pvpPayroll(tpl, Z) { return r1(Z.roster.reduce((a, id) => a + (tpl.sal[id] || 0), 0)); }
 useScale(null);   // 預設：有新球員庫就用新刻度（表單、快速比賽）；讀檔時 mgmtFix 會再依存檔切換
 const api = {
+  betHTML, betDesc, BET_EDGE, BET_N, BET_AMT, betOffer, betPlace, betUsed, betWin, betMarkets, betSimPvp, betPlayPvp,
   injured, STREAK_MAX, EQ, buyEq, dropEq, setEq, DIFF_N, magicNum, perfRaises, RAISE_MAX, SAL_CAP_PCT, salMax, raiseAgeK, ageRates, estAge, AID, SHARE, makeRookies, acqOK, ACQ_MSG, newLeague, apply, payroll, capOf, curCap, get DRAFT_ROOM() { return DRAFT_ROOM; }, get PAYK() { return PAYK; }, useScale, isNewL, presetPick, pickLineup, poolPlayers, cntK, hasC, canSign, minCost, validDraft, draftPick, draftPass, cpuDraftStep, cpuDraftChoice, draftTeam,
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,

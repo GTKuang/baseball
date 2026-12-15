@@ -172,6 +172,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/15', '新增「🎰 賭場」（季賽、PVP）：電腦先把比賽模擬很多次算出賠率（莊家抽 6%），可以押獨贏、讓分 1.5、大小分、首局得分，每注 10／20／50／100 萬。季賽在新分頁「🎰 賭場」，每個比賽日可以賭一場今天聯盟裡其他兩隊的真實比賽，這天比完開獎；PVP 在「我的球隊」頁，每打一場比賽可以下一注，後台隨機抽兩支其他玩家的隊伍打一場純模擬賽（不影響那兩隊的戰績、收入、體力），下注後馬上開獎'],
   ['2026/12/15', '音效換成真實錄音：木棒擊球聲（安打、出局各有不同）、接殺手套聲、一壘安打後的觀眾歡呼、主審喊三振、四壞、跑壘對決 OUT／SAFE'],
   ['2026/12/15', '打者衝三壘（所有模式，包括 PVP）：打到一壘或右外野區域的二壘安打（內野、外野都算），三壘沒人時可以選擇讓打者衝三壘，打者跑速對上右外野手肩膀，雙方不加成，成功記三壘安打、失敗出局；三壘有跑者時只問一次「要不要回本壘」，回本壘的話打者自動跟著跑，趁傳本壘安全上三壘，也記三壘安打。完全打擊更有機會出現了！'],
   ['2026/12/15', '新增「🌏 世界 12 強」（在「單人遊戲」裡）：2024 世界 12 強 12 隊真實名單、真實分組，任選一隊打預賽（A、B 組單循環）→ 超級循環賽 → 冠軍戰、季軍戰；世界排名前段的隊伍整隊素質稍微提升，當屆表現亮眼的球員（MVP 陳傑憲、Matt Shaw、Rich Hill…）個別加成、表現差的稍微調降；照官方規則：5 局差 15 分、7 局差 10 分提前結束（獎牌戰沒有）、第 10 局起一二壘有人、投手至少面對 3 位打者、同分依對戰勝負與 TQB 排名；受傷一律休息一場；可以選電腦強度，中途可以存檔；自己的比賽都要親自指揮（不提供電腦代打），每場開打前可以排打線、守位、選先發投手，看得到投手體力、休息天數和每個人的手感，12 強的投手比其他模式強，分數比較低'],
@@ -1047,7 +1048,20 @@ function seasonTop() {
   return `${top(true, true)}<div class="card sbar"><div><b style="font-size:18px">${TN(t)}</b> <span class="mute">${dayLabel(L)}</span>${oth ? ` <button class="sm lgsw" data-act="slg" data-v="${oth.id}" title="這邊的進度會保留">🔁 切換到${oth.id === 'tw' ? esc(oth.title) : '中職 2026'}</button>` : ''}</div>
   <div class="row"><span>現金 <b class="money ${T.cash < pay / 2 ? 'tired' : ''}">${money(T.cash)}</b></span>${luxBar(L, t, pay, cap)}<span class="mute">每週發薪 ${money(pay / 4)}</span>${R ? `<span>戰績 <b class="num">${R.w}-${R.l}</b></span>` : ''}</div></div>
   ${L.phase !== 'draft' && L.phase !== 'over' && cashZone(T.cash) ? `<div class="card warnc ${cashZone(T.cash) === 2 ? 'danger' : ''}">${cashZone(T.cash) === 2 ? `⚠️ <b>資金危險：只剩 ${money(T.cash)}</b>。現金變成負的就會經營結束！建議先關掉啦啦隊、解約教練，或釋出高薪球員；也可以先手動存檔。` : `⚠️ <b>資金偏低：${money(T.cash)}</b>，請小心理財，留意每週薪水和維護費（每週約 ${money(S.payroll(L, t) / 4 + S.upkeep(L, t))}）。`}</div>` : ''}
-  ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行'], ['mgmt', '球隊管理']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
+  ${L.phase !== 'draft' && L.phase !== 'over' ? `<div class="row stabs">${[['hub', '總覽'], ['roster', '陣容與訓練'], ['market', '球員市場'], ['stats', '戰績與排行'], ['mgmt', '球隊管理'], ['casino', '🎰 賭場']].map(([k, l]) => `<button class="${G.sv === k ? 'go' : ''}" data-act="sv" data-v="${k}">${l}</button>`).join('')}</div>` : ''}`;
+}
+/* 賭場（2026/12/15）：每個比賽日可以下一注，賭今天聯盟裡另一場電腦對電腦的比賽，這天比完就開獎 */
+function vSCasino() {
+  const L = G.L, T = myT();
+  const log = (L.betLog || []).slice(0, 12), logHTML = log.length ? `<div class="card"><h3>最近的下注</h3><div class="scroll"><table class="t"><tbody>${log.map(b => `<tr><td class="mute">第 ${b.y} 季・${S.dayText(b.day)}</td><td class="l">${esc(S.betDesc(b))}</td><td>${b.done.sc[0]}:${b.done.sc[1]}</td><td class="${b.done.win ? 'up' : 'tired'}"><b>${b.done.win ? '+' + b.done.pay : '−' + b.amt}</b></td></tr>`).join('')}</tbody></table></div>
+    <p class="mute sm">合計：下注 ${log.reduce((a, b) => a + b.amt, 0)} 萬，拿回 ${Math.round(log.reduce((a, b) => a + b.done.pay, 0))} 萬</p></div>` : '';
+  const intro = '<div class="card"><h2>🎰 賭場</h2><p class="mute">每個比賽日可以下一注：賭今天聯盟裡另外一場比賽（電腦對電腦，結果算進戰績）。這一天的比賽打完就開獎，彩金直接入帳。</p></div>';
+  if (L.phase !== 'regular') return intro + '<div class="card"><p>例行賽期間才開盤。</p></div>' + logHTML;
+  const o = S.betOffer(L); if (!o) return intro + '<div class="card"><p>今天沒有其他比賽可以下注。</p></div>' + logHTML;
+  saveL();
+  const B = S.betUsed(L) ? L.bet : null, R = L.rec && L.rec.year;
+  const mine = B ? `<div class="card ok"><h3>✅ 今天已經下注</h3><p>${esc(S.betDesc(B))}，中了拿回 <b>${Math.round(B.amt * B.odds * 10) / 10} 萬</b>。這一天的比賽打完（或模擬）就開獎。</p></div>` : '';
+  return intro + mine + `<h3>今日賽事：${esc(o.names[0])} vs ${esc(o.names[1])}</h3>` + S.betHTML(o, id => L.pl[id], { esc, rec: [o.a, o.h].map(t => R && R[t] ? `今年 ${R[t].w} 勝 ${R[t].l} 敗` : ''), form: id => fIcM(id), sta: id => `${SX(L.sta[id])}/${SX(L.pl[id].mx)}`, sel: G.cb || {}, cash: T.cash, used: !!B, act: 'cb' }) + logHTML;
 }
 function vSeason() {
   const L = G.L;
@@ -1060,6 +1074,7 @@ function vSeason() {
   if (v === 'market') return seasonTop() + vSMarket();
   if (v === 'stats') return seasonTop() + vSStats();
   if (v === 'mgmt') return seasonTop() + vSMgmt();
+  if (v === 'casino') return seasonTop() + vSCasino();
   if (L.phase === 'offseason') return seasonTop() + vSOff();
   return seasonTop() + vSHub();
 }
@@ -1239,7 +1254,8 @@ function vSHub() {
   const mine = L.log.filter(it => it.a === me || it.h === me).slice(0, 10);
   const myPay = S.payroll(L, me), myTax = S.LUX && L.phase !== 'draft' ? S.luxTax(L, myPay) : 0;   // 月薪超過稅線：提醒要繳豪華稅、怎麼降
   const luxNote = myTax ? `<div class="card" style="border-color:#c9a227"><h3>⚠️ 月薪超過豪華稅稅線</h3><p>你的月薪 <b>${myPay} 萬</b>，稅線 ${S.curCap(L)} 萬，每月要繳豪華稅 <b class="tired">${money(myTax)}</b>（跟著每週發薪扣）。</p><p class="mute">想少繳稅：到「陣容與訓練」釋出用不到的板凳，或用交易把高薪球員換成便宜的。降到稅線以下就不用繳，還能分到別隊繳的稅金。</p><button class="ghost" data-act="sv" data-v="roster">去調整陣容</button></div>` : '';
-  return `<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${next}${luxNote}${L.offer ? offerCard() : ''}${po}
+  const lb = (L.betLog || [])[0], betNote = lb && lb.y === L.year && L.day - lb.day <= 1 ? `<div class="card ${lb.done.win ? 'ok' : ''}"><p style="margin:0">🎰 賭場開獎：${esc(S.betDesc(lb))} → ${lb.done.sc[0]}:${lb.done.sc[1]}，${lb.done.win ? `<b class="up">中了！拿回 ${lb.done.pay} 萬</b>` : '<span class="tired">沒中</span>'} <button class="ghost sm" data-act="sv" data-v="casino">去賭場</button></p></div>` : '';
+  return `<div class="grid2"><div style="display:grid;gap:12px;align-content:start">${next}${betNote}${luxNote}${L.offer ? offerCard() : ''}${po}
   ${L.rec ? (S.DIVS ? '' : standTable(L.phase === 'regular' ? key : 'year', L.phase === 'regular' ? (key === 'h1' ? '上半季戰績' : '下半季戰績') : '全年戰績')) : ''}
   </div><div style="display:grid;gap:12px;align-content:start">
   <div class="card"><h3>我的近況</h3>${mine.length ? mine.map(gameLine).join('') : '<span class="mute">還沒有比賽</span>'}</div>
@@ -1875,6 +1891,9 @@ function seasonClick(a, v) {
       G.L0 = G.L; G.L = null; G.view = 'season'; render(); return true; }
     case 'scancel': if (G.L0) { G.L = G.L0; G.sv = 'hub'; } render(); return true;
     case 'sv': G.sv = v; render(); return true;
+    case 'cbm': { const [mi, pick] = String(v).split(':').map(Number); G.cb = Object.assign({}, G.cb, { mi, pick }); render(); return true; }
+    case 'cba': G.cb = Object.assign({}, G.cb, { amt: +v }); render(); return true;
+    case 'cbgo': { const c = G.cb || {}, e = S.betPlace(L, c.mi, c.pick, c.amt); if (e) toast(e); else { G.cb = null; saveL(); toast('下注成功！這一天的比賽打完就開獎'); } render(); return true; }
     case 'fscope': G.fscope = v; render(); return true;
     case 'mgsub': G.msub = v; render(); return true;
     case 'seq': { const [k, op] = v.split(':'); if (op === 'buy') { if (!S.buyEq(G.L, G.L.human, k)) toast('現金不夠'); } else if (G.eqAsk === k) { S.dropEq(G.L, G.L.human, k); G.eqAsk = null; } else G.eqAsk = k; saveL(); render(); return true; }
