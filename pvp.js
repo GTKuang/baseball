@@ -16,7 +16,7 @@ const posOf = p => p.kind === 'P' ? (p.role || '投手') : (p.pos || []).join('/
 const pay = ids => r1(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0));
 const pct = (w, l) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, '') : '—');
 const DEF_F = () => ({ kind: 'F', pos: 'all', sort: 'sal', q: '', asc: false });
-const G = { tab: ld('pvp_tab') || 'board', board: null, me: null, auth: ld('pvp_auth'), msg: '', err: '', busy: false,
+const G = { tab: ld('pvp_tab') || 'board', board: null, me: null, auth: ld('pvp_auth'), mt: ld('pvp_mt') || 'home', msg: '', err: '', busy: false,
   draft: Object.assign(DEF_F(), { ids: [] }), edit: null, fa: DEF_F() };
 
 async function api(q) {
@@ -175,20 +175,23 @@ function vMe() {
     : G.defending ? `<div class="card notice"><h2>🛡️ 你的球隊正在迎戰 ${esc(G.defending.by)}</h2><p class="mute">對方打完（最晚約 ${Math.max(1, Math.ceil((Math.max(G.defending.at, G.defending.hb || 0) + P.PVP.HB_MIN * 60e3 - Date.now()) / 60e3))} 分鐘內沒動作就判棄權）就會解鎖，到時候就可以出賽、調整名單。</p><button data-a="refresh">重新整理</button></div>`
     : `<div class="card"><h2>⚔️ 挑戰</h2><p class="mute">隨機抽一支其他玩家的球隊，對手由電腦代管。<b>手動</b>：你親自指揮整場比賽。<b>自動</b>：整場交給電腦（地獄等級，照你的球隊設定），馬上出結果。每場薪水 ${per} 萬（月薪 ÷ ${P.PVP.PAY_DIV}${S.luxTaxLine(LINE, mp) ? '，含豪華稅' : ''}）。</p>
       <div class="row"><button class="go" data-a="challenge" ${G.busy || stop ? 'disabled' : ''}>⚔️ 挑戰一支球隊（手動）</button><button class="go" data-a="challengeauto" ${G.busy || stop ? 'disabled' : ''}>🤖 挑戰一支球隊（自動）</button></div></div>`;
-  return `${debtCard}${fight}<div class="card"><h2>${esc(T.name)} ${locked ? '🔒 比賽中' : stop ? '⛔ 停賽整頓' : neg ? '💸 整頓中' : '⚾ 可出賽'}</h2>
+  const teamCard = `<div class="card"><h2>${esc(T.name)} ${locked ? '🔒 比賽中' : stop ? '⛔ 停賽整頓' : neg ? '💸 整頓中' : '⚾ 可出賽'}</h2>
     <div class="row"><b>${T.w || 0} 勝 ${T.l || 0} 敗</b>（勝率 ${pct(T.w || 0, T.l || 0)}）・得 ${T.rs || 0} 失 ${T.ra || 0}・現金 <b>${Math.round(T.cash)}</b> 萬・月薪 ${p0} 萬（稅線 ${LINE}、硬上限 ${HARD}）</div>
     <div class="row"><button data-a="logout">登出</button><button class="warn" data-a="disband" ${locked ? 'disabled' : ''}>解散球隊、重新選秀</button></div>
-    <p class="mute">每場結算：先收門票，再扣這場薪水 ${per} 萬（月薪 ${mp} 萬 ÷ ${P.PVP.PAY_DIV}${S.luxTaxLine(LINE, mp) ? `，含豪華稅每月 ${S.luxTaxLine(LINE, mp)} 萬 ÷ ${P.PVP.PAY_DIV}` : ''}）。已打 ${T.g || 0} 場。</p></div>
-  ${T.alive ? `<div class="card"><h2>名單調度</h2>
+    <p class="mute">每場結算：先收門票，再扣這場薪水 ${per} 萬（月薪 ${mp} 萬 ÷ ${P.PVP.PAY_DIV}${S.luxTaxLine(LINE, mp) ? `，含豪華稅每月 ${S.luxTaxLine(LINE, mp)} 萬 ÷ ${P.PVP.PAY_DIV}` : ''}）。已打 ${T.g || 0} 場。</p></div>`;
+  const rosterSec = !T.alive ? '' : `<div class="card"><h2>名單調度</h2>
     <p class="mute">投手少於 ${P.PVP.MIN_P} 人、野手少於 ${P.PVP.MIN_F} 人或沒有捕手時，下一場開打前系統會自動補進最低薪的球員，之後你可以自己換掉。兩場比賽之間最多補進 1 位球員${acqUsed ? '（<b>已經補過了，打完下一場才能再補</b>）' : ''}${locked ? '。<b>比賽進行中不能調整名單。</b>' : ''}；釋出的球員要過 ${S.WEEK} 場才能簽回來；現金是負的就不能簽人。打線、守位、輪值由電腦每場依對手調整。</p>
     ${rosterTable(ed, T, 'rel')}
     <div class="row">調整後月薪 <b class="${p1 > HARD ? 'err' : ''}">${p1}</b> 萬${p1 > LINE ? `（超過稅線，每月豪華稅 ${lux} 萬）` : ''}・${added.length ? `補進：${added.map(id => esc(PLX[id].n)).join('、')}` : '還沒補人'}
-      <button class="go" data-a="save" ${chg && !G.busy && !locked ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>
-  <div class="card"><h2>簽自由球員</h2>${neg ? '<p class="mute">現金是負數，整頓期間不能簽人</p>' : added.length || acqUsed ? '<p class="mute">已經選好要補的人了，上傳後下一場生效；打完下一場才能再補</p>' : poolTable(G.fa, ed, 'sign')}</div>` : ''}
-  ${T.alive ? casinoCard(T) : ''}
-  ${T.alive ? setCard(T) : ''}
-  ${statsCard(T)}
-  <div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => g.forfeit ? `<div class="game"><span class="L">敗</span> 挑戰 ${esc(g.opp)} 中途離開，判棄權（罰 ${g.pay} 萬・積分 ${P.PVP.PTS.full[1]}）<span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>` : `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.att === false ? '🛡️ 被挑戰' : g.att ? '⚔️ 挑戰' : ''} ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・薪水 −${g.pay}` : ''}${g.pts != null ? `・<b>積分 ${g.pts > 0 ? '+' : ''}${g.pts}</b>${g.oa != null ? `（對手修正勝率 ${g.oa.toFixed(3).replace(/^0/, '')}）` : ''}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b>${g.box ? ' <span class="mute">📋 點開看比賽紀錄</span>' : ''}</summary>${gameBox(g, T.name)}<pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，按「⚔️ 挑戰」開始</p>'}</div>`;
+      <button class="go" data-a="save" ${chg && !G.busy && !locked ? '' : 'disabled'}>上傳變更</button>${chg ? '<button data-a="undo">復原</button>' : ''}</div></div>`;
+  const signSec = !T.alive ? '' : `<div class="card"><h2>簽自由球員</h2>${neg ? '<p class="mute">現金是負數，整頓期間不能簽人</p>' : added.length || acqUsed ? '<p class="mute">已經選好要補的人了，上傳後下一場生效；打完下一場才能再補</p>' : poolTable(G.fa, ed, 'sign')}</div>`;
+  const logSec = `<div class="card"><h2>最近比賽</h2>${(T.log || []).map(g => g.forfeit ? `<div class="game"><span class="L">敗</span> 挑戰 ${esc(g.opp)} 中途離開，判棄權（罰 ${g.pay} 萬・積分 ${P.PVP.PTS.full[1]}）<span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>` : `<details class="game"><summary><span class="${g.win ? 'W' : 'L'}">${g.win ? '勝' : '敗'}</span> ${g.att === false ? '🛡️ 被挑戰' : g.att ? '⚔️ 挑戰' : ''} ${g.sc[0]}:${g.sc[1]} ${g.home ? '主場' : '客場'}對 ${esc(g.opp)}${g.inn > 9 ? `（${g.inn} 局）` : ''}・收入 ${g.rev}${g.pay ? `・薪水 −${g.pay}` : ''}${g.pts != null ? `・<b>積分 ${g.pts > 0 ? '+' : ''}${g.pts}</b>${g.oa != null ? `（對手修正勝率 ${g.oa.toFixed(3).replace(/^0/, '')}）` : ''}` : ''} <span class="mute">${new Date(g.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br><b>${esc(g.head)}</b>${g.box ? ' <span class="mute">📋 點開看比賽紀錄</span>' : ''}</summary>${gameBox(g, T.name)}<pre>${esc(g.body)}</pre>${g.feats && g.feats.length ? `<div class="mute">特殊表現：${g.feats.map(esc).join('、')}</div>` : ''}</details>`).join('') || '<p class="mute">還沒有比賽，按「⚔️ 挑戰」開始</p>'}</div>`;
+  /* 2026/12/15：我的球隊分成幾個分頁 */
+  const tabs = [['home', '🏠 總覽'], ['roster', `📋 名單調度${chg ? ' ●' : ''}`], ['sign', '✍️ 簽球員'], ['casino', '🎰 賭場'], ['set', '⚙️ 球隊設定'], ['stats', '📊 成績']].filter(([k]) => T.alive || !['roster', 'sign', 'casino', 'set'].includes(k));
+  const mt = tabs.some(([k]) => k === G.mt) ? G.mt : 'home';
+  const bar = `<div class="row mtabs" role="tablist" style="margin:10px 0">${tabs.map(([k, l]) => `<button class="${mt === k ? 'go' : ''}" data-mt="${k}" role="tab" aria-selected="${mt === k}">${l}</button>`).join('')}</div>`;
+  const body = { home: '', roster: rosterSec, sign: signSec, casino: T.alive ? casinoCard(T) : '', set: T.alive ? setCard(T) : '', stats: statsCard(T) }[mt];
+  return `${debtCard}${fight}${bar}${mt === 'home' ? teamCard + (chg ? '<p class="err">名單有變更還沒上傳，到「📋 名單調度」按「上傳變更」</p>' : '') : body}${mt === 'home' ? logSec : ''}`;
 }
 /* ---------- 球隊設定（2026/12/11）：打線、投手分組、代打／代跑／防守組、戰術、訓練 ----------
    打線、投手分組：自己指揮和電腦代管都照這裡；代打、代跑、防守組、終結者、戰術：只有電腦代管時用（被挑戰、或按「模擬剩下的比賽」之後） */
@@ -370,6 +373,7 @@ app.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const ds = b.dataset;
   if (ds.tab) return setTab(ds.tab);
+  if (ds.mt) { G.mt = ds.mt; sv('pvp_mt', ds.mt); G.err = ''; G.msg = ''; return render(); }
   const f = G.tab === 'draft' ? G.draft : G.fa;
   if (ds.k) { f.kind = ds.k; f.pos = 'all'; f.sort = 'sal'; f.asc = false; return render(); }
   if (ds.asc) { f.asc = !f.asc; return render(); }
