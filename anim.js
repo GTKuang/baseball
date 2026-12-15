@@ -165,7 +165,7 @@ function ensureCrowd() {
   if (document.getElementById('crowdL')) return;
   document.body.insertAdjacentHTML('beforeend', `<div id="crowdL" class="crowd l">${crowdSVG(false)}</div><div id="crowdR" class="crowd r">${crowdSVG(true)}</div>`);
 }
-function cheer(text, level) {
+function cheer(text, level, sfx) {
   level = level || 1;
   if (crowdTimer && level < crowdLevel) return;
   ensureCrowd(); crowdLevel = level;
@@ -175,7 +175,7 @@ function cheer(text, level) {
   }
   clearTimeout(crowdTimer);
   crowdTimer = setTimeout(() => { for (const id of ['crowdL', 'crowdR']) document.getElementById(id).classList.remove('on'); crowdTimer = null; crowdLevel = 0; }, 1400 + level * 700);
-  Snd.cheer(level);
+  if (!(sfx && Snd.sample(sfx, 0.85))) Snd.cheer(level);
 }
 
 
@@ -333,6 +333,7 @@ function batFlip(e, T, total) {
 
 /* ---------- 音效（全部即時合成） ---------- */
 const ORGAN = !!(typeof window !== 'undefined' && window.YQ_LEAGUE && window.YQ_LEAGUE.organ);
+const SFX_NAMES = ['bat_hit1', 'bat_hit2', 'bat_hit3', 'bat_hit4', 'bat_out1', 'bat_out2', 'catch', 'single_cheer', 'ump_k', 'ump_bb', 'ump_out', 'ump_safe'];
 const Snd = {
   on: true, bgOn: true, ctx: null, dst: null, rev: null, nb: null, bg: null, beat: null, heatV: 0.3,
   unlock() {
@@ -351,9 +352,24 @@ const Snd = {
         for (let i = 0; i < m; i++) { const w = Math.random() * 2 - 1; b0 = .99765 * b0 + w * .099046; b1 = .963 * b1 + w * .2965164; b2 = .57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * .1848) * .2; }
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.loadSfx();
     } catch (e) { this.ctx = null; }
   },
   ok() { return this.on && this.ctx && this.ctx.state === 'running'; },
+  /* 真實錄音音效（2026/12/15 使用者提供，放在 sfx/）：載入成功就用錄音，沒載到（MLB 版、離線第一次）就用原本的合成音 */
+  sfx: {}, sfxLoading: false,
+  loadSfx() {
+    if (this.sfxLoading || !this.ctx || typeof fetch !== 'function') return; this.sfxLoading = true;
+    const c = this.ctx;
+    for (const n of SFX_NAMES) fetch('sfx/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { if (buf) this.sfx[n] = buf; }).catch(() => { });
+  },
+  has(n) { return !!this.sfx[n]; },
+  pick(pre, k) { const a = []; for (let i = 1; i <= k; i++) if (this.sfx[pre + i]) a.push(pre + i); return a.length ? a[Math.floor(Math.random() * a.length)] : null; },
+  sample(n, vol, delay) {   // 播放錄音；回傳 true＝有播
+    if (!this.ok() || !n || !this.sfx[n]) return false;
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = this.sfx[n]; g.gain.value = vol == null ? 1 : vol;
+    src.connect(g); g.connect(this.dst); src.start(c.currentTime + (delay || 0)); return true;
+  },
   noise(dur) {
     const c = this.ctx, b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -446,8 +462,9 @@ const Snd = {
     if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
     o.type = 'square'; o.frequency.value = 900 + Math.random() * 500; this.env(g, t, 0.002, 0.03, 0.025); o.connect(g).connect(this.dst); o.start(t); o.stop(t + 0.04);
   },
-  crack() {
-    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+  crack(kind) {   // kind：'hit' 安打（木棒擊球錄音）、'out' 出局（木棒音效錄音）；沒有錄音就合成
+    if (!this.ok()) return; if (kind && this.sample(this.pick(kind === 'hit' ? 'bat_hit' : 'bat_out', kind === 'hit' ? 4 : 2), 0.9)) return;
+    const c = this.ctx, t = c.currentTime;
     const n = this.pink(t, 0.12), f = this.filt('highpass', 1600), g = this.genv(t, 0.001, 0.75, 0.075); n.connect(f); f.connect(g); this.out(g, 0.6);
     const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(2100, t); o.frequency.exponentialRampToValueAtTime(1300, t + 0.05);
     const og = this.genv(t, 0.001, 0.4, 0.06); o.connect(og); this.out(og, 0.6); o.start(t); o.stop(t + 0.12);
@@ -471,8 +488,9 @@ const Snd = {
     f.type = 'lowpass'; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(300, t + 0.4); this.env(g, t, 0.02, 0.35, 0.4);
     n.connect(f).connect(g).connect(this.dst); n.start(t);
   },
-  mitt() {
-    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+  mitt(fly) {   // fly：外野、內野接殺用接殺錄音
+    if (!this.ok()) return; if (fly && this.sample('catch', 1)) return;
+    const c = this.ctx, t = c.currentTime;
     const n = this.pink(t, 0.08), f = this.filt('lowpass', 1300), g = this.genv(t, 0.001, 0.9, 0.035); n.connect(f); f.connect(g); this.out(g, 0.4);
     const o = c.createOscillator(); o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.05);
     const og = this.genv(t, 0.001, 0.6, 0.06); o.connect(og); this.out(og, 0.35); o.start(t); o.stop(t + 0.12);
@@ -516,6 +534,7 @@ const Snd = {
       const n = this.noise(0.25), nf = c.createBiquadFilter(), ng = c.createGain(); nf.type = 'highpass'; nf.frequency.value = 1500;
       this.env(ng, t + 0.55 * T, 0.03, 0.2, 0.18); n.connect(nf).connect(ng).connect(this.dst); n.start(t + 0.55 * T);
     }
+    if (this.sample('ump_k', 1, 0.2)) return;   // 有主審錄音就用錄音
     try {   // 瀏覽器支援時，主審真的開口喊
       if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
         window.speechSynthesis.cancel();
@@ -602,21 +621,22 @@ function play(e, T) {
     ticker('tk1', e.d1, L.t1 * T, (L.c1 - L.t1 - 0.15) * T);
     if (e.r2 != null) ticker('tk2', e.d2, L.t2 * T, (L.c2 - L.t2 - 0.15) * T);
     if (e.res === 'K') at(L.c1, () => umpire(T, UMP));
+    if (e.res === 'BB' && !e.hbp) at(L.c1, () => Snd.sample('ump_bb', 1));   // 四壞：主審錄音
     if (e.r2 != null) {
-      at(L.ball, () => Snd.crack());
+      at(L.ball, () => Snd.crack((HITS.includes(e.res) || e.res === '3B_OF') && !e.err ? 'hit' : 'out'));
       const rb = e.base || e.res, flyEnd = L.ball + (['GO', '1B_IF', '1B_OVER', '2B_IF'].includes(rb) ? 0.55 : L.fly);
-      if (['GO', 'FLY', 'POP'].includes(e.res)) at(flyEnd + (e.res === 'GO' ? L.thr : 0), () => Snd.mitt());
+      if (['GO', 'FLY', 'POP'].includes(e.res)) at(flyEnd + (e.res === 'GO' ? L.thr : 0), () => Snd.mitt(e.res !== 'GO'));
       if (e.err) at(flyEnd + (rb === 'GO' ? L.thr : 0), () => cheer('失誤！', 1));
       if (e.res === 'HR') { at(flyEnd - 0.2, () => cheer('全壘打！', 3)); at(flyEnd + 0.3, () => batFlip(e, T, FLIP)); }
       else if (e.dive) { }
       else if (e.res === '2B_OF' || e.res === '2B_IF') at(flyEnd, () => cheer('二壘安打！', 1));
-      else if (!e.err && e.res.startsWith('1B')) at(flyEnd, () => cheer('安打！', 1));
+      else if (!e.err && e.res.startsWith('1B')) at(flyEnd, () => cheer('安打！', 1, 'single_cheer'));
     }
   } else if (e.k === 'bunt') {
     ticker('tk1', e.x, 0, (L.c1 - 0.15) * T); at(0.2, () => Snd.crack());
   } else if (e.k === 'duel') {
     ticker('tk1', e.ra, 0, (L.c1 - 0.15) * T); ticker('tk2', e.rd, 0, (L.c1 - 0.15) * T);
-    at(L.c1, () => e.win ? Snd.tick() : Snd.mitt());
+    at(L.c1, () => { if (!Snd.sample(e.win ? 'ump_safe' : 'ump_out', 1)) e.win ? Snd.tick() : Snd.mitt(); });   // 跑壘對決：主審喊 SAFE／OUT
   } else if (e.k === 'run') cheer('得分！', 1);
   else if (e.k === 'hl' && e.what === 'dp') { cheer('雙殺！', 1); dpAnim(e, T, DPT); }
   return Math.round(L.end * T * 1000);
