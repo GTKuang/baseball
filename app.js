@@ -1115,7 +1115,7 @@ async function hbLoad(join) {
 }
 function vSHb() {
   const L = G.L, au = hbAuth(), H = G.hb || {}, d = H.d;
-  const intro = `<div class="card"><h2>🏆 台灣霸主挑戰</h2><p class="mute">每天可以報名一次，把你季賽球隊目前的名單、能力、打線、輪值帶去跟其他玩家的季賽球隊比（只是複製一份，不影響你的季賽，體力都當作全滿）。<br>
+  const intro = `<div class="card"><h2>🏆 台灣霸主挑戰</h2><p class="mute">每天可以報名一次，把你季賽球隊<b>報名當下</b>的名單、能力、打線、輪值帶去跟其他玩家的季賽球隊比（之後陣容有變要重新上傳）（只是複製一份，不影響你的季賽，體力都當作全滿）。<br>
     每晚 23:00 截止、23:10 後台開打：每天最多 20 隊，每兩隊打 3 場，照勝率 → 得失分差 → 對戰成績排名。<b>參加就有 20 萬，第 1 名再加 300 萬、第 2 名 150 萬、第 3 名 80 萬</b>，下次打開季賽自動入帳。</p></div>`;
   if (!au) return intro + `<div class="card notice"><p>要先登入帳號（跟 PVP、雲端存檔同一組：隊名＋密碼），沒有帳號可以免費建立。</p><button class="go" data-act="cloud">☁️ 登入或建立帳號</button></div>`;
   if (!d && !H.busy && !H.err) { setTimeout(() => hbLoad(false), 0); }
@@ -1123,7 +1123,7 @@ function vSHb() {
   const mine = d.joined && d.joined.hbId === L.hbId, other = d.joined && !mine;
   const full = !d.joined && d.count >= d.max;
   const joinBox = `<div class="card ${d.joined ? 'ok' : 'notice'}"><h3 style="margin:0 0 6px">今天（${esc(d.day)}）報名 ${d.count} / ${d.max} 隊</h3>
-    ${mine ? `<p>✅ 已報名：<b>${esc(d.joined.name)}</b>（${esc(d.joined.lg)} 第 ${d.joined.y} 季）。名單有調整的話可以重新上傳，23:00 前都算。</p>` : other ? `<p>這個帳號今天已經用另一個季賽存檔報名了（${esc(d.joined.name)}，${esc(d.joined.lg)} 第 ${d.joined.y} 季）。改用這隊報名的話會換掉那一隊。</p>` : full ? '<p>今天已經額滿了，明天請早。</p>' : '<p>還沒報名。</p>'}
+    ${mine ? `<p>✅ 已報名：<b>${esc(d.joined.name)}</b>（${esc(d.joined.lg)} 第 ${d.joined.y} 季）。<br>今晚比賽用的是你 <b>${new Date(d.joined.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> 上傳的陣容；之後有換人、練球、調打線，記得在 23:00 前按下面的按鈕重新上傳，不然會用舊的陣容比。</p>` : other ? `<p>這個帳號今天已經用另一個季賽存檔報名了（${esc(d.joined.name)}，${esc(d.joined.lg)} 第 ${d.joined.y} 季）。改用這隊報名的話會換掉那一隊。</p>` : full ? '<p>今天已經額滿了，明天請早。</p>' : '<p>還沒報名。</p>'}
     ${full ? '' : `<button class="go" data-act="hbjoin" ${H.busy ? 'disabled' : ''}>${d.joined ? '🔄 用目前陣容重新上傳' : '🏆 報名今天的霸主挑戰'}</button>`}
     <span class="mute sm">帳號：${esc(d.name)}</span>
     ${d.list.length ? `<p class="mute sm" style="margin:8px 0 0">已報名：${d.list.map(x => `${esc(x.name)}（${esc(x.acct)}）`).join('、')}</p>` : ''}</div>`;
