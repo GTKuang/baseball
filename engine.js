@@ -1282,6 +1282,7 @@ function extraResolve(s, go) {
       const hb = homeBonus(s, c);
       if (duel(s, '搶本壘', r, PL[r].sp + hb, `${POS_ZH[c.of]} ${f.n}`, arm(s, c.of), [hb ? `跑者起跑 +${hb}` : '', ofBonus(s, c.of) ? '外野趨前 +30' : ''].filter(Boolean).join('、'))) scoreRun(s, r, c.bt);
       else { addOut(s); say(s, `${PL[r].n} 在本壘被${f.n}長傳觸殺！`, 'bad'); }
+      if (bat3OK(s)) c.follow = true;   // 2026/12/15：一壘、右外野方向的二壘安打，前位跑者回本壘時打者跟著跑，趁傳本壘上三壘
     } else {
       const r = b[1]; b[1] = null;
       if (b[0]) { b[1] = b[0]; b[0] = null; }
@@ -1292,12 +1293,17 @@ function extraResolve(s, go) {
   }
   return placeBatter(s);
 }
+/* 打者衝三壘（2026/12/15 改）：打到一壘或右外野區域的二壘安打，三壘沒人就可以衝；打者跑速 vs 右外野手肩膀，雙方不加成（外野趨前照算），成功記三壘安打。
+   三壘有前位跑者時只問一次（前位跑者回不回本壘）：回本壘的話打者自動跟著跑，趁傳本壘安全上三壘（也記三壘安打） */
+const bat3OK = s => s.ctx.hit === 2 && (s.ctx.pos === '1B' || s.ctx.pos === 'RF');
+function triple(s) { const c = s.ctx, bx = boxB(s, offT(s), c.bt); bx.t = (bx.t || 0) + 1; }
 function placeBatter(s) {
   const c = s.ctx, b = s.bases;
   if (c.hit === 1) { b[0] = c.bt; return after(s); }
   b[1] = c.bt;
-  if (c.res === '2B_OF' && c.pos === 'RF' && !b[2] && s.outs < 3) {
-    s.pending = { type: 'batter3', team: offT(s), options: [{ a: true, label: `${PL[c.bt].n} 衝三壘`, p: pWin(spd(s, c.bt), arm(s, 'RF')) }, { a: false, label: '停在二壘' }] };
+  if (c.follow && s.outs < 3 && !b[2]) { b[1] = null; b[2] = c.bt; triple(s); say(s, `${PL[c.bt].n} 趁傳本壘跟著跑上三壘，三壘安打！`, 'good'); return after(s); }
+  if (bat3OK(s) && !b[2] && s.outs < 3) {
+    s.pending = { type: 'batter3', team: offT(s), options: [{ a: true, label: `${PL[c.bt].n} 衝三壘`, sub: '成功記三壘安打', p: pWin(spd(s, c.bt), arm(s, 'RF')) }, { a: false, label: '停在二壘' }] };
     return;
   }
   return after(s);
@@ -1306,7 +1312,7 @@ function batter3Resolve(s, go) {
   const c = s.ctx, b = s.bases, f = fielder(s, 'RF');
   if (go) {
     b[1] = null;
-    if (duel(s, '打者衝三壘', c.bt, PL[c.bt].sp, `右外野手 ${f.n}`, arm(s, 'RF'), ofBonus(s, 'RF') ? '外野趨前 +30' : '')) { b[2] = c.bt; say(s, '三壘安打！', 'good'); }
+    if (duel(s, '打者衝三壘', c.bt, PL[c.bt].sp, `右外野手 ${f.n}`, arm(s, 'RF'), ofBonus(s, 'RF') ? '外野趨前 +30' : '')) { b[2] = c.bt; triple(s); say(s, '三壘安打！', 'good'); }
     else { addOut(s); say(s, `${PL[c.bt].n} 在三壘被觸殺`, 'bad'); }
   }
   return after(s);
@@ -1671,7 +1677,7 @@ function cpuDecide(s) {
     case 'go_def': { const h = find('home'); if (h && h.p >= 0.5) return 'home'; if (find('dp')) return 'dp'; return 'first'; }
     case 'tag': { const t = P.options[0]; return t.p >= (s.ctx.tag.from === 2 ? 0.5 : 0.7) + RUNADJ[tac(s, P.team, 'rn') + 1]; }
     case 'extra': { const t = P.options[0]; return t.p >= (s.ctx.lead === 2 ? 0.55 : 0.7) + RUNADJ[tac(s, P.team, 'rn') + 1]; }
-    case 'batter3': return P.options[0].p >= 0.65 + RUNADJ[tac(s, P.team, 'rn') + 1];
+    case 'batter3': return P.options[0].p >= [0.72, 0.62, 0.75][s.outs] + RUNADJ[tac(s, P.team, 'rn') + 1];   // 別在三壘出局：0 出局、2 出局要求比較高
     case 'dive': { const p = P.options[0].p, late = s.inning >= 7 && Math.abs(s.score[0] - s.score[1]) <= 2, x = s.ctx && s.ctx.res === '2B_OF' ? 0.05 : 0, dv = tac(s, P.team, 'dv'); return p >= (late ? 0.2 : 0.3) + x + [0.2, 0, -0.1][dv + 1]; }
   }
   return P.options ? P.options[0].a : null;

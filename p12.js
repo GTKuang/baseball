@@ -7,6 +7,7 @@
 (function () {
   const E = window.YQ, S = window.YQS, D = window.YQ_P12;
   if (!window.YQ_P12GAME || !D) return;
+  const P12_AUTO = false;   // 2026/12/15 使用者要求：先隱藏「電腦幫我打這場」，玩家自己的比賽都要親自打（之後想加回來改成 true）
   const KEY = 'yq_p12t', GKEY = 'yq_p12_game';
   const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } if (window.YQCLOUD) window.YQCLOUD.dirty(); };
@@ -149,7 +150,7 @@
     let next = '';
     if (done) { const [c, s2, b] = T.podium; next = `<div class="card notice"><h2>🏆 冠軍：${tn(c)}</h2><p>🥈 亞軍 ${tn(s2)}　🥉 季軍 ${tn(b)}</p><p>${T.podium.includes(T.team) ? `${tn(T.team)} 拿到${['金', '銀', '銅'][T.podium.indexOf(T.team)]}牌！` : `${tn(T.team)} 這屆沒有拿到獎牌。`}</p><div class="row"><button class="go" data-act="p12reset">再挑戰一次</button></div></div>`; }
     else if (g && !g.done) next = `<div class="card notice"><h2>第 ${d} 天・${STAGE[g.st]}</h2><p style="font-size:1.2em">${tn(g.a)} <span class="mute">（客）</span> vs ${tn(g.h)} <span class="mute">（主）</span></p>
-      <div class="row"><button class="go" data-act="p12play">⚾ 開打（自己指揮）</button><button data-act="p12auto">🤖 電腦幫我打這場</button></div></div>`;
+      <div class="row"><button class="go" data-act="p12play">⚾ 開打（自己指揮）</button>${P12_AUTO ? '<button data-act="p12auto">🤖 電腦幫我打這場</button>' : ''}</div></div>`;
     else next = `<div class="card notice"><h2>第 ${d} 天${gamesOf(d).length ? `・${STAGE[gamesOf(d)[0].st]}` : ''}</h2><p>${g ? `今天的比賽打完了：${tn(g.a)} ${g.sc[0]} : ${g.sc[1]} ${tn(g.h)}` : alive() ? `${tn(T.team)} 今天沒有比賽，投手休息恢復體力。` : `${tn(T.team)} 已經被淘汰，可以繼續看其他隊伍的賽事。`}</p>
       <div class="row"><button class="go" data-act="p12next">▶ 模擬今天其他比賽，進入下一天</button>${alive() ? '' : '<button data-act="p12all">⏩ 模擬到賽事結束</button>'}</div></div>`;
     const tabs = `${T.final4 ? `<div class="card"><h3>超級循環賽</h3>${stTable(table(T.super, ['S']), 2)}</div>` : T.super ? `<div class="card"><h3>超級循環賽</h3>${stTable(table(T.super, ['S']), 2)}</div>` : ''}
@@ -166,7 +167,7 @@
     if (a === 'p12new') { newT(v, G.p12diff == null ? 1 : G.p12diff); return A().render(); }
     if (a === 'p12reset') { if (!window.confirm('放棄這屆賽事，重新選隊伍？')) return; T = null; put(KEY, null); put(GKEY, null); return A().render(); }
     if (a === 'p12play') return play(false);
-    if (a === 'p12auto') return play(true);
+    if (a === 'p12auto') return P12_AUTO ? play(true) : undefined;
     if (a === 'p12next') { endDay(); return A().render(); }
     if (a === 'p12all') { let k = 0; while (T.day <= 12 && k++ < 20) { if (myGame(T.day) && !myGame(T.day).done) simGame(myGame(T.day)); endDay(); } return A().render(); }
   }
