@@ -2374,7 +2374,8 @@ function pvpSetup(tplJSON, X, Y, seed, humanSlots, diff) {
   sides.forEach((Z, k) => {
     const pre = k ? 'b~' : 'a~', m = id => pre + id, T = L.teams[k];
     Object.assign(T, { name: Z.name, roster: Z.roster.filter(id => L.pl[m(id)]).map(m), rot: (Z.rot || []).filter(id => L.pl[m(id)]).map(m), rotI: Z.rotI || 0, tac: Z.tac || null, cash: Z.cash, fac: {}, eq: {}, eqA: {}, coach: {}, cheer: false,
-      lu: Z.lu ? { field: Object.fromEntries(Object.entries(Z.lu.field).map(([pos, id]) => [pos, m(id)])), order: Z.lu.order.map(m) } : null });
+      lu: Z.lu ? { field: Object.fromEntries(Object.entries(Z.lu.field).map(([pos, id]) => [pos, m(id)])), order: Z.lu.order.map(m) } : null,
+      todaySP: Z.todaySP && L.pl[m(Z.todaySP)] ? m(Z.todaySP) : null });   // 世界 12 強：玩家賽前指定的先發（PVP 沒有這個欄位）
     if (!T.lu || !lineupOK(L, k)) autoLineup(L, k);
     if (!T.rot.length) autoRotation(L, k);
     T.luFix = Z.luMode !== 'ai'; T.tacFix = Z.tacMode === 'mine'; T.grpFix = true;   // 打線：預設照玩家排的；戰術：預設電腦（地獄）代管；先發組不後援

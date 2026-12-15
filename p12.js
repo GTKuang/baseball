@@ -108,15 +108,16 @@
   }
   const alive = () => T.day <= 12 && (T.day <= 6 || (T.super || []).includes(T.team));
   /* 玩家的比賽：開打（交給 app.js 的比賽畫面）；auto＝整場交給電腦 */
-  function play(auto) {
+  function play(auto, pre) {
     const g = myGame(T.day); if (!g || g.done) return;
     if (auto) { simGame(g); save(); return A().render(); }
     const side = g.h === T.team ? 1 : 0;
+    if (!pre) return preOpen(g, side);   // 2026/12/15：先到賽前陣容頁排打線、選先發
     A().startP12({ g, side, tpl: tplJ(), X: T.Z[g.a], Y: T.Z[g.h], diff: T.diff, prep: R => prep(R, g) });
   }
   function finish(R, side, g) {   // app.js：玩家那場打完
     const me = T.Z[T.team], L = R.L, k = side;
-    const r = S.pvpFinish(L, R.s, T.Z[g.a], T.Z[g.h], R.base); record(g, r);
+    const r = S.pvpFinish(L, R.s, T.Z[g.a], T.Z[g.h], R.base); record(g, r); delete me.todaySP;
     const TT = L.teams[k]; if (TT.lu) { const b = id => R.base[id] || id; me.lu = { field: Object.fromEntries(Object.entries(TT.lu.field).map(([p, id]) => [p, b(id)])), order: TT.lu.order.map(b) }; me.luMode = 'mine'; }   // 記住玩家排的打線
     save();
   }
@@ -150,7 +151,7 @@
     let next = '';
     if (done) { const [c, s2, b] = T.podium; next = `<div class="card notice"><h2>🏆 冠軍：${tn(c)}</h2><p>🥈 亞軍 ${tn(s2)}　🥉 季軍 ${tn(b)}</p><p>${T.podium.includes(T.team) ? `${tn(T.team)} 拿到${['金', '銀', '銅'][T.podium.indexOf(T.team)]}牌！` : `${tn(T.team)} 這屆沒有拿到獎牌。`}</p><div class="row"><button class="go" data-act="p12reset">再挑戰一次</button></div></div>`; }
     else if (g && !g.done) next = `<div class="card notice"><h2>第 ${d} 天・${STAGE[g.st]}</h2><p style="font-size:1.2em">${tn(g.a)} <span class="mute">（客）</span> vs ${tn(g.h)} <span class="mute">（主）</span></p>
-      <div class="row"><button class="go" data-act="p12play">⚾ 開打（自己指揮）</button>${P12_AUTO ? '<button data-act="p12auto">🤖 電腦幫我打這場</button>' : ''}</div></div>`;
+      <div class="row"><button class="go" data-act="p12play">⚾ 排陣容、開打</button>${P12_AUTO ? '<button data-act="p12auto">🤖 電腦幫我打這場</button>' : ''}</div></div>`;
     else next = `<div class="card notice"><h2>第 ${d} 天${gamesOf(d).length ? `・${STAGE[gamesOf(d)[0].st]}` : ''}</h2><p>${g ? `今天的比賽打完了：${tn(g.a)} ${g.sc[0]} : ${g.sc[1]} ${tn(g.h)}` : alive() ? `${tn(T.team)} 今天沒有比賽，投手休息恢復體力。` : `${tn(T.team)} 已經被淘汰，可以繼續看其他隊伍的賽事。`}</p>
       <div class="row"><button class="go" data-act="p12next">▶ 模擬今天其他比賽，進入下一天</button>${alive() ? '' : '<button data-act="p12all">⏩ 模擬到賽事結束</button>'}</div></div>`;
     const tabs = `${T.final4 ? `<div class="card"><h3>超級循環賽</h3>${stTable(table(T.super, ['S']), 2)}</div>` : T.super ? `<div class="card"><h3>超級循環賽</h3>${stTable(table(T.super, ['S']), 2)}</div>` : ''}
@@ -160,13 +161,48 @@
     return `${A().top(true)}${head(`${tn(T.team)}・電腦強度 ${DIFF[T.diff].n}${done ? '・賽事結束' : `・第 ${Math.min(d, 12)} 天`}`)}${next}${tabs}${sched}
       <div class="row" style="margin:12px 0"><button class="sm" data-act="p12reset">重新開始（放棄這屆）</button></div>`;
   }
-  function view() { return T ? vHub() : vSetup(); }
+  /* ---------- 賽前陣容（2026/12/15）：跟季賽同一個陣容編輯器（拖曳／點選），再選今天的先發投手；看得到體力、休息天數和手感 ---------- */
+  function preOpen(g, side) {
+    const G = A().G, R = S.pvpSetup(tplJ(), T.Z[g.a], T.Z[g.h], g.seed, [side === 0, side === 1], T.diff); prep(R, g);
+    R.L.human = side; G.L = R.L; G.p12pre = { gid: g.id, side, base: R.base, opp: R.s.teams[1 - side].pitcher }; G.p12sp = R.s.teams[side].pitcher; G.lsel = null; G.view = 'p12';
+    A().render();
+  }
+  function vPre() {
+    const G = A().G, P = G.p12pre, L = G.L, side = P.side, t = L.teams[side], g = T.games.find(x => x.id === P.gid), SX = A().SX;
+    const lu = t.lu || { field: {}, order: [] }, ok = S.lineupOK(L, side), inj = id => L.inj && L.inj[id] > 0;
+    const Ps = t.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => (L.pl[a].role === '先發' ? 0 : 1) - (L.pl[b].role === '先發' ? 0 : 1) || L.sta[b] / L.pl[b].mx - L.sta[a] / L.pl[a].mx);
+    const lastRole = id => (L.role && L.role[id]) === 'S' ? '上場先發' : (L.role && L.role[id]) === 'R' ? '上場後援' : '還沒出賽';
+    const row = id => { const p = L.pl[id], f = L.sta[id] / p.mx, cls = f < 0.5 ? 'tired' : f < 0.75 ? '' : 'up';
+      return `<tr class="${G.p12sp === id ? 'sel' : ''}"><td><input type="radio" name="p12sp" data-act="p12sp" data-v="${id}" ${G.p12sp === id ? 'checked' : ''} ${inj(id) ? 'disabled' : ''} aria-label="選 ${esc(p.n)} 先發"></td>
+      <td class="l"><b class="pn" data-act="pinfo" data-v="${id}">${esc(p.n)}</b>${A().fIcM(id)}${inj(id) ? ' <span class="tired">傷</span>' : ''}<br><span class="mute sm">${esc(p.role)}・${esc(p.ty)}・控 ${p.ctl} 威 ${p.vel}</span></td>
+      <td class="num"><span class="${cls}">${SX(L.sta[id])}</span><span class="mute"> / ${SX(p.mx)}</span><div class="bar ${f < 0.3 ? 'sred' : f < 0.5 ? 'syel' : ''}" style="min-width:70px"><u><i style="width:${Math.round(f * 100)}%"></i></u></div></td>
+      <td class="num">${L.rest && L.rest[id] != null ? L.rest[id] + ' 天' : '—'}<br><span class="mute sm">${lastRole(id)}</span></td><td class="l sm">${A().fIcM(id, 1)}</td></tr>`; };
+    const opp = L.pl[P.opp];
+    return `${A().top(true)}${head(`賽前陣容・第 ${g.day} 天 ${STAGE[g.st]}：${tn(g.a)} vs ${tn(g.h)}`)}
+      <div class="card notice"><div class="row" style="justify-content:space-between;align-items:center"><div>先發投手：<b>${esc(L.pl[G.p12sp].n)}</b>（體力 ${SX(L.sta[G.p12sp])} / ${SX(L.pl[G.p12sp].mx)}）${opp ? `<br><span class="mute">對手預定先發：${esc(opp.n)}（${esc(opp.ty)}・控 ${opp.ctl} 威 ${opp.vel}）</span>` : ''}</div>
+      <div class="row"><button data-act="p12back">回賽程</button><button class="go" data-act="p12go" ${ok ? '' : 'disabled'}>⚾ 確定陣容，開打</button></div></div></div>
+      ${A().luEditor(L, side, ok)}
+      <div class="card"><h3>先發投手與投手群狀況</h3><p class="mute sm">點左邊選今天的先發。體力是畫面點數（目前 / 上限），低於一半是紅字；先發投完要休息幾天才回得來，後援每天恢復比較多。手感會影響今天的表現。</p>
+      <div class="scroll"><table class="t"><thead><tr><th></th><th class="l">投手</th><th>體力</th><th>休息</th><th class="l">手感</th></tr></thead><tbody>${Ps.map(row).join('')}</tbody></table></div></div>
+      <div class="row" style="margin:12px 0"><button data-act="p12back">回賽程</button><button class="go" data-act="p12go" ${ok ? '' : 'disabled'}>⚾ 確定陣容，開打</button></div>`;
+  }
+  function preGo() {
+    const G = A().G, P = G.p12pre, L = G.L, t = L.teams[P.side], b = id => P.base[id] || id;
+    if (!S.lineupOK(L, P.side)) return A().toast('先發九人還不完整');
+    const hurt = t.lu.order.filter(id => L.inj && L.inj[id] > 0); if (hurt.length) return A().toast(`${L.pl[hurt[0]].n} 受傷要休息，請換人`);
+    const Z = T.Z[T.team]; Z.lu = { field: Object.fromEntries(Object.entries(t.lu.field).map(([k, id]) => [k, b(id)])), order: t.lu.order.map(b) }; Z.luMode = 'mine'; Z.todaySP = b(G.p12sp);
+    save(); const g = T.games.find(x => x.id === P.gid); G.p12pre = null; G.L = null; play(false, true);
+  }
+  function view() { const G = A().G; return !T ? vSetup() : G.p12pre && G.L ? vPre() : vHub(); }
   function act(a, v) {
     const G = A().G;
     if (a === 'p12diff') { G.p12diff = +v; return A().render(); }
     if (a === 'p12new') { newT(v, G.p12diff == null ? 1 : G.p12diff); return A().render(); }
     if (a === 'p12reset') { if (!window.confirm('放棄這屆賽事，重新選隊伍？')) return; T = null; put(KEY, null); put(GKEY, null); return A().render(); }
     if (a === 'p12play') return play(false);
+    if (a === 'p12sp') { G.p12sp = v; return A().render(); }
+    if (a === 'p12go') return preGo();
+    if (a === 'p12back') { G.p12pre = null; G.L = null; G.lsel = null; return A().render(); }
     if (a === 'p12auto') return P12_AUTO ? play(true) : undefined;
     if (a === 'p12next') { endDay(); return A().render(); }
     if (a === 'p12all') { let k = 0; while (T.day <= 12 && k++ < 20) { if (myGame(T.day) && !myGame(T.day).done) simGame(myGame(T.day)); endDay(); } return A().render(); }
