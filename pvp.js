@@ -16,7 +16,7 @@ const posOf = p => p.kind === 'P' ? (p.role || '投手') : (p.pos || []).join('/
 const pay = ids => r1(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0));
 const pct = (w, l) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, '') : '—');
 const DEF_F = () => ({ kind: 'F', pos: 'all', sort: 'sal', q: '', asc: false });
-const G = { tab: ld('pvp_tab') || 'board', board: null, me: null, auth: ld('pvp_auth'), mt: ld('pvp_mt') || 'home', msg: '', err: '', busy: false,
+const G = { tab: ld('pvp_tab') || 'board', board: null, me: null, auth: ld('pvp_auth'), mt: ld('pvp_mt') || 'home', bt: ld('pvp_bt') || 'day', msg: '', err: '', busy: false,
   draft: Object.assign(DEF_F(), { ids: [] }), edit: null, fa: DEF_F() };
 
 async function api(q) {
@@ -106,15 +106,21 @@ function vBoard() {
   const how = `<p class="mute">積分（對手 .500 時）：自己從頭打到尾 贏 +${PT.full[0]}／輸 ${PT.full[1]}；中途交給電腦或自動挑戰 贏 +${PT.half[0]}／輸 ${PT.half[1]}；被挑戰（電腦代管） 贏 +${PT.def[0]}／輸 ${PT.def[1]}；棄權 ${PT.full[1]}。對手修正勝率每比 .500 高 1 成，贏球多 15%、輸球少扣 15%（最多 ±30%）；對手比較弱就反過來。<br>修正勝率（只算主動挑戰）＝(勝場 + ${bc * P.PVP.BAYES_M}) ÷ (場數 + ${bc})，場數越多越接近真實勝率。現金是負數（整頓中）的球隊不列入排行，整頓期間打的比賽也不算。</p>`;
   const all = b.teams.slice().sort((a, c) => (!!a.debt - !!c.debt) || (c.w / Math.max(1, c.w + c.l)) - (a.w / Math.max(1, a.w + a.l)) || c.g - a.g);
   const dp = P.PVP.DAY_PRIZE, wp = P.PVP.WEEK_PRIZE;
-  return `<div class="card"><h2>🏅 今日排行（${b.day ? b.day.id : ''}，晚上 11 點結算）</h2>${how}
+  const sec = {
+    day: `<div class="card"><h2>🏅 今日排行（${b.day ? b.day.id : ''}，晚上 11 點結算）</h2>${how}
     <h3>🥇 積分排行（前三名獎金 ${dp.join('／')} 萬）</h3>${ptsT(b.day && b.day.rec)}
-    <h3>🏅 勝率排行（至少 ${P.PVP.DAY_MIN} 場；前三名獎金 ${dp.join('／')} 萬）</h3>${recT(b.day && b.day.rec, P.PVP.DAY_MIN)}</div>
-  <div class="card"><h2>🏆 本週排行（${b.week ? b.week.id : ''} 起，星期日晚上 11 點結算）</h2>
+    <h3>🏅 勝率排行（至少 ${P.PVP.DAY_MIN} 場；前三名獎金 ${dp.join('／')} 萬）</h3>${recT(b.day && b.day.rec, P.PVP.DAY_MIN)}</div>`,
+    week: `<div class="card"><h2>🏆 本週排行（${b.week ? b.week.id : ''} 起，星期日晚上 11 點結算）</h2>
     <h3>👑 積分排行（前三名獎金 ${wp.join('／')} 萬）</h3>${ptsT(b.week && b.week.rec)}
-    <h3>🏆 勝率排行（至少 ${P.PVP.WEEK_MIN} 場；前三名獎金 ${wp.join('／')} 萬）</h3>${recT(b.week && b.week.rec, P.PVP.WEEK_MIN)}</div>
-  <div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${t.debt ? '💸 整頓中（不列入排行）' : t.busy === 'att' ? '⚔️ 挑戰中' : t.busy === 'def' ? '🛡️ 迎戰中' : t.on ? '🟢 在線上' : '⚾ 可被挑戰'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>
-  <div class="card"><h2>👑 歷屆冠軍</h2>${(b.champs || []).length ? b.champs.map(c => `<div>${c.kind === 'day' ? '🏅 日' : '🏆 週'}${c.cat === 'wins' ? '勝場' : c.cat === 'pct' ? '勝率' : c.cat === 'pts' ? '積分' : ''}${['', '冠軍', '亞軍', '季軍'][c.place || 1]} ${esc(c.id)}：<b>${esc(c.name)}</b>（${c.cat === 'pts' ? `${c.pts} 分，` : c.cat === 'pct' && c.adj != null ? `修正勝率 ${c.adj}%，` : ''}${c.w} 勝 ${c.l} 敗，獎金 ${c.bonus} 萬）</div>`).join('') : '<p class="mute">還沒有冠軍</p>'}</div>
-  <div class="card"><h2>📰 聯盟消息</h2>${(b.news || []).map(n => `<div>${esc(n.t)} <span class="mute">${new Date(n.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') || '<p class="mute">還沒有消息</p>'}</div>`;
+    <h3>🏆 勝率排行（至少 ${P.PVP.WEEK_MIN} 場；前三名獎金 ${wp.join('／')} 萬）</h3>${recT(b.week && b.week.rec, P.PVP.WEEK_MIN)}</div>`,
+    all: `<div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${t.debt ? '💸 整頓中（不列入排行）' : t.busy === 'att' ? '⚔️ 挑戰中' : t.busy === 'def' ? '🛡️ 迎戰中' : t.on ? '🟢 在線上' : '⚾ 可被挑戰'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>`,
+    champ: `<div class="card"><h2>👑 歷屆冠軍</h2>${(b.champs || []).length ? b.champs.map(c => `<div>${c.kind === 'day' ? '🏅 日' : '🏆 週'}${c.cat === 'wins' ? '勝場' : c.cat === 'pct' ? '勝率' : c.cat === 'pts' ? '積分' : ''}${['', '冠軍', '亞軍', '季軍'][c.place || 1]} ${esc(c.id)}：<b>${esc(c.name)}</b>（${c.cat === 'pts' ? `${c.pts} 分，` : c.cat === 'pct' && c.adj != null ? `修正勝率 ${c.adj}%，` : ''}${c.w} 勝 ${c.l} 敗，獎金 ${c.bonus} 萬）</div>`).join('') : '<p class="mute">還沒有冠軍</p>'}</div>`,
+    news: `<div class="card"><h2>📰 聯盟消息</h2>${(b.news || []).map(n => `<div>${esc(n.t)} <span class="mute">${new Date(n.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') || '<p class="mute">還沒有消息</p>'}</div>`
+  };
+  /* 2026/12/15：排行榜分成分頁 */
+  const tabs = [['day', '🏅 今日排行'], ['week', '🏆 本週排行'], ['all', '📋 全部球隊'], ['champ', '👑 歷屆冠軍'], ['news', '📰 聯盟消息']];
+  const bt = tabs.some(([k]) => k === G.bt) ? G.bt : 'day';
+  return `<div class="row mtabs" role="tablist" style="margin:10px 0">${tabs.map(([k, l]) => `<button class="${bt === k ? 'go' : ''}" data-bt="${k}" role="tab" aria-selected="${bt === k}">${l}</button>`).join('')}</div>${sec[bt]}`;
 }
 function vLogin() {
   return `<div class="card"><h2>登入我的球隊</h2><div class="row"><input id="ln" placeholder="隊名" value="${esc(G.auth ? G.auth.name : '')}"><input id="lp" type="password" placeholder="密碼"><button class="go" data-a="login">登入</button></div>
@@ -373,6 +379,7 @@ app.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const ds = b.dataset;
   if (ds.tab) return setTab(ds.tab);
+  if (ds.bt) { G.bt = ds.bt; sv('pvp_bt', ds.bt); return render(); }
   if (ds.mt) { G.mt = ds.mt; sv('pvp_mt', ds.mt); G.err = ''; G.msg = ''; return render(); }
   const f = G.tab === 'draft' ? G.draft : G.fa;
   if (ds.k) { f.kind = ds.k; f.pos = 'all'; f.sort = 'sal'; f.asc = false; return render(); }
