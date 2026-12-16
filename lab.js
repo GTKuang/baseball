@@ -4,7 +4,7 @@
    2. D1（偏離）：扣掉「技巧 − 控球」（封頂 ±25）＋基本準度；D2（力道）：加上「力量 − 球威」（封頂 ±25）
    3. 初速改成常態分布（中間多、兩邊少），不再是平均分布
    4. 滾地／平飛／高飛／內野飛界線用真實標準（10°／25°／50°）
-   5. 每個打席可以選「平揮」或「往天空揮」（高風險高報酬）
+   5. 每個打席可以選「平揮」或「強振」（打擊率降低、長打提升）
    6. 野手防守圓套球員能力：守備範圍→半徑倍率、跑速→擴張速度、肩膀→傳球速度、失誤值→失誤率；打者跑速→衝一壘時間
    這頁只做單一打席（壘上無人），用來調參數、看分布；還沒接進正式比賽。 */
 (function () {
@@ -16,22 +16,24 @@
 
   /* ---------- 可調參數 ---------- */
   const PDEF = {
-    c0: 11.6, ovK: 0.6, dmax: 47, baseFlat: 13.7, baseSky: 31.4, skyMul: 1.45, skyEV: 5.4, skyK: 8, skyPw: 26, skyPwK: 0.8,
-    evMu: 145, evSd: 15, evCap: 182, mishit: 0.77, gbTend: 0.51, biasMax: 3.5,
-    drag: 0.71, wallL: 100, wallC: 122, hang: 1.0, gbFac: 0.74, gbDec: 3.2, rollK: 0.44, rollDec: 6,
-    ofDeep: 1.11, reach: 1.85, react: 0.38, vrun: 6.8, rmaxIF: 16.5, rmaxOF: 27.8, rmaxC: 9.5, rmaxP: 3.6, jump: 2.45,
-    tTrans: 0.58, ofTrans: 0.65, chaseK: 0.73, thrLo: 26, thrHi: 39, runFast: 3.85, runSlow: 4.75, baseRun: 7.2, margin: 0.25, errK: 0.009
+    aOff: 15, devMax: 48, ovK: 1, baseFlat: 13.7, baseSky: 19.5, skyEVk: 1, pwK: 6, pwDev: 15, pwEV: 6,
+    evLo: 100, evHi: 177, evCap: 185, mishit: 0.79, sprSd: 26, pull: 5,
+    drag: 0.73, wallL: 100, wallC: 122, hang: 1.0, gbFac: 0.74, gbDec: 3.2, rollK: 0.44, rollDec: 6,
+    ofDeep: 0.95, reach: 1.85, react: 0.69, vrun: 7, rmaxIF: 18.4, rmaxOF: 42, rmaxC: 9.5, rmaxP: 3.6, jump: 2.45,
+    triPhi: 8, lineDeg: 32, triAI: 0.62, tTrans: 0.58, ofTrans: 0.65, chaseK: 0.78, thrLo: 26, thrHi: 39, runFast: 3.85, runSlow: 4.75, baseRun: 7.2, margin: 0.25, errK: 0.009
   };
   const PSPEC = [
-    ['打擊', [['c0', '基本準度（D1 再扣）', 0, 30, 1], ['ovK', '技巧溢流→初速倍率', 0, 2, 0.1], ['dmax', '最大偏離角 Δθ', 20, 70, 1], ['baseFlat', '平揮基準角', 0, 30, 1], ['baseSky', '往天空揮基準角', 10, 45, 1], ['skyMul', '往天空揮偏離倍率', 1, 2, 0.05], ['skyEV', '往天空揮初速 −', 0, 20, 1], ['skyK', '往天空揮三振增加（投球表平移）', 0, 15, 1], ['skyPw', '往天空揮的力量門檻', 0, 40, 1], ['skyPwK', '力量不到門檻每點初速 −', 0, 3, 0.1]]],
-    ['初速', [['evMu', '初速基準 km/h（再扣切到球皮）', 110, 180, 1], ['evSd', '初速標準差', 8, 35, 1], ['evCap', '初速軟上限', 160, 200, 1], ['mishit', '每偏 1° 初速 −（切到球皮）', 0, 2, 0.05]]],
-    ['投手', [['gbTend', '往下偏的基本機率', 0.3, 0.7, 0.01], ['biasMax', '滾飛傾向最大偏移°', 0, 8, 0.5]]],
+    ['角度骰（第 2 顆）', [['baseFlat', '平揮基準角', 0, 30, 0.1], ['baseSky', '強振基準角', 10, 45, 0.1], ['devMax', '角度骰 0 的偏離°', 10, 60, 1], ['aOff', '角度骰另外加減', -30, 30, 1], ['ovK', '超過 100 的點數→力量骰倍率', 0, 2, 0.1]]],
+    ['力量骰（第 3 顆）', [['evLo', '力量骰 0 的初速 km/h', 30, 120, 1], ['evHi', '力量骰 100 的初速 km/h', 140, 220, 1], ['evCap', '初速軟上限', 160, 210, 1], ['mishit', '每偏 1° 初速 −（切到球皮）', 0, 2, 0.05], ['pwEV', '強振初速 + km/h', -20, 30, 1]]],
+    ['💥 強振的代價', [['pwK', '三振增加（投手骰往三振平移）', 0, 15, 1], ['pwDev', '角度骰 −（比較容易打偏）', 0, 40, 1]]],
+    ['方向', [['sprSd', '左右分布寬度（標準差°）', 8, 40, 1], ['pull', '往拉打方向偏°', 0, 15, 1]]],
     ['飛行與滾動', [['drag', '空氣阻力（飛距倍率）', 0.5, 1, 0.01], ['wallL', '兩翼全壘打牆 m', 85, 115, 1], ['wallC', '中外野全壘打牆 m', 100, 135, 1], ['hang', '滯空時間倍率', 0.7, 1.3, 0.01], ['gbFac', '滾地球速度倍率', 0.5, 1, 0.01], ['gbDec', '滾地球減速 m/s²', 0, 8, 0.1], ['rollK', '落地後滾動倍率', 0.2, 0.8, 0.01], ['rollDec', '落地後減速 m/s²', 1, 12, 0.5]]],
-    ['守備', [['ofDeep', '外野站位深度倍率', 0.8, 1.25, 0.01], ['reach', '靜態撲接半徑 m', 0.5, 4, 0.05], ['react', '反應時間 s', 0.1, 0.8, 0.01], ['vrun', '野手跑速 m/s', 4, 9, 0.1], ['rmaxIF', '內野最大半徑', 6, 25, 0.5], ['rmaxOF', '外野最大半徑', 10, 35, 0.5], ['rmaxC', '捕手最大半徑', 3, 15, 0.5], ['rmaxP', '投手最大半徑', 1, 8, 0.2], ['jump', '跳接高度 m', 1.5, 3.5, 0.05], ['errK', '每點失誤值的失誤率', 0, 0.03, 0.001]]],
-    ['傳球與跑壘', [['tTrans', '內野撿球到出手 s', 0.2, 1.2, 0.02], ['ofTrans', '外野追到球到傳出 s', 0.3, 2, 0.05], ['chaseK', '落地後追球速度倍率', 0.5, 1.2, 0.01], ['thrLo', '傳球速度（肩膀最差）m/s', 18, 35, 0.5], ['thrHi', '傳球速度（肩膀最好）m/s', 28, 45, 0.5], ['runFast', '最快跑到一壘 s', 3.4, 4.3, 0.05], ['runSlow', '最慢跑到一壘 s', 4.2, 5.3, 0.05], ['baseRun', '壘間跑速 m/s', 6, 9, 0.1], ['margin', '多跑一個壘要提前 s', 0, 1, 0.05]]]
+    ['守備', [['ofDeep', '外野站位深度倍率', 0.8, 1.25, 0.01], ['reach', '靜態撲接半徑 m', 0.5, 4, 0.05], ['react', '反應時間 s', 0.1, 0.8, 0.01], ['vrun', '野手跑速 m/s', 4, 9, 0.1], ['rmaxIF', '內野最大半徑', 6, 25, 0.5], ['rmaxOF', '外野最大半徑', 10, 50, 0.5], ['rmaxC', '捕手最大半徑', 3, 15, 0.5], ['rmaxP', '投手最大半徑', 1, 8, 0.2], ['jump', '跳接高度 m', 1.5, 3.5, 0.05], ['errK', '每點失誤值的失誤率', 0, 0.03, 0.001]]],
+    ['傳球與跑壘', [['tTrans', '內野撿球到出手 s', 0.2, 1.2, 0.02], ['ofTrans', '外野追到球到傳出 s', 0.3, 2, 0.05], ['chaseK', '落地後追球速度倍率', 0.5, 1.2, 0.01], ['thrLo', '傳球速度（肩膀最差）m/s', 18, 35, 0.5], ['thrHi', '傳球速度（肩膀最好）m/s', 28, 45, 0.5], ['runFast', '最快跑到一壘 s', 3.4, 4.3, 0.05], ['runSlow', '最慢跑到一壘 s', 4.2, 5.3, 0.05], ['baseRun', '壘間跑速 m/s', 6, 9, 0.1], ['margin', '跑二壘要提前 s', 0, 1, 0.05]]],
+    ['三壘安打（玩家選擇＋跑壘骰）', [['triPhi', '飛球偏右幾度以上可以衝', -45, 45, 1], ['lineDeg', '一壘邊線滾地球（幾度以上）', 20, 44, 1], ['triAI', '電腦成功率多少以上才衝', 0, 1, 0.01]]]
   ];
-  let P = Object.assign({}, PDEF); try { Object.assign(P, JSON.parse(localStorage.getItem('yq_lab_params')) || {}); } catch (e) { }
-  const saveP = () => { try { localStorage.setItem('yq_lab_params', JSON.stringify(P)); } catch (e) { } };
+  let P = Object.assign({}, PDEF); try { Object.assign(P, JSON.parse(localStorage.getItem('yq_lab_params4')) || {}); } catch (e) { }
+  const saveP = () => { try { localStorage.setItem('yq_lab_params4', JSON.stringify(P)); } catch (e) { } };
 
   /* ---------- 球場 ---------- */
   const BASES = { '1B': [19.4, 19.4], '2B': [0, 38.8], '3B': [-19.4, 19.4], H: [0, 0] };
@@ -76,27 +78,29 @@
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
   /* ---------- 一個打席 ---------- */
+  const zIF = p => zw(p, 'C') + zw(p, '1B') + zw(p, '2B') + zw(p, '3B') + zw(p, 'SS'), zOF = p => zw(p, 'LF') + zw(p, 'CF') + zw(p, 'RF');
+  function gauss() { let u = 0; while (!u) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
   function pa(bat, pit, def, swing) {
-    const ev = { swing, bat: bat.n, pit: pit.n, steps: [] }, sh = Math.trunc(cap(bat.sk - pit.ctl) / 2) - (swing === 'sky' ? P.skyK : 0);   // 往天空揮：揮空變多（投球表往三振方向平移）
-    // 第一步：投球表（技巧−控球平移、保底照現行規則）
-    const R0 = d100(), r = Math.max(1, Math.min(100, R0 + sh));
-    let zone = Object.keys(pit.tb).find(k => r >= pit.tb[k][0] && r <= pit.tb[k][1]) || 'CF';
+    const ev = { swing, bat: bat.n, pit: pit.n }, dc = cap(bat.sk - pit.ctl), dp = cap(bat.pw - pit.vel), sh = Math.trunc(dc / 2) - (swing === 'sky' ? P.pwK : 0);   // 強振：揮空變多
+    // 第 1 顆：投手骰。投球表只分四塊：三振／內野／外野／四壞（技巧−控球平移、保底照現行規則）
+    const k = zw(pit, 'K'), i1 = zIF(pit), o1 = zOF(pit), R0 = d100(), r = Math.max(1, Math.min(100, R0 + sh));
+    let zone = r <= k ? 'K' : r <= k + i1 ? 'IF' : r <= k + i1 + o1 ? 'OF' : 'BB';
     if (R0 <= 3) zone = 'K'; else if (R0 >= 98 && R0 <= 99) zone = 'BB'; else if (R0 === 100) zone = 'HBP';
-    ev.R0 = R0; ev.sh = sh; ev.zone = zone;
+    Object.assign(ev, { R0, sh, zone, tb4: [k, i1, o1, 100 - k - i1 - o1] });
     if (zone === 'K' || zone === 'BB' || zone === 'HBP') { ev.res = zone; ev.txt = zone === 'K' ? '三振' : zone === 'BB' ? '四壞保送' : '觸身球'; return ev; }
-    // 第二步：D1、D2
-    const D1 = d100(), D2 = d100(), dc = cap(bat.sk - pit.ctl), dp = cap(bat.pw - pit.vel);
-    const raw = D1 - dc - P.c0, d1e = Math.max(1, raw), ov = Math.max(0, 1 - raw) * P.ovK;
-    let dth = (d1e - 1) / 99 * P.dmax; if (swing === 'sky') dth *= P.skyMul;
-    const lean = gbLean(pit), down = rnd() < Math.max(0.05, Math.min(0.95, P.gbTend + lean * 0.5)), bias = -Math.max(-1, Math.min(1, lean * 4)) * P.biasMax;
-    const th = (swing === 'sky' ? P.baseSky : P.baseFlat) + (down ? -dth : dth) + bias;
-    const tot = D2 + dp + ov, u = Math.min(0.997, Math.max(0.003, (tot - 0.5) / 100));
-    let kmh = P.evMu + P.evSd * probit(u) - (swing === 'sky' ? P.skyEV + P.skyPwK * Math.max(0, P.skyPw - bat.pw) : 0) - P.mishit * dth;   // 往天空揮要有力量撐：力量低於門檻，每差 1 點初速再扣   // 偏離越大（切到球皮）初速越低 if (kmh > P.evCap) kmh = P.evCap + (kmh - P.evCap) * 0.35; kmh = Math.max(30, kmh);
-    const [zc, zs] = ZONE_DIR[zone] || [0, 15], phiDeg = Math.max(-44, Math.min(44, zc + (rnd() * 2 - 1) * zs)), phi = phiDeg * DEG;
-    Object.assign(ev, { D1, D2, dc, dp, d1e, ov, dth, down, bias, th, kmh, phiDeg, lean });
+    // 第 2 顆：角度骰。100＝沒有偏離；0＝偏 devMax°；超過 100 的點數加到力量骰；低於 0 照比例偏更多
+    const D2 = d100(), A = D2 + dc + P.aOff - (swing === 'sky' ? P.pwDev : 0), dev = Math.max(0, (100 - A) / 100 * P.devMax), ov = Math.max(0, A - 100) * P.ovK;
+    const base = swing === 'sky' ? P.baseSky : P.baseFlat, th = base + (zone === 'IF' ? -dev : dev);
+    // 第 3 顆：力量骰。0～100 → evLo～evHi（超出照比例延伸）；偏離越大初速越低；強振加初速
+    const D3 = d100(), W = D3 + dp + ov;
+    let kmh = P.evLo + (P.evHi - P.evLo) * W / 100 - P.mishit * dev; if (swing === 'sky') kmh = kmh * P.skyEVk + P.pwEV;   // 強振：揮得更用力
+    if (kmh > P.evCap) kmh = P.evCap + (kmh - P.evCap) * 0.35; kmh = Math.max(25, kmh);
+    // 方向：中間多、兩邊少，稍微偏拉打方向（右打偏左、左打偏右）
+    const pull = bat.b === 'L' ? P.pull : bat.b === 'S' ? 0 : -P.pull, phiDeg = Math.max(-44, Math.min(44, pull + gauss() * P.sprSd)), phi = phiDeg * DEG;
+    Object.assign(ev, { D2, A, dev, ov, D3, W, dc, dp, th, kmh, phiDeg, base });
     const v = kmh / 3.6, dir = [Math.sin(phi), Math.cos(phi)];
     ev.type = th < 10 ? 'GB' : th < 25 ? 'LD' : th < 50 ? 'FB' : 'PU';
-    const F = Object.keys(SPOT).map(k => Object.assign(fielderOf(k, def[k]), { at: spot(k) }));
+    const F = Object.keys(SPOT).map(k2 => Object.assign(fielderOf(k2, def[k2]), { at: spot(k2) }));
     ev.F = F;
     if (ev.type === 'GB') return ground(ev, bat, F, v, dir, th);
     return air(ev, bat, F, v, dir, th, phi);
@@ -150,6 +154,13 @@
     const roll = dt => dt < vr / a ? vr * dt - a * dt * dt / 2 : vr * vr / (2 * a);
     return chase(ev, bat, F, dir, t => t <= tair ? s0 * t / tair : Math.min(wall(phi) - 0.5, s0 + roll(t - tair)), tair, rl >= wall(phi) ? '打到全壘打牆彈回來' : `${ev.type === 'LD' ? '平飛球' : ev.type === 'PU' ? '小飛球' : '高飛球'}落地（${s0.toFixed(0)} 公尺）沒人接到`);
   }
+  const PW = {}; function pWin(a, d) { const k = a + ',' + d; if (PW[k] == null) { let w = 0; for (let i = 1; i <= 100; i++) for (let j = 1; j <= 100; j++) if (i + a > j + d) w++; PW[k] = w / 1e4; } return PW[k]; }   // 跑壘擲骰：d100＋跑速 > d100＋肩膀（平手算守方）
+  function triRun(ev) {   // 玩家選擇衝三壘：擲跑壘骰
+    const x = d100(), y = d100(); ev.tri.roll = [x, y]; ev.tri.go = true;
+    if (x + ev.tri.a > y + ev.tri.d) { ev.res = '3B'; ev.txt += `。衝三壘！跑壘骰 ${x}＋跑速 ${ev.tri.a}＝${x + ev.tri.a} 對 ${y}＋肩膀 ${ev.tri.d}＝${y + ev.tri.d} → 安全上壘，三壘安打！`; }
+    else { ev.res = '2BX'; ev.txt += `。衝三壘！跑壘骰 ${x}＋跑速 ${ev.tri.a}＝${x + ev.tri.a} 對 ${y}＋肩膀 ${ev.tri.d}＝${y + ev.tri.d} → 被${ev.tri.rf}傳殺在三壘（記二壘安打＋出局）`; }
+    return ev;
+  }
   function chase(ev, bat, F, dir, posAt, t0, why) {   // 球沒被攔到：野手追球（落地後半徑不受上限）、再算打者能跑到幾壘
     let pick = null;
     for (let t = t0 + 0.05; t < t0 + 15 && !pick; t += 0.05) {
@@ -159,8 +170,12 @@
     if (!pick) pick = { fd: F.find(f => f.pos === 'CF'), pt: along(dir, posAt(t0 + 15)), t: t0 + 15 };
     const tr = runT(bat), base = [null, '1B', '2B', '3B'], bt = k => tr + (k - 1) * 27.43 / P.baseRun;
     let k = 1;
-    for (let kk = 2; kk <= 3; kk++) { const thr = pick.t + P.ofTrans + dist(pick.pt, BASES[base[kk]]) / pick.fd.thr; if (bt(kk) + P.margin < thr) k = kk; else break; }
-    if (rnd() < pick.fd.err * P.errK * 0.5) { k = Math.min(3, k + 1); ev.errAdd = true; }
+    { const thr = pick.t + P.ofTrans + dist(pick.pt, BASES['2B']) / pick.fd.thr; if (bt(2) + P.margin < thr) k = 2; }   // 二壘：時間賽跑
+    const behind = ev.tline.kind === 'air' && ev.phiDeg > P.triPhi && Math.min(ev.rl, ev.wall) > Math.hypot(...spot(ev.phiDeg > 22 ? 'RF' : 'CF')) + 3;   // 偏右邊、落在外野手後方
+    const line1 = ev.tline.kind === 'gb' && ev.phiDeg >= P.lineDeg;   // 沿一壘邊線穿過內野
+    if (line1) k = Math.max(k, 2);
+    if (rnd() < pick.fd.err * P.errK * 0.5) { k = Math.min(2, k + 1); ev.errAdd = true; }
+    if (k === 2 && (behind || line1)) { const rf = F.find(f => f.pos === 'RF'), a = bat.sp, d = rf.f ? rf.f.ar : 50; ev.tri = { a, d, p: pWin(a, d), rf: rf.n, why: line1 ? '沿一壘邊線穿過內野' : '落在右半邊外野手後方' }; }
     ev.res = base[k]; ev.pick = Object.assign(pick, { trun: tr });
     ev.txt = `${why}，${POSZ[pick.fd.pos]} ${pick.fd.n} 在 ${pick.t.toFixed(1)} 秒撿到球（離本壘 ${Math.hypot(...pick.pt).toFixed(0)} 公尺）→ ${['', '一壘安打', '二壘安打', '三壘安打'][k]}${ev.errAdd ? '（傳球失誤多跑一個壘）' : ''}`;
     return ev;
@@ -177,9 +192,9 @@
   }
 
   /* ---------- 畫面 ---------- */
-  const st = { team: '中信兄弟', bat: null, pit: null, swing: 'flat', last: null, log: [], sim: null, simSw: 'flat', simMode: 'pick', anim: 0 };
+  const st = { triPol: 'ai', team: '中信兄弟', bat: null, pit: null, swing: 'flat', last: null, log: [], sim: null, simSw: 'flat', simMode: 'pick', anim: 0 };
   st.bat = D.fielders.find(f => f.n === '陳傑憲') || D.fielders[0]; st.pit = D.pitchers.find(p => p.n === '徐若熙') || D.pitchers[0];
-  const RES_N = { K: '三振', BB: '四壞', HBP: '觸身', '1B': '一壘安打', '2B': '二壘安打', '3B': '三壘安打', HR: '全壘打', GO: '滾地出局', FO: '高飛接殺', LO: '平飛接殺', PO: '內野飛球接殺', E: '失誤上壘' };
+  const RES_N = { K: '三振', BB: '四壞', HBP: '觸身', '1B': '一壘安打', '2B': '二壘安打', '3B': '三壘安打', HR: '全壘打', GO: '滾地出局', FO: '高飛接殺', LO: '平飛接殺', PO: '內野飛球接殺', E: '失誤上壘', '2BX': '二壘安打（衝三壘出局）' };
   const TYPE_N = { GB: '滾地球', LD: '平飛球', FB: '高飛球', PU: '內野飛球' };
   function field(ev) {
     const W = 260, Hh = 140, sx = x => x, sy = y => -y;
@@ -217,36 +232,39 @@
   }
   function detail(ev) {
     if (!ev) return '<p class="mute">選好打者、投手、揮法，按「🎲 擲骰」。</p>';
+    const triBox = ev.tri && !ev.tri.go ? `<div style="border:1px solid #ffd95a;border-radius:10px;padding:8px;margin:8px 0"><b>🏃 ${esc(ev.tri.why)}，要衝三壘嗎？</b><br><span class="mute sm">跑壘骰：d100＋打者跑速 ${ev.tri.a} 對 d100＋右外野手 ${esc(ev.tri.rf)} 肩膀 ${ev.tri.d}（平手算出局），成功率 ${Math.round(ev.tri.p * 100)}%</span><div class="row" style="margin-top:6px"><button class="go" data-a="tri" data-v="1">衝！</button><button data-a="tri" data-v="0">停在二壘</button></div></div>` : '';
     const tag = ['1B', '2B', '3B', 'HR', 'BB', 'HBP', 'E'].includes(ev.res) ? 'ok' : 'bad';
-    let h = `<h2 class="${tag}">${RES_N[ev.res]}</h2><p>${esc(ev.txt)}</p><table class="t"><tbody>
-      <tr><td>① 投球表骰</td><td><b>${ev.R0}</b>${ev.sh ? `（技巧−控球平移 ${ev.sh > 0 ? '+' : ''}${ev.sh}）` : ''} → ${ZONE_N[ev.zone] || ev.zone}</td></tr>`;
-    if (ev.D1) h += `<tr><td>② D1 偏離骰</td><td><b>${ev.D1}</b> − 技巧差 ${ev.dc} − 基本 ${+P.c0.toFixed(1)} → 有效 ${+ev.d1e.toFixed(1)}${ev.ov ? `（溢流 +${ev.ov.toFixed(1)} 初速骰）` : ''}；偏離 ${ev.dth.toFixed(1)}° ${ev.down ? '往下' : '往上'}</td></tr>
-      <tr><td>③ D2 力道骰</td><td><b>${ev.D2}</b> + 力量差 ${ev.dp} → 初速 <b>${ev.kmh.toFixed(0)} km/h</b>（${(ev.kmh / 1.609).toFixed(0)} mph）</td></tr>
-      <tr><td>仰角</td><td><b>${ev.th.toFixed(1)}°</b>（${ev.swing === 'sky' ? '往天空揮' : '平揮'}基準 ${ev.swing === 'sky' ? P.baseSky : P.baseFlat}°${Math.abs(ev.bias) > 0.05 ? `，投手滾飛傾向 ${ev.bias > 0 ? '+' : ''}${ev.bias.toFixed(1)}°` : ''}）→ ${TYPE_N[ev.type]}</td></tr>
-      <tr><td>方向</td><td>${ev.phiDeg.toFixed(0)}°（${ev.phiDeg < -8 ? '拉向左邊' : ev.phiDeg > 8 ? '推向右邊' : '中間'}）</td></tr>`;
+    const ZN = { K: '三振', IF: '內野（角度往下）', OF: '外野（角度往上）', BB: '四壞', HBP: '觸身' };
+    let h = `<h2 class="${tag}">${RES_N[ev.res]}</h2><p>${esc(ev.txt)}</p>${triBox}<table class="t"><tbody>
+      <tr><td>① 投手骰</td><td><b>${ev.R0}</b>${ev.sh ? `（技巧−控球平移 ${ev.sh > 0 ? '+' : ''}${ev.sh}）` : ''} → ${ZN[ev.zone]}<br><span class="mute sm">投球表：三振 ${ev.tb4[0]}・內野 ${ev.tb4[1]}・外野 ${ev.tb4[2]}・四壞 ${ev.tb4[3]}</span></td></tr>`;
+    if (ev.D2) h += `<tr><td>② 角度骰</td><td><b>${ev.D2}</b> ${ev.dc >= 0 ? '+' : '−'} 技巧差 ${Math.abs(ev.dc)}${P.aOff ? ` ${P.aOff > 0 ? '+' : '−'} ${Math.abs(P.aOff)}` : ''} = ${ev.A} → 偏離 ${ev.dev.toFixed(1)}°${ev.ov ? `，多出 ${ev.ov.toFixed(0)} 點加到力量骰` : ''}</td></tr>
+      <tr><td>仰角</td><td>${ev.swing === 'sky' ? '強振' : '平揮'} ${ev.base}° ${ev.zone === 'IF' ? '−' : '+'} ${ev.dev.toFixed(1)}° = <b>${ev.th.toFixed(1)}°</b> → ${TYPE_N[ev.type]}</td></tr>
+      <tr><td>③ 力量骰</td><td><b>${ev.D3}</b> ${ev.dp >= 0 ? '+' : '−'} 力量差 ${Math.abs(ev.dp)}${ev.ov ? ` + ${ev.ov.toFixed(0)}` : ''} = ${ev.W.toFixed(0)} → 初速 <b>${ev.kmh.toFixed(0)} km/h</b>（${(ev.kmh / 1.609).toFixed(0)} mph）${ev.dev > 0.5 && P.mishit ? `<br><span class="mute sm">偏離 ${ev.dev.toFixed(1)}° 切到球皮 −${(P.mishit * ev.dev).toFixed(0)}${ev.swing === 'sky' ? `，強振 +${P.pwEV}` : ''}</span>` : ev.swing === 'sky' ? `<br><span class="mute sm">強振 +${P.pwEV}</span>` : ''}</td></tr>
+      <tr><td>方向</td><td>${ev.phiDeg.toFixed(0)}°（${ev.phiDeg < -8 ? '左邊' : ev.phiDeg > 8 ? '右邊' : '中間'}）</td></tr>`;
     return h + '</tbody></table>';
   }
   function simTable(S) {
     if (!S) return '';
-    const n = S.PA, ab = n - S.BB - S.HBP, h = S['1B'] + S['2B'] + S['3B'] + S.HR, tb = S['1B'] + 2 * S['2B'] + 3 * S['3B'] + 4 * S.HR, bip = ab - S.K - S.HR, outs = ab - h;
+    const n = S.PA, ab = n - S.BB - S.HBP, d2 = S['2B'] + S['2BX'], h = S['1B'] + d2 + S['3B'] + S.HR, tb = S['1B'] + 2 * d2 + 3 * S['3B'] + 4 * S.HR, bip = ab - S.K - S.HR, outs = ab - h + S['2BX'];
     const pc = x => (x * 100 / n).toFixed(1) + '%', f3 = x => x.toFixed(3).replace(/^0/, '');
     const rc = (h + S.BB + S.HBP + S.E) * (tb) / Math.max(1, ab + S.BB + S.HBP), r9 = rc / Math.max(1, outs) * 27;
     const bb = S.GB + S.LD + S.FB + S.PU;
     return `<table class="t"><tbody>
       <tr><td>打席</td><td>${n}</td><td>打擊率</td><td><b>${f3(h / ab)}</b></td><td>上壘率</td><td>${f3((h + S.BB + S.HBP) / n)}</td><td>長打率</td><td>${f3(tb / ab)}</td></tr>
       <tr><td>三振</td><td>${pc(S.K)}</td><td>四壞</td><td>${pc(S.BB)}</td><td>全壘打</td><td>${pc(S.HR)}</td><td>場內打擊率 BABIP</td><td>${f3((h - S.HR) / Math.max(1, bip))}</td></tr>
-      <tr><td>一安／二安／三安</td><td colspan="3">${S['1B']}／${S['2B']}／${S['3B']}（內野安打 ${S.IFH}）</td><td>失誤</td><td>${S.E}</td><td>平均初速</td><td>${(S.ev / Math.max(1, bb)).toFixed(0)} km/h</td></tr>
+      <tr><td>一安／二安／三安</td><td colspan="3">${S['1B']}／${d2}／${S['3B']}（內野安打 ${S.IFH}；可以衝三壘 ${S.triCh} 次、衝了 ${S.triGo} 次、三壘出局 ${S['2BX']}）</td><td>失誤</td><td>${S.E}</td><td>平均初速</td><td>${(S.ev / Math.max(1, bb)).toFixed(0)} km/h</td></tr>
       <tr><td>滾地／平飛／高飛／內野飛</td><td colspan="5">${(S.GB * 100 / bb).toFixed(0)}%／${(S.LD * 100 / bb).toFixed(0)}%／${(S.FB * 100 / bb).toFixed(0)}%／${(S.PU * 100 / bb).toFixed(0)}%</td><td>估計每 9 局得分</td><td><b>${r9.toFixed(1)}</b></td></tr>
     </tbody></table><p class="mute sm">參考（2024 大聯盟）：打擊率 .243、上壘率 .312、長打率 .399、三振 22.6%、四壞 8.2%、全壘打 2.9%、BABIP .291、滾地 43%／平飛 21%／高飛 26%／內野飛 10%、平均初速 143 km/h。現行野球司令每隊每場約 8 分（打擊環境比真實高）。</p>`;
   }
   function runSim(n) {
-    const S = { PA: 0, K: 0, BB: 0, HBP: 0, '1B': 0, '2B': 0, '3B': 0, HR: 0, GO: 0, FO: 0, LO: 0, PO: 0, E: 0, IFH: 0, GB: 0, LD: 0, FB: 0, PU: 0, ev: 0 };
+    const S = { PA: 0, K: 0, BB: 0, HBP: 0, '1B': 0, '2B': 0, '2BX': 0, '3B': 0, HR: 0, GO: 0, FO: 0, LO: 0, PO: 0, E: 0, IFH: 0, triCh: 0, triGo: 0, GB: 0, LD: 0, FB: 0, PU: 0, ev: 0 };
     const teams = Object.keys(D.teams), defs = teams.map(defense), Fs = D.fielders.filter(f => f.pos[0] !== 'C' || true), Ps = D.pitchers;
     for (let i = 0; i < n; i++) {
       let b = st.bat, p = st.pit, d = st.def;
       if (st.simMode === 'lg') { b = Fs[Math.floor(rnd() * Fs.length)]; p = Ps[Math.floor(rnd() * Ps.length)]; d = defs[Math.floor(rnd() * defs.length)]; }
       const sw = st.simSw === 'mix' ? (rnd() < 0.5 ? 'sky' : 'flat') : st.simSw;
-      const e = pa(b, p, d, sw); S.PA++; S[e.res]++; if (e.ifh) S.IFH++; if (e.type) { S[e.type]++; S.ev += e.kmh; }
+      const e = pa(b, p, d, sw); if (e.tri && (st.triPol === 'all' || (st.triPol === 'ai' && e.tri.p >= P.triAI))) triRun(e); if (e.tri) { S.triCh++; if (e.tri.go) S.triGo++; }
+      S.PA++; S[e.res]++; if (e.ifh) S.IFH++; if (e.type) { S[e.type]++; S.ev += e.kmh; }
     }
     return S;
   }
@@ -259,27 +277,28 @@
     const byTm = (a, b) => a.tm.localeCompare(b.tm) || a.n.localeCompare(b.n);
     $('#app').innerHTML = `
     <h1>🧪 物理擊球實驗室 <span class="mute sm">測試版・還沒接進正式比賽</span></h1>
-    <p class="mute">依「雙百面骰 2d100 棒球物理模擬系統」規格書：D1 決定仰角偏離、D2 決定初速、方向由投手的投球表守位區決定，野手防守圓隨時間擴張。投手的控球、球威會分別扣在 D1、D2；野手的守備範圍、跑速、肩膀、失誤值會影響防守圓和傳球。目前只模擬壘上無人的單一打席。</p>
+    <p class="mute">三顆骰子：① 投手骰（投球表只分三振／內野／外野／四壞，內野＝角度往下、外野＝角度往上）② 角度骰（100 沒有偏離、0 偏 30°，加技巧−控球）③ 力量骰（決定初速，加力量−球威）。方向隨機、中間多兩邊少。野手防守圓隨時間擴張，受守備範圍、跑速、肩膀、失誤值影響。目前只模擬壘上無人的單一打席。</p>
     <div class="card"><div class="row">
       <label>打者 ${sel('bat', D.fielders.slice().sort(byTm), st.bat, f => `${f.tm} ${f.n}（技 ${f.sk} 力 ${f.pw} 速 ${f.sp}）`)}</label>
       <label>投手 ${sel('pit', D.pitchers.slice().sort(byTm), st.pit, p => `${p.tm} ${p.n}（控 ${p.ctl} 威 ${p.vel}）`)}</label>
       <label>守備球隊 <select id="team">${Object.keys(D.teams).map(t => `<option ${t === st.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     </div>
     <p class="mute sm">守備：${Object.entries(st.def).map(([k, f]) => `${POSZ[k]} ${esc(f.n)}（範圍 ${f.hi - f.lo}・速 ${f.sp}・肩 ${f.ar}）`).join('、')}</p>
-    <div class="row"><b>這個打席：</b><button class="${st.swing === 'flat' ? 'go' : ''}" data-a="sw" data-v="flat">➖ 平揮（基準 ${P.baseFlat}°）</button><button class="${st.swing === 'sky' ? 'go' : ''}" data-a="sw" data-v="sky">↗️ 往天空揮（基準 ${P.baseSky}°，偏離 ×${P.skyMul}、初速 −${P.skyEV}）</button>
+    <div class="row"><b>這個打席：</b><button class="${st.swing === 'flat' ? 'go' : ''}" data-a="sw" data-v="flat">➖ 平揮（基準 ${P.baseFlat}°）</button><button class="${st.swing === 'sky' ? 'go' : ''}" data-a="sw" data-v="sky">💥 強振（基準 ${P.baseSky}°、初速 +${P.pwEV}；三振較多、較容易打偏）</button>
       <button class="go big" data-a="roll">🎲 擲骰</button></div></div>
     <div class="grid2"><div>${field(st.last)}${side(st.last)}</div><div class="card">${detail(st.last)}</div></div>
-    <div class="card"><h3>最近的打席</h3>${st.log.length ? `<table class="t"><tbody>${st.log.slice(0, 12).map(e => `<tr><td>${e.swing === 'sky' ? '↗️' : '➖'}</td><td>${esc(e.bat)}</td><td>${RES_N[e.res]}</td><td class="mute">${e.kmh ? `${e.kmh.toFixed(0)} km/h・${e.th.toFixed(0)}°・${TYPE_N[e.type]}` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">還沒有。</p>'}</div>
+    <div class="card"><h3>最近的打席</h3>${st.log.length ? `<table class="t"><tbody>${st.log.slice(0, 12).map(e => `<tr><td>${e.swing === 'sky' ? '💥' : '➖'}</td><td>${esc(e.bat)}</td><td>${RES_N[e.res]}</td><td class="mute">${e.kmh ? `${e.kmh.toFixed(0)} km/h・${e.th.toFixed(0)}°・${TYPE_N[e.type]}` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">還沒有。</p>'}</div>
     <div class="card"><h3>📊 大量模擬</h3><div class="row">
       <label>對象 <select id="simMode"><option value="pick" ${st.simMode === 'pick' ? 'selected' : ''}>上面選的打者 vs 投手 vs 守備</option><option value="lg" ${st.simMode === 'lg' ? 'selected' : ''}>全聯盟隨機（平均水準）</option></select></label>
-      <label>揮法 <select id="simSw"><option value="flat" ${st.simSw === 'flat' ? 'selected' : ''}>全部平揮</option><option value="sky" ${st.simSw === 'sky' ? 'selected' : ''}>全部往天空揮</option><option value="mix" ${st.simSw === 'mix' ? 'selected' : ''}>各一半</option></select></label>
-      <button class="go" data-a="sim" data-v="20000">跑 2 萬個打席</button></div>${simTable(st.sim)}</div>
+      <label>揮法 <select id="simSw"><option value="flat" ${st.simSw === 'flat' ? 'selected' : ''}>全部平揮</option><option value="sky" ${st.simSw === 'sky' ? 'selected' : ''}>全部強振</option><option value="mix" ${st.simSw === 'mix' ? 'selected' : ''}>各一半</option></select></label>
+      <label>可以衝三壘時 <select id="triPol"><option value="ai" ${st.triPol === 'ai' ? 'selected' : ''}>電腦判斷（成功率 ${Math.round(P.triAI * 100)}% 以上才衝）</option><option value="all" ${st.triPol === 'all' ? 'selected' : ''}>一律衝</option><option value="none" ${st.triPol === 'none' ? 'selected' : ''}>一律不衝</option></select></label><button class="go" data-a="sim" data-v="20000">跑 2 萬個打席</button></div>${simTable(st.sim)}</div>
     <div class="card"><h3>⚙️ 參數</h3><p class="mute sm">改了會馬上存起來，擲骰和模擬都用新的參數。</p><div class="params">${paramsHTML()}</div><button data-a="reset">恢復預設值</button></div>`;
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, v = b.dataset.v;
     if (a === 'sw') { st.swing = v; render(); }
     if (a === 'roll') { st.last = pa(st.bat, st.pit, st.def, st.swing); st.log.unshift(st.last); render(); }
+    if (a === 'tri' && st.last && st.last.tri && !st.last.tri.go) { if (v === '1') triRun(st.last); else { st.last.tri.go = true; st.last.txt += '。停在二壘。'; } render(); }
     if (a === 'sim') { b.disabled = true; b.textContent = '模擬中…'; setTimeout(() => { st.sim = runSim(+v); render(); }, 30); }
     if (a === 'reset') { P = Object.assign({}, PDEF); saveP(); render(); }
   });
@@ -290,6 +309,7 @@
     else if (t.id === 'team') st.team = t.value;
     else if (t.id === 'simMode') st.simMode = t.value;
     else if (t.id === 'simSw') st.simSw = t.value;
+    else if (t.id === 'triPol') st.triPol = t.value;
     else if (t.dataset.p) { const v = parseFloat(t.value); if (isFinite(v)) { P[t.dataset.p] = v; saveP(); } return; }
     else return;
     render();
