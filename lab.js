@@ -20,7 +20,7 @@
     evLo: 100, evHi: 177, evCap: 185, mishit: 0.79, sprSd: 26, pull: 5,
     drag: 0.73, wallL: 100, wallC: 122, hang: 1.0, gbFac: 0.74, gbDec: 3.2, rollK: 0.44, rollDec: 6,
     ofDeep: 0.95, reach: 1.2, react: 0.88, vrun: 7, rmaxIF: 18.4, rmaxOF: 42, rmaxC: 9.5, rmaxP: 5, jump: 2.45,
-    triPhi: 8, lineDeg: 32, triAI: 0.62, tTrans: 0.58, ofTrans: 0.65, chaseK: 0.78, thrLo: 26, thrHi: 39, runFast: 3.85, runSlow: 4.75, baseRun: 7.2, margin: 0.25, errK: 0.01,
+    triPhi: 8, lineDeg: 32, triAI: 0.62, tTrans: 0.58, ofTrans: 0.65, chaseK: 0.78, thrLo: 24, thrHi: 42, runFast: 3.85, runSlow: 4.75, bsLo: 6.4, bsHi: 7.85, margin: 0.25, errK: 0.01,
     ofIn: 0.88, ofBack: 1.07, tagBase: 65, tagK: 2, tagCome: 10, tagStretch: 8, tagAI: 0.7,
     infIn: 0.85, adv2H: 45, adv13: 45, adv1H: 60, advK: 2, advTwo: 12, leadOff: 3.5, dpPivot: 0.55, skyAI: 5,
     mvFree: 3, mvK: 0.025, revK: 0.5, skillCut: 1, mvErr: 0.05,
@@ -33,7 +33,7 @@
     ['方向', [['sprSd', '左右分布寬度（標準差°）', 8, 40, 1], ['pull', '往拉打方向偏°', 0, 15, 1]]],
     ['飛行與滾動', [['drag', '空氣阻力（飛距倍率）', 0.5, 1, 0.01], ['wallL', '兩翼全壘打牆 m', 85, 115, 1], ['wallC', '中外野全壘打牆 m', 100, 135, 1], ['hang', '滯空時間倍率', 0.7, 1.3, 0.01], ['gbFac', '滾地球速度倍率', 0.5, 1, 0.01], ['gbDec', '滾地球減速 m/s²', 0, 8, 0.1], ['rollK', '落地後滾動倍率', 0.2, 0.8, 0.01], ['rollDec', '落地後減速 m/s²', 1, 12, 0.5]]],
     ['守備', [['ofDeep', '外野站位深度倍率', 0.8, 1.25, 0.01], ['reach', '靜態撲接半徑 m', 0.5, 4, 0.05], ['react', '反應時間 s', 0.1, 1.2, 0.01], ['vrun', '野手跑速 m/s', 4, 9, 0.1], ['rmaxIF', '內野最大半徑', 6, 25, 0.5], ['rmaxOF', '外野最大半徑', 10, 50, 0.5], ['rmaxC', '捕手最大半徑', 3, 15, 0.5], ['rmaxP', '投手最大半徑', 1, 8, 0.2], ['jump', '跳接高度 m', 1.5, 3.5, 0.05], ['errK', '每點失誤值的失誤率（正式比賽＝1%）', 0, 0.03, 0.001]]],
-    ['傳球與跑壘', [['tTrans', '內野撿球到出手 s', 0.2, 1.2, 0.02], ['ofTrans', '外野追到球到傳出 s', 0.3, 2, 0.05], ['chaseK', '落地後追球速度倍率', 0.5, 1.2, 0.01], ['thrLo', '傳球速度（肩膀最差）m/s', 18, 35, 0.5], ['thrHi', '傳球速度（肩膀最好）m/s', 28, 45, 0.5], ['runFast', '最快跑到一壘 s', 3.4, 4.3, 0.05], ['runSlow', '最慢跑到一壘 s', 4.2, 5.3, 0.05], ['baseRun', '壘間跑速 m/s', 6, 9, 0.1], ['margin', '跑二壘要提前 s', 0, 1, 0.05]]],
+    ['傳球與跑壘', [['tTrans', '內野撿球到出手 s', 0.2, 1.2, 0.02], ['ofTrans', '外野追到球到傳出 s', 0.3, 2, 0.05], ['chaseK', '落地後追球速度倍率', 0.5, 1.2, 0.01], ['thrLo', '傳球速度（肩膀最差）m/s', 18, 35, 0.5], ['thrHi', '傳球速度（肩膀最好）m/s', 28, 45, 0.5], ['runFast', '最快跑到一壘 s', 3.4, 4.3, 0.05], ['runSlow', '最慢跑到一壘 s', 4.2, 5.3, 0.05], ['bsLo', '壘間跑速（跑速 20）m/s', 5, 8, 0.05], ['bsHi', '壘間跑速（跑速 80）m/s', 6, 9.5, 0.05], ['margin', '跑二壘要提前 s', 0, 1, 0.05]]],
     ['外野守位與高飛犧牲打', [['ofIn', '外野前進：站位倍率', 0.75, 1, 0.01], ['ofBack', '外野後退：站位倍率', 1, 1.2, 0.01], ['tagBase', '接殺點離目標壘幾公尺＝不加減', 50, 100, 1], ['tagK', '每多（少）1 公尺跑者 +（−）', 0, 2, 0.05], ['tagCome', '往前衝著接、順勢傳球最多 +', 0, 25, 1], ['tagStretch', '勉強接到（用掉 85% 以上範圍）傳球 −', 0, 25, 1], ['tagAI', '電腦成功率多少以上才跑', 0, 1, 0.01]]],
     ['安打進壘、雙殺、內野前進', [['adv2H', '二壘跑者回本壘（一安）：撿球點離本壘幾公尺＝不加減', 20, 80, 1], ['adv13', '一壘跑者衝三壘（一安）：撿球點離三壘幾公尺＝不加減', 20, 80, 1], ['adv1H', '一壘跑者回本壘（二安）：撿球點離本壘幾公尺＝不加減', 30, 100, 1], ['advK', '每多（少）1 公尺跑者 +（−）', 0, 4, 0.1], ['advTwo', '兩出局（擊球就起跑）跑者 +', 0, 30, 1], ['leadOff', '壘上跑者離壘 m', 0, 6, 0.1], ['dpPivot', '雙殺轉傳 s', 0.2, 1.2, 0.05], ['infIn', '內野前進：站位倍率', 0.7, 1, 0.01], ['skyAI', '電腦強振：力量比技巧高幾點以上', -20, 30, 1]]],
     ['內野移動後傳球', [['mvFree', '移動幾公尺內不影響', 0, 10, 0.5], ['mvK', '每多移動 1 公尺，出手慢幾秒', 0, 0.1, 0.005], ['revK', '逆向傳球（往左移動後往右傳）最多慢幾秒', 0, 1, 0.02], ['skillCut', '守備範圍 85 可以減免的比例（範圍 55 不減免）', 0, 1, 0.05], ['mvErr', '每慢 1 秒，傳球失誤率增加', 0, 0.3, 0.01]]],
@@ -86,6 +86,7 @@
     return { pos, n: f.n, scale, vrun, thr, rmax, err: errOf(f) + (off ? 1 : 0), f };
   }
   const R = (fd, t, nolim) => { const r = (P.reach + fd.vrun * Math.max(0, t - P.react - (fd.ra || 0))) * fd.scale; return nolim ? r : Math.min(fd.rmax, r); };
+  const bs = r => P.bsLo + (P.bsHi - P.bsLo) * Math.max(0, Math.min(1, ((r && r.sp != null ? r.sp : 50) - 20) / 60));   // 壘間跑速 m/s（看跑速）
   const runT = b => P.runSlow - (P.runSlow - P.runFast) * Math.max(0, Math.min(1, (b.sp - 20) / 60)) - (b.b === 'L' ? 0.08 : 0);
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -121,7 +122,7 @@
     const nm = BN[g.ti];
     ev.txt += `。${BN[g.fi]}跑者 ${g.rn} ${g.kind === 'tag' ? '回壘起跑' : ''}衝${nm}！跑壘骰 ${x}＋${g.a}＝${x + g.a} 對 ${y}＋${g.d}＝${y + g.d} → ${g.safe ? (g.ti === 4 ? '回到本壘得分！' : '安全上三壘') : `被${POSZ[g.fdp]}傳殺在${nm}`}`;
     const tc = g.kind === 'tag' ? ev.pick.t : 0.15, t0 = ev.pick.t + P.ofTrans * (g.kind === 'tag' ? 0.8 : 1);
-    let rArr = tc + (g.ti - g.fi) * LEG / P.baseRun - (g.kind === 'adv' ? P.leadOff / P.baseRun : 0), bArr = t0 + g.dT / ev.pick.fd.thr;
+    const vr = bs({ sp: g.sp }); let rArr = tc + (g.ti - g.fi) * LEG / vr - (g.kind === 'adv' ? P.leadOff / vr : 0), bArr = t0 + g.dT / ev.pick.fd.thr;
     if (g.safe && bArr <= rArr) bArr = rArr + 0.35; if (!g.safe && bArr >= rArr - 0.2) rArr = bArr + 0.35;
     g.an = { tc, rArr, t0, bArr }; ev.thrs = [{ from: ev.pick.pt, to: g.to, t0, t1: bArr }];
     settle(ev);
@@ -134,7 +135,7 @@
     const trB = ev.pick && ev.pick.trun || runT(ev.batObj);
     const go = (i, to, o) => {
       o = o || {}; const r = B[i]; if (!r) return;
-      const t0 = i === 0 ? 0 : o.t0 != null ? o.t0 : 0.15, t1 = o.t1 != null ? o.t1 : i === 0 ? trB + Math.max(0, to - 1) * LEG / P.baseRun : t0 + (to - i) * LEG / P.baseRun;
+      const t0 = i === 0 ? 0 : o.t0 != null ? o.t0 : 0.15, t1 = o.t1 != null ? o.t1 : i === 0 ? trB + Math.max(0, to - 1) * LEG / bs(r) : t0 + (to - i) * LEG / bs(r);
       mv.push({ from: i, to, out: !!o.out, t0, t1, stop: o.stop }); B[i] = null;
       if (o.out) outs++; else if (to >= 4) runs++; else nb[to] = r;
     };
@@ -163,12 +164,12 @@
       stay(1); stay(2); stay(3);
     }
     else if (res === 'GO') {
-      const pk = ev.pick, fd = pk.fd, aT = (P.thrLo + P.thrHi) / 2, rT = 0.15 + (LEG - P.leadOff) / P.baseRun - (ev.bunt && ev.bunt.kind === 'sac' ? P.sacHead : 0);
+      const pk = ev.pick, fd = pk.fd, aT = (P.thrLo + P.thrHi) / 2, rTo = r => 0.15 + (LEG - P.leadOff) / bs(r) - (ev.bunt && ev.bunt.kind === 'sac' ? P.sacHead : 0), rT1 = rTo(B[1]), rT3h = rTo(B[3]);
       const tx = to => { const d = dist(pk.pt, BASES[to]); if ((to === '2B' && ['2B', 'SS'].includes(fd.pos) && d < 6) || (to === '3B' && fd.pos === '3B' && d < 6) || (to === '1B' && fd.pos === '1B')) return pk.t + d / fd.vrun; return pk.t + P.tTrans + thrPen(fd, pk.pt, to).pen + d / fd.thr; };
       const dpTo1 = (tA, from) => { const t1 = tA + P.dpPivot + (ev.bunt ? P.buntPivot : 0) + LEG / aT; if (outs < 3 && t1 < trB) { ev.thrs.push({ from, to: '1B', t0: tA + P.dpPivot, t1 }); go(0, 1, { out: true }); dp = true; return true; } go(0, 1); return false; };
       const std = () => {
         if (B[1]) {
-          const t2 = tx('2B');
+          const t2 = tx('2B'), rT = rT1;
           if (t2 < rT) {
             ev.thrs = [{ from: pk.pt, to: '2B', t0: pk.t + P.tTrans, t1: t2 }]; go(1, 2, { out: true, t1: t2 });
             if (dpTo1(t2, BASES['2B'])) notes.push(`雙殺！二壘封殺（${t2.toFixed(2)} 秒，跑者要 ${rT.toFixed(2)} 秒）再轉傳一壘`); else notes.push('二壘封殺，打者跑太快沒有雙殺，上一壘（野手選擇）');
@@ -181,7 +182,7 @@
       };
       if (o0 >= 2) { go(0, 1, { out: true }); stay(1); stay(2); stay(3); }
       else if ((sit.inf === 'in' || sq) && B[3]) {
-        const tH = tx('H'), forced = B[1] && B[2], rT3 = sq ? rT - P.sqHead : rT;
+        const tH = tx('H'), forced = B[1] && B[2], rT3 = sq ? rT3h - P.sqHead : rT3h;
         if (tH < rT3) {
           ev.thrs = [{ from: pk.pt, to: 'H', t0: pk.t + P.tTrans, t1: tH }]; go(3, 4, { out: true, t1: tH });
           if (B[1]) { if (B[2]) go(2, 3); go(1, 2); } stay(2);
@@ -350,7 +351,7 @@
       for (const fd of F) { if (fd.pos === 'P' || fd.pos === 'C') continue; if (dist(fd.at, pt) <= R(fd, t, true) * P.chaseK) { if (!pick || t < pick.t) pick = { fd, pt, t }; } }
     }
     if (!pick) pick = { fd: F.find(f => f.pos === 'CF'), pt: along(dir, posAt(t0 + 15)), t: t0 + 15 };
-    const tr = runT(bat), base = [null, '1B', '2B', '3B'], bt = k => tr + (k - 1) * 27.43 / P.baseRun;
+    const tr = runT(bat), base = [null, '1B', '2B', '3B'], bt = k => tr + (k - 1) * 27.43 / bs(bat);
     let k = 1;
     { const thr = pick.t + P.ofTrans + dist(pick.pt, BASES['2B']) / pick.fd.thr; if (bt(2) + P.margin < thr) k = 2; }   // 二壘：時間賽跑
     const behind = ev.tline.kind === 'air' && ev.phiDeg > P.triPhi && Math.min(ev.rl, ev.wall) > Math.hypot(...spot(ev.phiDeg > 22 ? 'RF' : 'CF')) + 3;   // 偏右邊、落在外野手後方

@@ -2520,7 +2520,15 @@ function betSimPvp(tplJSON, X, Y, seed, n) {
   for (let i = 0; i < n; i++) { L.rng = (seed + 1 + i * 7919) | 0 || 1; const s = buildGame(L, { a: 0, h: 1, kind: 'reg' }); s.season.pvp = true; R.push(betStat(simGame(s))); }
   return { mk: betMarkets(R, [X.name, Y.name]), prev };
 }
-function betPlayPvp(tplJSON, X, Y, seed) { const R0 = pvpSetup(tplJSON, X, Y, seed); simGame(R0.s); const s = R0.s; return Object.assign(betStat(s), { line: s.line.slice(0, 2).map(a => a.slice()), news: E.news(s).head }); }
+function betPlayPvp(tplJSON, X, Y, seed, wantBox) {
+  const R0 = pvpSetup(tplJSON, X, Y, seed); simGame(R0.s); const s = R0.s, r = Object.assign(betStat(s), { line: s.line.slice(0, 2).map(a => a.slice()), news: E.news(s).head });
+  if (wantBox) {   // 台灣霸主挑戰：每場的個人投打紀錄（精簡）
+    const d = E.decisions(s) || {};
+    r.box = [0, 1].map(t => ({ b: Object.entries(s.box.bat[t] || {}).map(([id, x]) => [id.replace(/^[ab]~/, ''), x.ab, x.h, x.hr, x.rbi, x.bb, x.k, x.r, x.sb || 0]),
+      p: Object.entries(s.box.pit[t] || {}).map(([id, x]) => [id.replace(/^[ab]~/, ''), x.outs, x.h, x.r, x.er, x.bb, x.k, d.w === id ? 1 : 0, d.sv === id ? 1 : 0]) }));
+  }
+  return r;
+}
 function pvpMatch(tplJSON, X, Y, seed, prep, diff) {   // prep：世界 12 強用來換規則（PVP 不傳）
   const R = pvpSetup(tplJSON, X, Y, seed, null, diff); if (prep) prep(R);
   simGame(R.s);

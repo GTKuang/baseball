@@ -194,6 +194,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/16', '台灣霸主挑戰每天的結果新增「打擊前 10 名」（打擊率、全壘打、打點、安打、盜壘）和「投手前 10 名」（防禦率、三振、勝投、救援）；點球隊名稱 👁 可以看那一隊報名當下的打線、輪值和每位球員能力。先發投手改成照輪值輪流先發（以前王牌每場都投）'],
   ['2026/12/15', '賭場（季賽、PVP）改成挑實力最接近的比賽開盤：先快速模擬估勝率，選最接近五五波的那場，不再出現一面倒、太好猜的盤口'],
   ['2026/12/15', '季賽新增第四段難度「煉獄」（比地獄更難，開新賽季時選，或在「球隊管理 → 難度與戰術」隨時切換）：電腦隊比賽收入 ×2、薪資上限可超過稅線 20%、更積極補強、練球進步較快；你的比賽收入打 6 折、豪華稅稅線打 85 折、硬上限只有稅線 1.3 倍、訓練較難、特訓有 30% 失敗、球員老化提早 2 歲且機率 ×1.5'],
   ['2026/12/15', '季賽教練從 32 位增加到 71 位（夢幻台灣大聯盟 12 隊之前一下就被搶光）：打擊、守備、跑壘、投手、體能教練每一類都至少 12 位，已經聘的教練不受影響'],
@@ -1116,6 +1117,40 @@ async function hbLoad(join) {
   } catch (e) { G.hb = { busy: false, err: '連不上後台，請稍後再試', d: G.hb && G.hb.d }; }
   render();
 }
+async function hbTeam(v) {   // 點球隊名稱：下載那一隊當天的陣容（一天一個小檔案，點了才抓）
+  const [day, key] = String(v).split('|'), au = hbAuth(); if (!au) return;
+  G.hbT = G.hbT || {}; const ck = day + '|' + key;
+  if (G.hbOpen === ck) { G.hbOpen = null; render(); return; }
+  G.hbOpen = ck; if (G.hbT[ck]) { render(); return; }
+  G.hbT[ck] = { busy: true }; render();
+  try { const d = await hbCall({ a: 'hbteam', name: au.name, pw: au.pw, day, key }); G.hbT[ck] = d.ok ? { t: d.team } : { err: d.err || '讀取失敗' }; }
+  catch (e) { G.hbT[ck] = { err: '連不上後台，請稍後再試' }; }
+  render();
+}
+function hbTeamHTML(day) {
+  if (!G.hbOpen || !G.hbOpen.startsWith(day + '|')) return '';
+  const x = (G.hbT || {})[G.hbOpen] || {};
+  if (x.busy) return '<div class="card"><p>讀取陣容中…</p></div>';
+  if (x.err) return `<div class="card notice"><p>${esc(x.err)}</p></div>`;
+  const t = x.t; if (!t) return '';
+  const F = t.pl.filter(p => p[0] === 'F'), P = t.pl.filter(p => p[0] === 'P');
+  return `<div class="card" style="margin-top:8px"><h3 style="margin:0 0 6px">👁 ${esc(t.name)} <span class="mute sm">${esc(t.acct || '')}・${esc(t.lg || '')} 第 ${t.y} 季・報名當下的陣容</span></h3>
+    ${t.order && t.order.length ? `<p class="sm"><b>打線：</b>${t.order.map((o, i) => `${i + 1}. ${esc(o[0])}${o[1] ? `（${esc(o[1])}）` : ''}`).join('、')}</p>` : ''}
+    ${t.rot && t.rot.length ? `<p class="sm"><b>先發輪值：</b>${t.rot.map(esc).join('、')}</p>` : ''}
+    <div style="display:flex;flex-wrap:wrap;gap:12px"><div class="scroll" style="flex:1;min-width:300px"><table class="t sm"><thead><tr><th class="l">野手</th><th class="l">守位</th><th>技巧</th><th>力量</th><th>速度</th><th>肩力</th><th>守備範圍</th><th>年齡</th></tr></thead><tbody>
+      ${F.map(p => `<tr><td class="l">${esc(p[1])}</td><td class="l">${esc(p[2])}</td><td>${p[3]}</td><td>${p[4]}</td><td>${p[5]}</td><td>${p[6]}</td><td>${p[7]}</td><td>${p[8]}</td></tr>`).join('')}</tbody></table></div>
+    <div class="scroll" style="flex:1;min-width:240px"><table class="t sm"><thead><tr><th class="l">投手</th><th>控球</th><th>球威</th><th>體力</th><th>年齡</th></tr></thead><tbody>
+      ${P.map(p => `<tr><td class="l">${esc(p[1])}</td><td>${p[2]}</td><td>${p[3]}</td><td>${Math.round(p[4])}</td><td>${p[5]}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+}
+function hbLeadHTML(R, me) {   // 霸主挑戰當天的投打前 10 名
+  const D = R.lead; if (!D) return '';
+  const my = me ? me.name : null;
+  const tb = (title, arr) => `<div style="min-width:0"><b>${title}</b>${arr && arr.length ? `<table class="t sm" style="margin-top:4px;width:100%"><tbody>${arr.map((r, i) => `<tr class="${r[1] === my ? 'sel' : ''}"><td>${i + 1}</td><td class="l">${esc(r[0])}<div class="mute" style="font-size:.85em">${esc(r[1])}</div></td><td><b>${esc(r[2])}</b>${r[3] ? `<div class="mute" style="font-size:.85em">${esc(r[3])}</div>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="mute sm">沒有符合的球員</p>'}</div>`, grid = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px';
+  return `<details style="margin-top:8px"><summary><b>📊 打擊前 10 名</b></summary><p class="mute sm">打擊率要有 ${Math.round(D.gp * 2.5)} 打席（每隊 ${D.gp} 場 × 2.5）</p><div style="${grid}">
+      ${tb('打擊率', D.avg)}${tb('全壘打', D.hr)}${tb('打點', D.rbi)}${tb('安打', D.h)}${tb('盜壘', D.sb)}</div></details>
+    <details style="margin-top:6px"><summary><b>⚾ 投手前 10 名</b></summary><p class="mute sm">防禦率要投 ${D.gp} 局（每隊 ${D.gp} 場 × 1 局）</p><div style="${grid}">
+      ${tb('防禦率', D.era)}${tb('三振', D.k)}${tb('勝投', D.w)}${tb('救援', D.sv)}</div></details>`;
+}
 function vSHb() {
   const L = G.L, au = hbAuth(), H = G.hb || {}, d = H.d;
   const intro = `<div class="card"><h2>🏆 台灣霸主挑戰</h2><p class="mute">每天可以報名一次，把你季賽球隊<b>報名當下</b>的名單、能力、打線、輪值帶去跟其他玩家的季賽球隊比（之後陣容有變要重新上傳）（只是複製一份，不影響你的季賽，體力都當作全滿）。<br>
@@ -1132,8 +1167,8 @@ function vSHb() {
     ${d.list.length ? `<p class="mute sm" style="margin:8px 0 0">已報名：${d.list.map(x => `${esc(x.name)}（${esc(x.acct)}）`).join('、')}</p>` : ''}</div>`;
   const res = (d.results || []).map((R, k) => { const me = R.rows.find(x => x.key === d.key);
     return `<details ${k === 0 ? 'open' : ''} class="card"><summary><b>${esc(R.day)}</b>：${R.n} 隊、${R.games} 場・冠軍 ${esc(R.rows[0] ? R.rows[0].name : '—')}${me ? `・你第 ${me.rank} 名（+${me.prize} 萬）` : ''}</summary>
-      <div class="scroll"><table class="t"><thead><tr><th>#</th><th class="l">球隊</th><th class="l">帳號</th><th>勝</th><th>敗</th><th>得分</th><th>失分</th><th>獎金</th></tr></thead><tbody>${R.rows.map(r => `<tr class="${r.key === d.key ? 'sel' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td class="l">${esc(r.name)} <span class="mute sm">${esc(r.lg)} 第 ${r.y} 季</span></td><td class="l">${esc(r.acct)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.rs}</td><td>${r.ra}</td><td>${r.prize} 萬</td></tr>`).join('')}</tbody></table></div>
-      ${R.big ? `<p class="mute sm">最多分的一場：${esc(R.big.a)} ${R.big.sc[0]} : ${R.big.sc[1]} ${esc(R.big.h)}</p>` : ''}</details>`; }).join('');
+      <div class="scroll"><table class="t"><thead><tr><th>#</th><th class="l">球隊</th><th class="l">帳號</th><th>勝</th><th>敗</th><th>得分</th><th>失分</th><th>獎金</th></tr></thead><tbody>${R.rows.map(r => `<tr class="${r.key === d.key ? 'sel' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td class="l"><a href="#" data-act="hbteam" data-v="${esc(R.day + '|' + r.key)}" title="看陣容">${esc(r.name)} 👁</a> <span class="mute sm">${esc(r.lg)} 第 ${r.y} 季</span></td><td class="l">${esc(r.acct)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.rs}</td><td>${r.ra}</td><td>${r.prize} 萬</td></tr>`).join('')}</tbody></table></div>
+      ${R.big ? `<p class="mute sm">最多分的一場：${esc(R.big.a)} ${R.big.sc[0]} : ${R.big.sc[1]} ${esc(R.big.h)}</p>` : ''}${hbTeamHTML(R.day)}${hbLeadHTML(R, me)}</details>`; }).join('');
   return intro + joinBox + (d.running ? '<div class="card"><p>⏳ 昨晚的賽事還在後台跑，等一下再來看結果。</p></div>' : '') + (res ? `<h3>最近的結果</h3>${res}` : '<div class="card"><p class="mute">還沒有比賽結果。</p></div>') + `<div class="row" style="margin:10px 0"><button class="ghost" data-act="hbload">🔄 重新整理</button></div>`;
 }
 function vSeason() {
@@ -1968,6 +2003,7 @@ function seasonClick(a, v) {
     case 'sv': G.sv = v; render(); return true;
     case 'hbjoin': hbLoad(true); return true;
     case 'hbload': G.hb = null; hbLoad(false); return true;
+    case 'hbteam': hbTeam(v); return true;
     case 'cbm': { const [mi, pick] = String(v).split(':').map(Number); G.cb = Object.assign({}, G.cb, { mi, pick }); render(); return true; }
     case 'cba': G.cb = Object.assign({}, G.cb, { amt: +v }); render(); return true;
     case 'cbgo': { const c = G.cb || {}, e = S.betPlace(L, c.mi, c.pick, c.amt); if (e) toast(e); else { G.cb = null; saveL(); toast('下注成功！這一天的比賽打完就開獎'); } render(); return true; }

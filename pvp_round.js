@@ -340,6 +340,17 @@ function hbClean(t) {   // 檢查、整理玩家上傳的球隊快照（能力�
 function hbSched(n) { const g = []; for (let k = 0; k < HB.PER; k++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) g.push((k + i + j) % 2 ? [i, j] : [j, i]); return g; }   // [客, 主]
 function hbHash(s) { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h % 2147483646 + 1; }
 /* 跑某一天的賽事：可以分好幾次跑（deadline 到了先存進度，下次接著跑）。跑完回傳 true，結果放進 H.results */
+/* 霸主挑戰當天的投打排行榜前 10 名：[名字, 球隊, 數值, 說明]。規定打席／局數照每隊場數算 */
+function hbLeaders(st, L0, Z, n) {
+  const gp = HB.PER * Math.max(1, n - 1), rows = Object.entries(st).map(([id, x]) => Object.assign({ n: (L0.pl[id] || {}).n || '?', tm: (Z[x.t] || {}).name || '' }, x));
+  const f3 = v => v.toFixed(3).replace(/^0/, ''), ip = o => `${Math.floor(o / 3)}${o % 3 ? '.' + (o % 3) : ''}`;
+  const top = (arr, key, desc, fmt, ex) => arr.filter(r => key(r) != null).sort((a, b) => desc ? key(b) - key(a) : key(a) - key(b)).slice(0, 10).map(r => [r.n, r.tm, fmt(key(r)), ex ? ex(r) : '']);
+  const B = rows.filter(r => r.pa), Bq = B.filter(r => r.pa >= gp * 2.5), Pp = rows.filter(r => r.po), Pq = Pp.filter(r => r.po >= gp * 3);
+  return {
+    gp, avg: top(Bq, r => r.h / Math.max(1, r.ab), true, f3, r => `${r.h}/${r.ab}`), hr: top(B.filter(r => r.hr), r => r.hr, true, String), rbi: top(B.filter(r => r.rbi), r => r.rbi, true, String), h: top(B.filter(r => r.h), r => r.h, true, String), sb: top(B.filter(r => r.sb), r => r.sb, true, String),
+    era: top(Pq, r => r.per * 27 / r.po, false, v => v.toFixed(2), r => `${ip(r.po)} 局`), k: top(Pp.filter(r => r.pk), r => r.pk, true, String), w: top(Pp.filter(r => r.w), r => r.w, true, String), sv: top(Pp.filter(r => r.sv), r => r.sv, true, String)
+  };
+}
 function hbRun(S, baseTplJSON, H, day, deadline, now) {
   const E = H.entries[day] || {}, keys = Object.keys(E).sort(), n = keys.length;
   const L0 = JSON.parse(baseTplJSON); L0.pl = {}; L0.sal = {}; L0.free = []; L0.own = {};
@@ -351,8 +362,14 @@ function hbRun(S, baseTplJSON, H, day, deadline, now) {
   for (let k = prog.g.length; k < sch.length; k++) {
     if (Date.now() > deadline) return false;
     const [a, h] = sch[k]; let r;
-    try { r = S.betPlayPvp(js, Z[a], Z[h], hbHash(day + ':' + k)); } catch (x) { r = { sc: [0, 0], inn: 0 }; }
+    for (const t of [a, h]) { const R5 = Z[t].rot.slice(0, 5), gp = prog.g.filter(g => g[0] === t || g[1] === t).length; Z[t].todaySP = R5.length ? R5[gp % R5.length] : null; }   // 先發輪值照順序輪（不然王牌每場都投）
+    try { r = S.betPlayPvp(js, Z[a], Z[h], hbHash(day + ':' + k), true); } catch (x) { r = { sc: [0, 0], inn: 0 }; }
     prog.g.push([a, h, r.sc[0], r.sc[1], r.inn]);
+    if (r.box) { const st = prog.st = prog.st || {};   // 累計個人投打紀錄（中斷後下次接著跑也不會漏）
+      r.box.forEach((bx, side) => { const ti = side ? h : a;
+        for (const [id, ab, hh, hr, rbi, bb, kk, rr, sb] of bx.b) { const x = st[id] = st[id] || { t: ti }; x.pa = (x.pa || 0) + ab + bb; x.ab = (x.ab || 0) + ab; x.h = (x.h || 0) + hh; x.hr = (x.hr || 0) + hr; x.rbi = (x.rbi || 0) + rbi; x.bb = (x.bb || 0) + bb; x.r = (x.r || 0) + rr; x.sb = (x.sb || 0) + sb; }
+        for (const [id, outs, hh, rr, er, bb, kk, w, sv] of bx.p) { const x = st[id] = st[id] || { t: ti }; x.po = (x.po || 0) + outs; x.per = (x.per || 0) + er; x.pk = (x.pk || 0) + kk; x.pbb = (x.pbb || 0) + bb; x.ph = (x.ph || 0) + hh; x.w = (x.w || 0) + w; x.sv = (x.sv || 0) + sv; }
+      }); }
   }
   const R = keys.map((k, i) => ({ i, key: k, acct: E[k].acct, name: E[k].name, lg: E[k].lg, y: E[k].y, hbId: E[k].hbId, w: 0, l: 0, rs: 0, ra: 0 }));
   for (const [a, h, sa, sh, inn] of prog.g) { if (!inn) continue; const wa = sa > sh; R[a].w += wa; R[a].l += !wa; R[h].w += !wa; R[h].l += wa; R[a].rs += sa; R[a].ra += sh; R[h].rs += sh; R[h].ra += sa; }
@@ -361,7 +378,14 @@ function hbRun(S, baseTplJSON, H, day, deadline, now) {
   R.sort((x, y) => pc(y) - pc(x) || (y.rs - y.ra) - (x.rs - x.ra) || h2h(y, x) || y.rs - x.rs);
   R.forEach((r, k) => { r.rank = k + 1; r.prize = HB.JOIN + (n >= 2 && k < 3 ? HB.PRIZE[k] : 0); });
   const big = prog.g.slice().sort((x, y) => (y[2] + y[3]) - (x[2] + x[3]))[0];
-  (H.results = H.results || []).unshift({ day, n, games: prog.g.length, at: now, rows: R.map(r => { const c = Object.assign({}, r); delete c.i; return c; }), big: big ? { a: E[keys[big[0]]].name, h: E[keys[big[1]]].name, sc: [big[2], big[3]] } : null });
+  const lead = hbLeaders(prog.st || {}, L0, Z, n);
+  // 各隊陣容（球員能力）：另外存一個小檔案，點球隊名稱時才下載（server.js 的 hbTick_ 負責寫檔）
+  const nm = id => { const p = E0p[id]; return p ? p.n : '?'; }, E0p = {};
+  (H.rost = H.rost || {})[day] = Object.fromEntries(keys.map(k => { const e = E[k], by = {}; for (const p of e.pl) { by[p.id] = p; E0p[p.id] = p; }
+    return [k, { name: e.name, acct: e.acct, lg: e.lg, y: e.y,
+      order: e.lu ? e.lu.order.map(id => [by[id] ? by[id].n : '?', Object.entries(e.lu.field).find(([, v]) => v === id)?.[0] || '']) : [], rot: (e.rot || []).slice(0, 5).map(id => by[id] ? by[id].n : '?'),
+      pl: e.pl.map(p => p.kind === 'P' ? ['P', p.n, p.ctl, p.vel, p.mx, p.age || '', (p.role || '')] : ['F', p.n, (p.pos || []).join('/'), p.sk, p.pw, p.sp, p.ar, p.hi - p.lo, p.age || '']) }]; }));
+  (H.results = H.results || []).unshift({ day, n, games: prog.g.length, at: now, lead, rows: R.map(r => { const c = Object.assign({}, r); delete c.i; return c; }), big: big ? { a: E[keys[big[0]]].name, h: E[keys[big[1]]].name, sc: [big[2], big[3]] } : null });
   if (H.results.length > HB.KEEP) H.results.length = HB.KEEP;
   delete H.entries[day]; delete H.prog;
   return true;
