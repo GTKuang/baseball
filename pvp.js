@@ -95,13 +95,45 @@ function rules() {
 }
 
 /* ---------- 畫面 ---------- */
+/* 2026/12/16：點球隊名稱看別隊陣容與薪資（點了才向後台要那一隊的資料） */
+const tBtn = (key, name) => `<button class="lnk" data-view="${esc(key)}" title="看陣容與薪資" style="background:none;border:0;padding:0;min-height:0;color:inherit;text-decoration:underline dotted;cursor:pointer;font:inherit">${esc(name)} 👁</button>`;
+async function viewTeam(key) {
+  if (G.view === key) { G.view = null; return render(); }
+  G.view = key; G.viewT = G.viewT || {};
+  if (G.viewT[key] && Date.now() - G.viewT[key].at < 60000) return render();
+  G.viewT[key] = { busy: true }; render();
+  try { const r = await (await fetch(`${API}?a=team&key=${encodeURIComponent(key)}`)).json(); G.viewT[key] = r.ok ? { t: r.t, at: Date.now() } : { err: r.err || '讀取失敗' }; }
+  catch (e) { G.viewT[key] = { err: '連線失敗，請稍後再試' }; }
+  render(); const el = document.getElementById('viewCard'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function vView() {
+  if (!G.view) return '';
+  const x = (G.viewT || {})[G.view] || {};
+  if (x.busy) return '<div class="card" id="viewCard">讀取陣容中…</div>';
+  if (x.err) return `<div class="card" id="viewCard"><p class="err">${esc(x.err)}</p><button data-view="${esc(G.view)}">關閉</button></div>`;
+  const t = x.t; if (!t) return '';
+  const pl = id => Object.assign({}, PLX[id], (t.ab && t.ab[id]) || {}), ids = (t.roster || []).filter(id => PLX[id]);
+  const pay = Math.round(ids.reduce((a, id) => a + (TPL.sal[id] || 0), 0) * 10) / 10;
+  const byS = k => ids.filter(id => PLX[id].kind === k).sort((a, b) => (TPL.sal[b] || 0) - (TPL.sal[a] || 0));
+  const fieldOf = id => t.lu && t.lu.field ? (Object.entries(t.lu.field).find(([, v]) => v === id) || [])[0] : '';
+  const order = t.lu && Array.isArray(t.lu.order) ? t.lu.order.filter(id => PLX[id]) : [];
+  return `<div class="card" id="viewCard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👁 ${esc(t.name)}</h2><button data-view="${esc(t.key)}">關閉</button></div>
+    <p>${t.w}-${t.l}（勝率 ${pct(t.w, t.l)}）・月薪總額 <b>${pay}</b> 萬${LINE ? `（稅線 ${LINE}）` : ''}・野手 ${byS('F').length} 人、投手 ${byS('P').length} 人</p>
+    ${order.length ? `<p class="mute"><b>打線：</b>${order.map((id, i) => `${i + 1}. ${esc(PLX[id].n)}${fieldOf(id) ? `（${fieldOf(id)}）` : ''}`).join('、')}</p>` : ''}
+    ${(t.rot || []).length ? `<p class="mute"><b>先發輪值：</b>${t.rot.filter(id => PLX[id]).map(id => esc(PLX[id].n)).join('、')}</p>` : ''}
+    <div class="scroll"><table><tr><th>野手</th><th>守位</th><th class="n">技巧</th><th class="n">力量</th><th class="n">跑速</th><th class="n">肩力</th><th class="n">守備</th><th class="n">月薪</th></tr>
+      ${byS('F').map(id => { const p = pl(id); return `<tr><td>${esc(p.n)}${t.inj && t.inj[id] ? ' <span class="pill inj">傷</span>' : ''}</td><td>${esc(posOf(p))}</td><td class="n">${p.sk}</td><td class="n">${p.pw}</td><td class="n">${p.sp}</td><td class="n">${p.ar}</td><td class="n">${rngW(p, p.pos[0])}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('')}</table></div>
+    <div class="scroll"><table><tr><th>投手</th><th>定位</th><th class="n">控球</th><th class="n">球威</th><th class="n">體力</th><th class="n">三振區</th><th class="n">四壞區</th><th class="n">內野區</th><th class="n">外野區</th><th class="n">月薪</th></tr>
+      ${byS('P').map(id => { const p = pl(id); return `<tr><td>${esc(p.n)}${t.inj && t.inj[id] ? ' <span class="pill inj">傷</span>' : ''}</td><td>${esc(posOf(p))}</td><td class="n">${p.ctl}</td><td class="n">${p.vel}</td><td class="n">${SX(p.mx)}</td><td class="n">${p.tb.K[1]}</td><td class="n">${101 - p.tb.BB[0]}</td><td class="n">${zsz(p, IFZ)}</td><td class="n">${zsz(p, OFZ)}</td><td class="n">${TPL.sal[id]}</td></tr>`; }).join('')}</table></div>
+    <p class="mute">能力已包含這隊練出來的成長。</p></div>`;
+}
 function vBoard() {
   const b = G.board; if (!b) return '<div class="card">讀取排行榜中…</div>';
   const nm = {}; b.teams.forEach(t => nm[t.key] = t);
   const ptsT = rec => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt).sort((a, c) => P.betterPts(rec[a], rec[c]) ? -1 : P.betterPts(rec[c], rec[a]) ? 1 : 0);
-    return ks.length ? `<div class="scroll"><table><tr><th>#</th><th>球隊</th><th class="n">積分</th><th class="n">挑戰<br>勝-敗</th><th class="n">被挑戰<br>勝-敗</th><th class="n">平均每場<br>得失分差</th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${esc(nm[k].name)}</td><td class="n"><b>${r.pts || 0}</b></td><td class="n">${r.w}-${r.l}</td><td class="n">${r.dw || 0}-${r.dl || 0}</td><td class="n">${r.w + r.l ? fdpg(r) : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="mute">還沒有比賽</p>'; };
+    return ks.length ? `<div class="scroll"><table><tr><th>#</th><th>球隊</th><th class="n">積分</th><th class="n">挑戰<br>勝-敗</th><th class="n">被挑戰<br>勝-敗</th><th class="n">平均每場<br>得失分差</th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${tBtn(k, nm[k].name)}</td><td class="n"><b>${r.pts || 0}</b></td><td class="n">${r.w}-${r.l}</td><td class="n">${r.dw || 0}-${r.dl || 0}</td><td class="n">${r.w + r.l ? fdpg(r) : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="mute">還沒有比賽</p>'; };
   const recT = (rec, min) => { const ks = Object.keys(rec || {}).filter(k => nm[k] && !nm[k].debt && rec[k].w + rec[k].l > 0).sort((a, c) => P.betterPct(rec[a], rec[c]) ? -1 : P.betterPct(rec[c], rec[a]) ? 1 : 0);
-    return ks.length ? `<div class="scroll"><table><tr><th>#</th><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">修正勝率</th><th class="n">平均每場<br>得失分差</th><th></th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${esc(nm[k].name)}</td><td class="n">${r.w}-${r.l}</td><td class="n">${pct(r.w, r.l)}</td><td class="n"><b>${(P.bayes(r) * 100).toFixed(1)}%</b></td><td class="n">${fdpg(r)}</td><td class="mute">${r.w + r.l < min ? `未滿 ${min} 場` : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="mute">還沒有主動挑戰的比賽</p>'; };
+    return ks.length ? `<div class="scroll"><table><tr><th>#</th><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">修正勝率</th><th class="n">平均每場<br>得失分差</th><th></th></tr>${ks.map((k, i) => { const r = rec[k]; return `<tr class="${G.me && G.me.key === k ? 'me' : ''}"><td>${i + 1}</td><td>${tBtn(k, nm[k].name)}</td><td class="n">${r.w}-${r.l}</td><td class="n">${pct(r.w, r.l)}</td><td class="n"><b>${(P.bayes(r) * 100).toFixed(1)}%</b></td><td class="n">${fdpg(r)}</td><td class="mute">${r.w + r.l < min ? `未滿 ${min} 場` : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="mute">還沒有主動挑戰的比賽</p>'; };
   const PT = P.PVP.PTS, bc = P.PVP.BAYES_C;
   const how = `<p class="mute">積分（對手 .500 時）：自己從頭打到尾 贏 +${PT.full[0]}／輸 ${PT.full[1]}；中途交給電腦或自動挑戰 贏 +${PT.half[0]}／輸 ${PT.half[1]}；被挑戰（電腦代管） 贏 +${PT.def[0]}／輸 ${PT.def[1]}；棄權 ${PT.full[1]}。對手修正勝率每比 .500 高 1 成，贏球多 15%、輸球少扣 15%（最多 ±30%）；對手比較弱就反過來。<br>修正勝率（只算主動挑戰）＝(勝場 + ${bc * P.PVP.BAYES_M}) ÷ (場數 + ${bc})，場數越多越接近真實勝率。現金是負數（整頓中）的球隊不列入排行，整頓期間打的比賽也不算。</p>`;
   const all = b.teams.slice().sort((a, c) => (!!a.debt - !!c.debt) || (c.w / Math.max(1, c.w + c.l)) - (a.w / Math.max(1, a.w + a.l)) || c.g - a.g);
@@ -113,14 +145,14 @@ function vBoard() {
     week: `<div class="card"><h2>🏆 本週排行（${b.week ? b.week.id : ''} 起，星期日晚上 11 點結算）</h2>
     <h3>👑 積分排行（前三名獎金 ${wp.join('／')} 萬）</h3>${ptsT(b.week && b.week.rec)}
     <h3>🏆 勝率排行（至少 ${P.PVP.WEEK_MIN} 場；前三名獎金 ${wp.join('／')} 萬）</h3>${recT(b.week && b.week.rec, P.PVP.WEEK_MIN)}</div>`,
-    all: `<div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${esc(t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${t.debt ? '💸 整頓中（不列入排行）' : t.busy === 'att' ? '⚔️ 挑戰中' : t.busy === 'def' ? '🛡️ 迎戰中' : t.on ? '🟢 在線上' : '⚾ 可被挑戰'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>`,
+    all: `<div class="card"><h2>📋 全部球隊（${b.teams.length} 隊）</h2>${all.length ? `<div class="scroll"><table><tr><th>球隊</th><th class="n">勝-敗</th><th class="n">勝率</th><th class="n">現金</th><th>狀態</th></tr>${all.map(t => `<tr class="${G.me && G.me.key === t.key ? 'me' : ''}"><td>${tBtn(t.key, t.name)}</td><td class="n">${t.w}-${t.l}</td><td class="n">${pct(t.w, t.l)}</td><td class="n">${Math.round(t.cash)}</td><td>${t.debt ? '💸 整頓中（不列入排行）' : t.busy === 'att' ? '⚔️ 挑戰中' : t.busy === 'def' ? '🛡️ 迎戰中' : t.on ? '🟢 在線上' : '⚾ 可被挑戰'}</td></tr>`).join('')}</table></div>` : '<p class="mute">還沒有人報名，快來當第一隊！</p>'}</div>`,
     champ: `<div class="card"><h2>👑 歷屆冠軍</h2>${(b.champs || []).length ? b.champs.map(c => `<div>${c.kind === 'day' ? '🏅 日' : '🏆 週'}${c.cat === 'wins' ? '勝場' : c.cat === 'pct' ? '勝率' : c.cat === 'pts' ? '積分' : ''}${['', '冠軍', '亞軍', '季軍'][c.place || 1]} ${esc(c.id)}：<b>${esc(c.name)}</b>（${c.cat === 'pts' ? `${c.pts} 分，` : c.cat === 'pct' && c.adj != null ? `修正勝率 ${c.adj}%，` : ''}${c.w} 勝 ${c.l} 敗，獎金 ${c.bonus} 萬）</div>`).join('') : '<p class="mute">還沒有冠軍</p>'}</div>`,
     news: `<div class="card"><h2>📰 聯盟消息</h2>${(b.news || []).map(n => `<div>${esc(n.t)} <span class="mute">${new Date(n.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></div>`).join('') || '<p class="mute">還沒有消息</p>'}</div>`
   };
   /* 2026/12/15：排行榜分成分頁 */
   const tabs = [['day', '🏅 今日排行'], ['week', '🏆 本週排行'], ['all', '📋 全部球隊'], ['champ', '👑 歷屆冠軍'], ['news', '📰 聯盟消息']];
   const bt = tabs.some(([k]) => k === G.bt) ? G.bt : 'day';
-  return `<div class="row mtabs" role="tablist" style="margin:10px 0">${tabs.map(([k, l]) => `<button class="${bt === k ? 'go' : ''}" data-bt="${k}" role="tab" aria-selected="${bt === k}">${l}</button>`).join('')}</div>${sec[bt]}`;
+  return `<div class="row mtabs" role="tablist" style="margin:10px 0">${tabs.map(([k, l]) => `<button class="${bt === k ? 'go' : ''}" data-bt="${k}" role="tab" aria-selected="${bt === k}">${l}</button>`).join('')}</div>${vView()}${sec[bt]}`;
 }
 function vLogin() {
   return `<div class="card"><h2>登入我的球隊</h2><div class="row"><input id="ln" placeholder="隊名" value="${esc(G.auth ? G.auth.name : '')}"><input id="lp" type="password" placeholder="密碼"><button class="go" data-a="login">登入</button></div>
@@ -380,6 +412,7 @@ app.addEventListener('click', e => {
   const ds = b.dataset;
   if (ds.tab) return setTab(ds.tab);
   if (ds.bt) { G.bt = ds.bt; sv('pvp_bt', ds.bt); return render(); }
+  if (ds.view) return viewTeam(ds.view);
   if (ds.mt) { G.mt = ds.mt; sv('pvp_mt', ds.mt); G.err = ''; G.msg = ''; return render(); }
   const f = G.tab === 'draft' ? G.draft : G.fa;
   if (ds.k) { f.kind = ds.k; f.pos = 'all'; f.sort = 'sal'; f.asc = false; return render(); }
