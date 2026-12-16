@@ -440,7 +440,7 @@
     if (!act.length) {
       const h = air && ev.hAt ? ev.hAt(tp) : 0;
       c.beginPath(); c.arc(gx, gy, 3.5, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.45)'; c.fill();
-      c.beginPath(); c.arc(gx, gy - h * sc * 0.55, 4 + Math.min(4, h * 0.08), 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#ef4444'; c.lineWidth = 1; c.stroke();
+      drawBall(c, gx, gy - h * sc * 0.55, 4.5 + Math.min(13, h * 0.24), ev, tp);
     } else for (let k = 0; k < act.length; k++) {   // 傳球（雙殺會有兩段）
       const h = act[k], u = Math.min(1, (t - h.t0) / Math.max(0.05, h.t1 - h.t0)), [fx0, fy0] = P2(...h.from), [tx, ty] = P2(...(BASES[h.to] || [0, 0])), x = fx0 + (tx - fx0) * u, y = fy0 + (ty - fy0) * u;
       c.beginPath(); c.moveTo(fx0, fy0); c.lineTo(x, y); c.strokeStyle = h.run ? '#38bdf8' : '#fb923c'; c.lineWidth = 2.6; c.stroke();
@@ -460,6 +460,25 @@
     } else if (ev.sit) { for (const i of [1, 2, 3]) if (ev.sit['r' + i]) dot(path[i], '#a7f3d0'); }
     c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 13px system-ui'; c.textAlign = 'left'; c.fillText(`${t.toFixed(1)} 秒`, 10, 20);
     if (done) { c.font = '800 16px system-ui'; c.fillStyle = HIT_RES.includes(ev.res) && ev.res !== '2BX' ? '#fbbf24' : '#fb7185'; c.fillText(ev.after && ev.after.dp ? '雙殺打' : RES_N[ev.res], 10, 42); if (ev.after) { c.font = '700 13px system-ui'; c.fillStyle = ev.after.runs ? '#34d399' : '#e2e8f0'; c.fillText(ev.after.txt, 10, 62); } }
+  }
+  /* 會轉的棒球：越高畫越大（離觀眾越近），紅色縫線依每顆球隨機的旋轉軸和轉速轉動 */
+  function drawBall(c, x, y, r, ev, t) {
+    if (!ev.spin) ev.spin = { a0: Math.random() * Math.PI * 2, w: (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 14), tilt: Math.random() * Math.PI, w2: 3 + Math.random() * 6 };
+    const g = ev.spin, a = g.a0 + g.w * t, sq = Math.cos(g.tilt + g.w2 * t);   // a：在畫面上的轉角；sq：繞另一軸翻轉造成的縫線壓扁
+    c.save();
+    const grd = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r); grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.7, '#f1f1ec'); grd.addColorStop(1, '#c9c6bb');
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = grd; c.fill(); c.lineWidth = Math.max(0.6, r * 0.06); c.strokeStyle = 'rgba(90,90,90,.6)'; c.stroke();
+    c.clip(); c.translate(x, y); c.rotate(a); c.scale(1, 0.35 + 0.65 * Math.abs(sq));
+    const seam = side => {   // 兩條 C 形縫線，左右各一
+      const cx = side * r * 1.05, rr = r * 0.78, a1 = side > 0 ? Math.PI * 0.62 : -Math.PI * 0.38, a2 = side > 0 ? Math.PI * 1.38 : Math.PI * 0.38;
+      c.beginPath(); c.arc(cx, 0, rr, a1, a2); c.strokeStyle = '#d42a2a'; c.lineWidth = Math.max(0.8, r * 0.1); c.stroke();
+      if (r >= 6) for (let k = 1; k < 8; k++) {   // 縫線的小針腳
+        const u = a1 + (a2 - a1) * k / 8, px = cx + rr * Math.cos(u), py = rr * Math.sin(u), nx = Math.cos(u), ny = Math.sin(u), tx = -ny, ty = nx, L = r * 0.16;
+        c.beginPath(); c.moveTo(px - nx * L * 0.3 - tx * L * 0.5, py - ny * L * 0.3 - ty * L * 0.5); c.lineTo(px + nx * L * 0.3 + tx * L * 0.5, py + ny * L * 0.3 + ty * L * 0.5); c.lineWidth = Math.max(0.6, r * 0.05); c.stroke();
+      }
+    };
+    seam(1); seam(-1);
+    c.restore();
   }
   function animate(ev) {
     const cv = document.getElementById('fieldCv'); if (!cv) return;
