@@ -3,12 +3,12 @@
 'use strict';
 const POS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
 const SLOTS = POS.concat(['DH']);
-const INF = { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1 };
+const INF = { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, P: 1 };   // P：科學擲骰時投手也會處理球
 const OFp = { LF: 1, CF: 1, RF: 1 };
 const MID = { '2B': 1, SS: 1, CF: 1 };
 const HIT_DIR = { '1B': 'RF', '2B': 'CF', SS: 'CF', '3B': 'LF' };
-const POS_ZH = { C: '捕手', '1B': '一壘手', '2B': '二壘手', '3B': '三壘手', SS: '游擊手', LF: '左外野手', CF: '中外野手', RF: '右外野手', DH: '指定打擊' };
-const DIR_ZH = { C: '捕手前', '1B': '一壘方向', '2B': '二壘方向', '3B': '三壘方向', SS: '游擊方向', LF: '左外野', CF: '中外野', RF: '右外野' };
+const POS_ZH = { P: '投手', C: '捕手', '1B': '一壘手', '2B': '二壘手', '3B': '三壘手', SS: '游擊手', LF: '左外野手', CF: '中外野手', RF: '右外野手', DH: '指定打擊' };
+const DIR_ZH = { P: '投手前', C: '捕手前', '1B': '一壘方向', '2B': '二壘方向', '3B': '三壘方向', SS: '游擊方向', LF: '左外野', CF: '中外野', RF: '右外野' };
 const LEVELS = [
   { name: '台灣大賽', off: -2 }, { name: '日本一', off: 0 }, { name: '世界大賽', off: 1 },
   { name: 'WBC', off: 2 }, { name: '宇宙大賽', off: 3 }];
@@ -454,6 +454,11 @@ function offenseOptions(s) {
     if (b[0] && !b[1]) ops.push({ a: 'hitrun', label: '打帶跑', sub: `技巧 −${HNR_SK}、力量 −${HNR_PW}・不會被雙殺、安打時跑者多跑一個壘包・三振或外野接殺時跑者有風險` });
   }
   const dirs = (a, lab, pf) => {   // 觸擊、強迫取分、偷點：自動點向成功率最高的方向（同分時依一壘、捕手前、三壘的順序）
+    if (s.sci) {   // 科學擲骰：選一壘側或三壘側，觸擊骰決定角度（技巧−球威修正）
+      const B0 = PL[curBatter(s)], P0 = PL[s.teams[defT(s)].pitcher], q = Math.round((B0.sk - P0.vel) * ((sciGet() && sciGet().P.buntSk) || 2));
+      for (const [side, sl] of [['3B', '三壘側'], ['1B', '一壘側']]) ops.push({ a: a + ':' + side, label: `${lab}・${sl}`, sub: `觸擊骰 ${q >= 0 ? '+' : '−'}${Math.abs(q)}（技巧 ${B0.sk} − 球威 ${P0.vel}）`, pai: 0.5 + Math.max(-0.3, Math.min(0.3, q / 100)) + (side === '1B' ? 0.01 : 0), bunt: a });   // pai：只給電腦挑方向用，畫面不顯示
+      return;
+    }
     const all = BUNT_DIR.map(([pos, dl]) => { const f = fielder(s, pos), [lo, hi] = rangeAt(s, f, pos), pin = (hi - lo + 1) / 100; return { pos, dl, f, lo, hi, p: pf(pin, f) }; });
     const B = all.reduce((x, y) => (y.p > x.p + 1e-9 ? y : x));
     ops.push({ a: a + ':' + B.pos, label: lab, sub: `點向${B.dl}・${POS_ZH[B.pos]} ${B.f.n}（範圍 ${B.lo}–${B.hi}）`, p: B.p, bunt: a });
@@ -467,7 +472,7 @@ const BUNT_DIR = [['1B', '一壘方向'], ['C', '捕手前'], ['3B', '三壘方�
 function align(s, t) { const T = s.teams[t == null ? defT(s) : t]; return T.align || (T.align = { of: 'n', inf: false }); }
 function alignOK(s) { return s.n === 2; }   // 2026/12/15：所有兩隊對戰的模式都有守備佈陣
 function ofBonus(s, pos) { return OFp[pos] && align(s).of === 'in' ? 30 : 0; }
-function arm(s, pos) { const f = PL[s.teams[defT(s)].field[pos]]; return armOf(s, f) + ofBonus(s, pos); }
+function arm(s, pos) { const f = fielder(s, pos); return armOf(s, f) + (s.sci ? 0 : ofBonus(s, pos)); }   // 科學擲骰：外野趨前已經真的往前站，不另加肩膀
 /* 守備站位：外野趨前（下限 −10、上限 −10）、後退（下限 +15、上限 +10）；內野趨前（上下限各 −5） */
 function adjRange(s, pos, lo, hi) {
   const A = align(s);
@@ -486,7 +491,7 @@ function setAlign(s, t, kind, val) {
   emit(s, { k: 'info', text: `${s.names[t]} 守備站位：外野${{ n: '正常', in: '趨前', back: '後退' }[A.of]}${A.inf ? '、內野趨前' : ''}`, cls: '' });
   return true;
 }
-function fielder(s, pos) { return PL[s.teams[defT(s)].field[pos]]; }
+function fielder(s, pos) { return pos === 'P' ? PL[s.teams[defT(s)].pitcher] : PL[s.teams[defT(s)].field[pos]]; }
 function curBatter(s) { const T = s.teams[offT(s)]; return T.order[T.li % 9]; }
 
 /* 不會守捕手的人蹲捕：投手控球 −5 */
@@ -717,6 +722,7 @@ function bunt(s, sq, dir) {
   s.stole = false;
   const T = s.teams[defT(s)], bt = curBatter(s); s.teams[offT(s)].li++; s.lastPA = { t: offT(s), li: s.teams[offT(s)].li, bt };
   warmTick(s); if (s.season) staUse(s, defT(s), 1 + (rispP(s) ? RISP_U : 0)); else T.bf += 1 + (rispP(s) ? RISP_U : 0); boxP(s, defT(s), T.pitcher).bf++; s.pa++;
+  if (s.sci && sciGet()) return sciBunt(s, sq ? 'sq' : 'sac', dir, bt);
   emit(s, { k: 'pa', batter: PL[bt].n, pitcher: PL[T.pitcher].n, bunt: true, squeeze: !!sq });
   const r = buntField(s, sq ? 'sq' : 'sac', dir), b = s.bases;
   const lead = b[2] ? 2 : b[1] ? 1 : 0, runner = b[lead];
@@ -728,15 +734,53 @@ function bunt(s, sq, dir) {
     { a: 'first', label: sq ? '穩穩傳一壘（讓分）' : '穩穩傳一壘' },
     { a: 'lead', label: `傳${BASE_ZH[lead + 1]}抓跑者${forced ? '' : '（跑者 +20）'}`, p: 1 - pWin(att, armOf(s, r.f)) }] };
 }
+/* 科學擲骰的觸擊（2026/12/17）：觸擊骰決定角度（技巧−球威修正，單數往上、偶數往下），初速固定，用物理判斷誰撿到球、傳一壘來不來得及。
+   撿到球後守方照舊可以選「穩穩傳一壘」或「傳前位壘包抓跑者」：抓跑者的擲骰用傳球時間 vs 跑者時間換算加減。 */
+function sciBunt(s, kind, dir, bt) {
+  const Z = sciGet(); Z.setRng(() => rnd(s));
+  const d = defT(s), o = offT(s), D = s.teams[d], B = PL[bt], P = PL[D.pitcher], b = s.bases;
+  const def = {}; for (const k of ['C', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF']) def[k] = PL[D.field[k]];
+  const side = dir === '1B' || dir === '3B' ? dir : rnd(s) < 0.5 ? '1B' : '3B', al = alignOK(s) ? align(s) : { of: 'n', inf: false };
+  const [ctl, vel] = fatigue(s, d), ev = Z.batted(Object.assign({}, B), Object.assign({}, P, { ctl, vel }), def, 'flat', { bunt: { kind, side }, of: al.of === 'in' ? 'in' : al.of === 'back' ? 'back' : 'norm', inf: al.inf ? 'in' : 'norm' });
+  const pk = ev.pick ? sciPk(ev.pick) : null, pos = pk ? pk.pos : side, fn = pk ? (fielder(s, pos) || {}).n || '' : '', KN = { sac: '犧牲觸擊', sq: '強迫取分', drag: '偷點' }[kind];
+  const res = ev.res, bx = boxB(s, o, bt), px = boxP(s, d, D.pitcher);
+  const short = res === 'BF' ? `${KN}失敗：點成界外飛球被接殺` : res === 'BB' || res === 'HBP' ? (res === 'HBP' ? '觸身球' : '四壞球保送') : ['PO', 'LO', 'FO'].includes(res) ? `點成小飛球，被${POS_ZH[pos] || ''} ${fn} 接殺` : res === 'GO' ? `${POS_ZH[pos] || ''} ${fn} 撿到球` : res === 'E' ? `${POS_ZH[pos] || ''} ${fn} 失誤` : `${KN}成功，內野安打！`;
+  emit(s, { k: 'pa', sci: true, bunt: true, squeeze: kind === 'sq', drag: kind === 'drag', batter: B.n, pitcher: P.n, res: { BF: 'POP', HBP: 'BB', PO: 'POP', LO: 'POP', FO: 'FLY', E: 'E_C', '1B': '1B_IF' }[res] || res, pos, fname: fn,
+    text: ev.th != null ? `${KN}・${side === '1B' ? '一壘側' : '三壘側'} ${Math.round(ev.th)}° → ${short}` : short,
+    sd: { R0: ev.R0, sh: ev.sh, zone: ev.zone, tb4: ev.tb4, D2: ev.D2, q: ev.q, Q: ev.Q, up: ev.up, dev: ev.dev != null ? Math.round(ev.dev * 10) / 10 : null, base: ev.base, th: ev.th != null ? Math.round(ev.th * 10) / 10 : null, kmh: ev.kmh, phi: ev.phiDeg != null ? Math.round(ev.phiDeg) : null, txt: ev.txt, bk: kind }, A: ev.AN });
+  if (pos && pk) { const F = boxF(s, d, D.field[pos] || D.pitcher, pos); F[0]++; }
+  const lead = b[2] ? 2 : b[1] ? 1 : 0, runner = b[lead], forced = lead === 0 || (lead === 1 ? !!b[0] : !!(b[0] && b[1]));
+  if (res === 'BF') { addOut(s); bx.ab++; return after(s); }   // 觸擊失敗：界外飛球被接殺
+  if (res === 'BB' || res === 'HBP') { bx.bb++; px.bb++; forceAdvance(s, bt, bt); return after(s); }
+  if (['PO', 'LO', 'FO'].includes(res)) {
+    addOut(s); bx.ab++;
+    if (kind === 'sq' && b[2] && s.outs < 3) { const r = b[2]; b[2] = null; addOut(s); say(s, `${PL[r].n} 已經起跑回不去，雙殺！`, 'bad'); s.notes.push({ k: 'dp', t: d }); }
+    return after(s);
+  }
+  if (res === 'E') { bx.ab++; bx.roe = (bx.roe || 0) + 1; errorAdvance(s, 'C', bt); return after(s); }
+  if (res !== 'GO') {   // 觸擊安打：被迫的跑者推進，強迫取分的三壘跑者回來
+    bx.ab++; bx.h++; px.h++;
+    if (kind === 'sq' && b[2] && !(b[0] && b[1])) { const r = b[2]; b[2] = null; scoreRun(s, r, bt); }
+    forceAdvance(s, bt, bt); say(s, `${B.n} ${kind === 'drag' ? '偷點成功' : '觸擊'}，內野安打！`, 'good'); return after(s);
+  }
+  if (kind === 'drag' || !runner) { addOut(s); bx.ab++; say(s, `${B.n} 在一壘前被刺殺`, 'bad'); return after(s); }
+  // 撿到球：守方選擇傳一壘或抓前位跑者（時間換算加減）
+  const to = ['2B', '3B', 'H'][lead], head = kind === 'sq' ? Z.P.sqHead : Z.P.sacHead, tL = Z.thrT(pk, to), rL = Z.runnerT(PL[runner], 1, head);
+  const f = fielder(s, pos), dfn = armOf(s, f) + Math.round((rL - tL) * SCI_TK);
+  s.ctx = { bt, pos, lead, forced, runner, sciB: { dfn, note: sciNote(tL, rL) } };
+  s.pending = { type: 'bunt_def', team: d, options: [
+    { a: 'first', label: kind === 'sq' ? '穩穩傳一壘（讓分）' : '穩穩傳一壘' },
+    { a: 'lead', label: `傳${BASE_ZH[lead + 1]}抓跑者`, sub: `傳${BASE_ZH[lead + 1]}：${sciNote(tL, rL)}`, p: 1 - pWin(PL[runner].sp, dfn) }] };
+}
 function buntResolve(s, ch) {
   const c = s.ctx, b = s.bases, o = offT(s);
   if (ch === 'first') {
     addOut(s); boxB(s, o, c.bt).sh++; advanceAll(s, 1, c.bt);
   } else {
-    const f = fielder(s, c.pos), att = PL[c.runner].sp + (c.forced ? 0 : 20);
+    const f = fielder(s, c.pos), att = PL[c.runner].sp + (c.forced || c.sciB ? 0 : 20);
     b[c.lead] = null;
     for (let i = c.lead - 1; i >= 0; i--) if (b[i]) { b[i + 1] = b[i]; b[i] = null; }
-    const safe = duel(s, `觸擊後傳${BASE_ZH[c.lead + 1]}`, c.runner, att, `${POS_ZH[c.pos]} ${f.n}`, armOf(s, f), c.forced ? '' : '非封殺 跑者 +20');
+    const safe = duel(s, `觸擊後傳${BASE_ZH[c.lead + 1]}`, c.runner, att, `${POS_ZH[c.pos]} ${f.n}`, c.sciB ? c.sciB.dfn : armOf(s, f), c.sciB ? c.sciB.note : c.forced ? '' : '非封殺 跑者 +20');
     boxB(s, o, c.bt).ab++;
     if (safe) {
       if (c.lead === 2) scoreRun(s, c.runner, null); else b[c.lead + 1] = c.runner;
@@ -750,6 +794,7 @@ function buntHit(s, dir) {
   s.stole = false;
   const D = defT(s), T = s.teams[D], bt = curBatter(s), o = offT(s); s.teams[o].li++; s.lastPA = { t: o, li: s.teams[o].li, bt };
   warmTick(s); if (s.season) staUse(s, D, 1 + (rispP(s) ? RISP_U : 0)); else T.bf += 1 + (rispP(s) ? RISP_U : 0); const px = boxP(s, D, T.pitcher); px.bf++; s.pa++;
+  if (s.sci && sciGet()) return sciBunt(s, 'drag', dir, bt);
   emit(s, { k: 'pa', batter: PL[bt].n, pitcher: PL[T.pitcher].n, bunt: true, drag: true });
   const r = buntField(s, 'drag', dir), bx = boxB(s, o, bt);
   bx.ab++;
@@ -781,7 +826,7 @@ const HURT_F = 5, HURT_P = 3;
 const HURT_K = 0.5;   // 2026/12/15：所有模式統一打五折（原本 PVP 打 53 折、季賽 −5／−3）
 const pvpHurt = s => true;
 const hurtCut = (s, id, v, flat) => !isHurt(s, id) ? 0 : pvpHurt(s) ? Math.max(0, v - Math.round(v * HURT_K)) : flat;
-const armOf = (s, f) => f.ar - hurtCut(s, f.id, f.ar, 0);
+const armOf = (s, f) => { const a = f.ar != null ? f.ar : 40 + (f.vel || 0); return a - hurtCut(s, f.id, a, 0); };   // 投手（科學擲骰會處理球）沒有肩膀值：用 40＋球威
 /* 投手體力區：以體力點數算，剩 6 點以下黃色、3 點以下紅色（先發每人 1 點＝剩 6／3 人次；後援每人 3 點＝剩 2／1 人次）、透支 3 */
 const STA_Y = 6, STA_R = 3;
 function pCost(s, t, id) { return (s.season && s.season.cost && s.season.cost[id]) || (s.teams[t].usedP[0] === id ? 1 : 3); }
@@ -846,6 +891,53 @@ function intelSk(s, o, d) { const v = s.intel; if (!v) return 0; return (v[o] &&
 
 /* ---------- 打擊 ---------- */
 const POW_SK = 15, POW_PW = 12;   // 強振：技巧 −15、力量 +12，四壞球算三振（2026/12/11 模擬：打擊率降、長打率升，強打者划算、弱打者吃虧）
+/* ===== 科學擲骰（2026/12/17）：三顆骰子 → 仰角、初速、方向 → 物理飛行與防守圓（sci.js）。
+   擊球結果換成經典的結果代碼（GO、FLY、POP、1B_IF、1B_OF、2B_OF、HR、E_C…），之後的跑壘、記錄、新聞照經典流程；
+   跑壘對決照舊擲骰，只是把「第二顆骰子深度」換成真實距離、接球姿勢、傳球時間的修正（runMod、thrT）。 */
+let SCI;
+function sciGet() { if (SCI === undefined) { SCI = (typeof root !== 'undefined' && root.YQSCI) || null; if (!SCI && typeof require === 'function') { try { SCI = require('./sci.js'); } catch (x) { SCI = null; } } } return SCI; }
+const SCI_TK = 40;   // 傳球比跑者快 1 秒＝守方 +40（滾地球的雙殺、傳本壘）
+const OF3 = ['LF', 'CF', 'RF'];
+function sciPk(pk) { const fd = pk.fd; return { pos: fd.pos, at: fd.at, pt: pk.pt, t: pk.t, thr: fd.thr, vrun: fd.vrun, rng: fd.f && fd.f.hi != null ? fd.f.hi - fd.f.lo : 60, scale: fd.scale, rmax: fd.rmax, ra: fd.ra || 0, trun: pk.trun }; }
+function batSci(s, x) {
+  const Z = sciGet(); Z.setRng(() => rnd(s));
+  const { B, P, SK, PW, ctl, vel, flat, power, d, D, bt } = x;
+  const bat = Object.assign({}, B, { sk: SK, pw: PW }), pit = Object.assign({}, P, { ctl: flat ? SK : ctl, vel: flat ? PW : vel });
+  const def = {}; for (const k of ['C', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF']) def[k] = PL[D.field[k]];
+  const al = alignOK(s) ? align(s) : { of: 'n', inf: false };
+  const ev = Z.batted(bat, pit, def, power ? 'sky' : 'flat', { of: al.of === 'in' ? 'in' : al.of === 'back' ? 'back' : 'norm', inf: al.inf ? 'in' : 'norm' });
+  const pk = ev.pick ? sciPk(ev.pick) : null;
+  let pos = pk ? pk.pos : null, res;
+  if (ev.res === 'HR') pos = ev.phiDeg < -15 ? 'LF' : ev.phiDeg > 15 ? 'RF' : 'CF';
+  switch (ev.res) {
+    case 'K': res = 'K'; break;
+    case 'BB': case 'HBP': res = 'BB'; break;
+    case 'GO': res = 'GO'; break;
+    case 'FO': res = 'FLY'; break;
+    case 'LO': res = OF3.includes(pos) ? 'FLY' : 'POP'; break;
+    case 'PO': res = 'POP'; break;
+    case '1B': res = ev.ifh ? '1B_IF' : OF3.includes(pos) ? '1B_OF' : '1B_OVER'; break;
+    case '2B': res = '2B_OF'; if (!OF3.includes(pos)) pos = ev.phiDeg < -15 ? 'LF' : ev.phiDeg > 15 ? 'RF' : 'CF'; break;
+    case '3B': res = '3B_OF'; break;
+    case 'HR': res = 'HR'; break;
+    case 'E': res = ev.ek === 'T' ? 'E_T' : ev.ek === 'O' ? 'E_O' : 'E_C'; break;
+    default: res = 'K';
+  }
+  const TY = { GB: '滾地球', LD: '平飛球', FB: '高飛球', PU: '內野飛球' }, dz = pos ? DIR_ZH[pos] : '', fn = pk ? (fielder(s, pos) || {}).n || '' : '';
+  const hd = ev.kmh != null ? `${TY[ev.type] || ''} ${Math.round(ev.kmh)} km/h・${Math.round(ev.th)}°` : '';
+  const short = { K: '三振出局', BB: ev.res === 'HBP' ? '觸身球' : '四壞球保送', GO: `${dz}滾地球，${fn} 處理出局`, FLY: `${ev.res === 'LO' ? '平飛球' : '高飛球'}被${POS_ZH[pos] || ''} ${fn} 接殺`, POP: `${ev.res === 'LO' ? '平飛球' : '內野飛球'}被${POS_ZH[pos] || ''} ${fn} 接殺`,
+    '1B_IF': `${dz}內野安打`, '1B_OF': `${dz}一壘安打`, '1B_OVER': `${dz}一壘安打`, '2B_OF': `${DIR_ZH[pos] || ''}二壘安打`, '3B_OF': `${DIR_ZH[pos] || ''}三壘安打`, HR: `${DIR_ZH[pos] || ''}全壘打！飛行 ${Math.round(ev.rl || 0)} 公尺`,
+    E_C: `${POS_ZH[pos] || ''} ${fn} 接球失誤`, E_T: `${POS_ZH[pos] || ''} ${fn} 傳球失誤`, E_O: `${POS_ZH[pos] || ''} ${fn} 掉球失誤` }[res];
+  const e = { k: 'pa', sci: true, batter: B.n, bh: B.b, pitcher: P.n, ctl: pit.ctl, sk: SK, vel: pit.vel, pw: PW, tired: x.over, power: !!power, grind: x.grind, hnr: x.hnr, focus: x.focus, eco: x.eco, hurt: !!x.hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: x.ctlCold && !flat, flat,
+    res, pos, fname: fn, text: hd ? `${hd} → ${short}` : short, hbp: ev.res === 'HBP',
+    sd: { R0: ev.R0, sh: ev.sh, zone: ev.zone, tb4: ev.tb4, D2: ev.D2, A: ev.A, dev: ev.dev != null ? Math.round(ev.dev * 10) / 10 : null, base: ev.base, D3: ev.D3, W: ev.W, dc: ev.dc, dp: ev.dp, th: ev.th != null ? Math.round(ev.th * 10) / 10 : null, kmh: ev.kmh != null ? Math.round(ev.kmh) : null, phi: ev.phiDeg != null ? Math.round(ev.phiDeg) : null, type: ev.type, rl: ev.rl != null ? Math.round(ev.rl) : null, txt: ev.txt }, A: ev.AN };
+  if (res.startsWith('E_')) e.err = res === 'E_T' ? 'T' : res === 'E_O' ? 'O' : 'C';
+  for (let i = s.ev.length - 1, n = 0; i >= 0; i--) if (s.ev[i].A && ++n >= 2) { delete s.ev[i].A; break; }   // 動畫資料只留最近幾球（存檔不要太大）
+  if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos] || D.pitcher, pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; if (e.err) F[4] = (F[4] || 0) + 1; }
+  emit(s, e);
+  s.ctx = { bt, pos, d2: null, res, hnr: x.hnr ? s.bases[0] : null, scoop: false, sci: pk };
+  return finishPA(s);
+}
 function bat(s, mode) {
   const flat = isPP(s.teams[defT(s)].pitcher);   // 野手投球：平骰＋打者兩顆骰 +PP_BAT（2026/12/11）——打者技巧、力量、戰術加減，投手控球、球威、疲勞都不算。純平骰時野手投手比真投手還難打（夢幻池每打席失分 0.125 vs 0.156），+5 約 1.3 倍
   if (flat && (mode === 'power' || mode === 'grind')) mode = 'bat';
@@ -876,6 +968,7 @@ function bat(s, mode) {
   const c1 = sgP ? b1 : Math.max(-DIFF_CAP, Math.min(DIFF_CAP, b1)), c2 = sgP ? b2 : Math.max(-DIFF_CAP, Math.min(DIFF_CAP, b2));
   const sh = flat ? 0 : Math.max(-SHIFT_MAX, Math.min(SHIFT_MAX, Math.trunc(c1 / 2)));
   const tbS = shiftTb(tb, sh);
+  if (s.sci && sciGet()) return batSci(s, { B, P, SK: SK + (power ? POW_SK : 0), PW: PW - (power ? POW_PW : 0), ctl, vel, over, flat, power, grind, hnr, focus, eco, hurt, ctlCold, d, o, D, O, bt });   // 科學擲骰（2026/12/17）
   const r1 = d100(s), d1 = r1 - ctl + SK - (b1 - c1);
   const e = { k: 'pa', batter: B.n, bh: B.b, pitcher: P.n, r1, ctl, sk: SK, d1, tired: over, tb: tbS, tb0: tb, sh, cap1: b1 - c1, cap2: b2 - c2, power: !!power, grind, hnr, focus, eco, hurt: !!hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: ctlCold && !flat, flat };
   let res, pos = null, d2 = null, extra = 0;
@@ -1127,6 +1220,12 @@ function flyAfter(s) {
     say(s, `外野手撲倒在地，${PL[r].n} 輕鬆跑回本壘！`, 'good');
     return after(s);
   }
+  if (c.sci && (b[2] || b[1])) {   // 科學擲骰：接殺點離本壘（三壘）的距離、接球姿勢
+    const Z = sciGet(), to = b[2] ? 'H' : '3B', r = b[2] || b[1], m = Z.runMod('tag', c.sci, to, s.outs), a = arm(s, c.pos) + m.armAdd;
+    c.tag = { from: b[2] ? 2 : 1, arm: a, run: m.runAdd, note: m.note };
+    s.pending = { type: 'tag', team: offT(s), options: [{ a: true, label: b[2] ? '三壘跑者回本壘' : '二壘跑者衝三壘', sub: m.note, p: pWin(spd(s, r) + m.runAdd, a) }, { a: false, label: '不跑' }] };
+    return;
+  }
   if (b[2]) {
     const dep = (50 - c.d2) * 2, a3 = arm(s, c.pos) + dep;   // 飛球深度：第二顆骰子比 50 每少 1 點肩膀 +2、每多 1 點 −2
     const dn = `飛球深度 ${c.d2}：肩膀 ${dep >= 0 ? '+' : '−'}${Math.abs(dep)}`;
@@ -1150,12 +1249,13 @@ function tagResolve(s, go) {
     if (c.tag.from === 2) {
       const r = b[2]; b[2] = null;
       if (b[1]) { b[2] = b[1]; b[1] = null; }
-      if (duel(s, '高飛犧牲打：回本壘', r, PL[r].sp + SF_BONUS, `${POS_ZH[c.pos]} ${f.n}`, c.tag.arm, [`跑者 +${SF_BONUS}`, c.tag.note].filter(Boolean).join('、'))) {
+      const sfb = c.tag.run != null ? c.tag.run : SF_BONUS;
+      if (duel(s, '高飛犧牲打：回本壘', r, PL[r].sp + sfb, `${POS_ZH[c.pos]} ${f.n}`, c.tag.arm, (c.tag.run != null ? [c.tag.note] : [`跑者 +${SF_BONUS}`, c.tag.note]).filter(Boolean).join('、'))) {
         scoreRun(s, r, c.bt); const bx = boxB(s, o, c.bt); bx.ab--; bx.sf++;
       } else { addOut(s); say(s, `${PL[r].n} 在本壘被觸殺，雙殺！`, 'bad'); }
     } else {
       const r = b[1]; b[1] = null;
-      if (duel(s, '觸壘起跑：衝三壘', r, PL[r].sp, `${POS_ZH[c.pos]} ${f.n}`, c.tag.arm, c.tag.note)) b[2] = r;
+      if (duel(s, '觸壘起跑：衝三壘', r, PL[r].sp + (c.tag.run || 0), `${POS_ZH[c.pos]} ${f.n}`, c.tag.arm, c.tag.note)) b[2] = r;
       else { addOut(s); say(s, `${PL[r].n} 在三壘被觸殺`, 'bad'); }
     }
   }
@@ -1164,7 +1264,19 @@ function tagResolve(s, go) {
 
 /* 內野滾地球 */
 /* 內野滾地球傳本壘：第二顆骰子離 50 每差 1 點，守備員處理時間變長，肩膀 −1 */
-function homeArm(s, c) { return arm(s, c.pos) + (align(s).inf ? 30 : 0) - Math.abs((c.d2 || 50) - 50); }
+function homeArm(s, c) {
+  if (c.sci) { const g = sciG(s, c); return arm(s, c.pos) + Math.round((g.r3 - g.tH) * SCI_TK); }
+  return arm(s, c.pos) + (align(s).inf ? 30 : 0) - Math.abs((c.d2 || 50) - 50);
+}
+function sciG(s, c) {   // 科學擲骰的滾地球時間：傳本壘、傳二壘、轉傳一壘 vs 跑者
+  if (c.sg) return c.sg;
+  const Z = sciGet(), b = s.bases, k = c.sci, P0 = Z.P;
+  const tH = Z.thrT(k, 'H'), t2 = Z.thrT(k, '2B'), pv = c.pos === '3B' || c.pos === 'SS' ? '2B' : 'SS', pf = fielder(s, pv), pthr = Z.fielderOf(pv, pf).thr;
+  const t1 = t2 + P0.dpPivot + Z.LEG / pthr, trB = k.trun != null ? k.trun : Z.runT(PL[c.bt]);
+  const r3 = b[2] ? Z.runnerT(PL[b[2]], 1) : 9, r1 = b[0] ? Z.runnerT(PL[b[0]], 1, c.hnr ? 1.2 : 0) : 9;
+  return (c.sg = { tH, t2, t1, trB, r3, r1, pv });
+}
+const sciNote = (a, b) => `傳球 ${a.toFixed(2)} 秒 vs 跑者 ${b.toFixed(2)} 秒（守方 ${b - a >= 0 ? '+' : '−'}${Math.abs(Math.round((b - a) * SCI_TK))}）`;
 const dpB2 = pos => pos === '2B' || pos === 'SS' ? 70 : 50;   // 雙殺傳二壘：二遊 +70、一三壘手 +50
 /* 雙殺跑一壘：左打者離一壘較近，跑者 +5（左右開弓的打者面對右投時站左打席） */
 const LEFT_DP = 5;
@@ -1177,6 +1289,7 @@ function groundOut(s) {
   // 三壘有人、沒被迫進壘：先問進攻方三壘跑者要不要衝本壘
   if (b[2] && !(b[0] && b[1]) && c0.go3 == null) {
     const off = Math.abs((c0.d2 || 50) - 50);
+    if (c0.sci) { const g = sciG(s, c0); s.pending = { type: 'go_run', team: offT(s), options: [{ a: true, label: '三壘跑者衝本壘', sub: `傳本壘：${sciNote(g.tH, g.r3)}`, p: pWin(spd(s, b[2]), homeArm(s, c0)) }, { a: false, label: '留在三壘' }] }; return; }
     s.pending = { type: 'go_run', team: offT(s), options: [{ a: true, label: '三壘跑者衝本壘', sub: `傳本壘時：${POS_ZH[c0.pos]}肩膀 −${off}（球離 50 差 ${off}）${align(s).inf ? '、內野趨前 +30' : ''}`, p: pWin(spd(s, b[2]), homeArm(s, c0)) }, { a: false, label: '留在三壘' }] };
     return;
   }
@@ -1187,8 +1300,16 @@ function groundOut(s) {
   const ops = [{ a: 'first', label: '穩穩傳一壘', sub: b[0] && c.hnr ? '對方打帶跑，一壘跑者已經起跑，來不及抓雙殺' : undefined }];
   if (b[0] && !c.hnr) ops.push({ a: 'dp', label: `抓雙殺（${POS_ZH[pivot]}轉傳一壘）`, sub: `傳二壘肩膀 +${dpB2(c.pos)}、轉傳一壘 +20${dpLefty(s, c.bt) ? `、左打跑者 +${LEFT_DP}` : ''}`, p: (1 - pWin(spd(s, b[0]), arm(s, c.pos) + dpB2(c.pos))) * (1 - pWin(dpRunAtt(s, c.bt), arm(s, pivot) + 20)) });
   if (b[2] && c.go3 !== false) ops.push({ a: 'home', label: `傳本壘抓三壘跑者${align(s).inf ? '（內野趨前 +30）' : ''}`, sub: `球離 50 差 ${Math.abs((c.d2 || 50) - 50)}：肩膀 −${Math.abs((c.d2 || 50) - 50)}`, p: 1 - pWin(spd(s, b[2]), homeArm(s, c)) });
+  if (c.sci) {   // 科學擲骰：用傳球時間 vs 跑者時間換算肩膀加減
+    const g = sciG(s, c);
+    for (const o of ops) {
+      if (o.a === 'dp') { o.sub = `傳二壘：${sciNote(g.t2, g.r1)}；轉傳一壘：${sciNote(g.t1, g.trB)}`; o.p = (1 - pWin(spd(s, b[0]), sciDp(s, c, 1))) * (1 - pWin(PL[c.bt].sp, sciDp(s, c, 2))); }
+      if (o.a === 'home') { o.label = '傳本壘抓三壘跑者'; o.sub = `傳本壘：${sciNote(g.tH, g.r3)}`; }
+    }
+  }
   s.pending = { type: 'go_def', team: defT(s), options: ops };
 }
+function sciDp(s, c, step) { const g = sciG(s, c); return step === 1 ? arm(s, c.pos) + Math.round((g.r1 - g.t2) * SCI_TK) : arm(s, c.pivot) + Math.round((g.trB - g.t1) * SCI_TK); }
 function groundResolve(s, ch) {
   const c = s.ctx, b = s.bases, o = offT(s), r1 = b[0], r2 = b[1], r3 = b[2];
   const right = c.pos === '1B' || c.pos === '2B';
@@ -1220,7 +1341,7 @@ function groundResolve(s, ch) {
   }
   if (ch === 'dp') {
     const f2 = fielder(s, c.pos), b2 = dpB2(c.pos);
-    if (duel(s, '雙殺：傳二壘', r1, PL[r1].sp, `${POS_ZH[c.pos]} ${f2.n}`, arm(s, c.pos) + b2, `${POS_ZH[c.pos]}傳二壘 +${b2}`)) {
+    if (duel(s, '雙殺：傳二壘', r1, PL[r1].sp, `${POS_ZH[c.pos]} ${f2.n}`, c.sci ? sciDp(s, c, 1) : arm(s, c.pos) + b2, c.sci ? sciNote(sciG(s, c).t2, sciG(s, c).r1) : `${POS_ZH[c.pos]}傳二壘 +${b2}`)) {
       // 二壘失手：野手選擇，全員安全
       const nb0 = [c.bt, r1, null], hold = r3 && c.go3 === false;
       if (r2) nb0[2] = r2; else if (hold) nb0[2] = r3;
@@ -1233,7 +1354,7 @@ function groundResolve(s, ch) {
     if (r2) nb[2] = r2;
     const f = fielder(s, c.pivot);
     let safe = false;
-    if (duel(s, '雙殺：打者跑一壘', c.bt, dpRunAtt(s, c.bt), `${POS_ZH[c.pivot]} ${f.n}`, arm(s, c.pivot) + 20, ['轉傳一壘 +20', dpLefty(s, c.bt) ? `左打跑者 +${LEFT_DP}` : ''].filter(Boolean).join('、'))) { safe = true; nb[0] = c.bt; say(s, '打者安全上壘，雙殺失敗'); }
+    if (duel(s, '雙殺：打者跑一壘', c.bt, c.sci ? PL[c.bt].sp : dpRunAtt(s, c.bt), `${POS_ZH[c.pivot]} ${f.n}`, c.sci ? sciDp(s, c, 2) : arm(s, c.pivot) + 20, c.sci ? sciNote(sciG(s, c).t1, sciG(s, c).trB) : ['轉傳一壘 +20', dpLefty(s, c.bt) ? `左打跑者 +${LEFT_DP}` : ''].filter(Boolean).join('、'))) { safe = true; nb[0] = c.bt; say(s, '打者安全上壘，雙殺失敗'); }
     else { addOut(s); say(s, '雙殺完成！', 'bad'); emit(s, { k: 'hl', what: 'dp', text: '雙殺！', pivot: f.n, runner: PL[r1].n, chain: [c.pos, c.pivot, '1B'].map(q => ({ C: 2, '1B': 3, '2B': 4, '3B': 5, SS: 6, LF: 7, CF: 8, RF: 9 })[q]).join('-') }); s.notes.push({ k: 'dp', t: defT(s), inn: s.inning }); }
     s.bases = nb;
     if (r3 && c.go3 === false) { if (!nb[2]) nb[2] = r3; }
@@ -1245,7 +1366,7 @@ function groundResolve(s, ch) {
   const nb = [c.bt, null, null];
   if (r1) { nb[1] = r1; if (r2) nb[2] = r2; } else if (r2) nb[1] = r2;
   s.bases = nb;
-  if (duel(s, '傳本壘', r3, PL[r3].sp, `${POS_ZH[c.pos]} ${f.n}`, homeArm(s, c), [`球離 50 差 ${Math.abs((c.d2 || 50) - 50)}：肩膀 −${Math.abs((c.d2 || 50) - 50)}`, align(s).inf ? '內野趨前 +30' : ''].filter(Boolean).join('、'))) scoreRun(s, r3, c.bt);
+  if (duel(s, '傳本壘', r3, PL[r3].sp, `${POS_ZH[c.pos]} ${f.n}`, homeArm(s, c), c.sci ? sciNote(sciG(s, c).tH, sciG(s, c).r3) : [`球離 50 差 ${Math.abs((c.d2 || 50) - 50)}：肩膀 −${Math.abs((c.d2 || 50) - 50)}`, align(s).inf ? '內野趨前 +30' : ''].filter(Boolean).join('、'))) scoreRun(s, r3, c.bt);
   else { addOut(s); say(s, `${PL[r3].n} 在本壘被觸殺`, 'bad'); }
   return after(s);
 }
@@ -1255,8 +1376,19 @@ function groundResolve(s, ch) {
 function homeBonus(s, c) { return c.hit === 1 ? (s.outs === 2 ? 30 : 20) : (s.outs === 2 ? 10 : 0); }
 function thirdBonus(s) { return s.outs === 2 ? 10 : 0; }
 const SF_BONUS = 20;   // 高飛犧牲打：三壘跑者回本壘 +20
+function sciX(s, c, kind, to) {   // 科學擲骰：安打後多搶壘的修正（撿球點距離、接球姿勢、兩出局起跑）
+  if (!c.sci || !OF3.includes(c.sci.pos)) return null;
+  const m = sciGet().runMod(kind, c.sci, to, s.outs); return { run: m.runAdd, arm: m.armAdd, note: m.note };
+}
 function extraOffer(s) {
   const c = s.ctx, b = s.bases, a = arm(s, c.of);
+  if (s.outs < 3 && c.sci && OF3.includes(c.sci.pos)) {
+    if (b[2]) { c.lead = 2; const m = c.xm = sciX(s, c, c.hit === 1 ? '2H' : '1H', 'H');
+      s.pending = { type: 'extra', team: offT(s), options: [{ a: true, label: `${PL[b[2]].n} 搶回本壘`, sub: m.note, p: pWin(spd(s, b[2]) + m.run, a + m.arm) }, { a: false, label: '安全停在三壘' }] }; return; }
+    if (c.hit === 1 && b[1] && !b[2]) { c.lead = 1; const m = c.xm = sciX(s, c, '13', '3B');
+      s.pending = { type: 'extra', team: offT(s), options: [{ a: true, label: `${PL[b[1]].n} 衝三壘`, sub: m.note, p: pWin(spd(s, b[1]) + m.run, a + m.arm) }, { a: false, label: '停在二壘' }] }; return; }
+    return placeBatter(s);
+  }
   if (s.outs < 3) {
     if (b[2] && (c.hit === 2 ? true : true)) {
       // 單打：三壘上的是原二壘跑者；二壘打：三壘上的是原一壘跑者
@@ -1279,15 +1411,15 @@ function extraResolve(s, go) {
       const r = b[2]; b[2] = null;
       if (b[1]) { b[2] = b[1]; b[1] = null; }
       if (b[0]) { b[1] = b[0]; b[0] = null; }
-      const hb = homeBonus(s, c);
-      if (duel(s, '搶本壘', r, PL[r].sp + hb, `${POS_ZH[c.of]} ${f.n}`, arm(s, c.of), [hb ? `跑者起跑 +${hb}` : '', ofBonus(s, c.of) ? '外野趨前 +30' : ''].filter(Boolean).join('、'))) scoreRun(s, r, c.bt);
+      const hb = c.xm ? c.xm.run : homeBonus(s, c);
+      if (duel(s, '搶本壘', r, PL[r].sp + hb, `${POS_ZH[c.of]} ${f.n}`, arm(s, c.of) + (c.xm ? c.xm.arm : 0), c.xm ? c.xm.note : [hb ? `跑者起跑 +${hb}` : '', ofBonus(s, c.of) ? '外野趨前 +30' : ''].filter(Boolean).join('、'))) scoreRun(s, r, c.bt);
       else { addOut(s); say(s, `${PL[r].n} 在本壘被${f.n}長傳觸殺！`, 'bad'); }
       if (bat3OK(s)) c.follow = true;   // 2026/12/15：一壘、右外野方向的二壘安打，前位跑者回本壘時打者跟著跑，趁傳本壘上三壘
     } else {
       const r = b[1]; b[1] = null;
       if (b[0]) { b[1] = b[0]; b[0] = null; }
-      const tb3 = thirdBonus(s);
-      if (duel(s, '多搶一個壘', r, PL[r].sp + tb3, `${POS_ZH[c.of]} ${f.n}`, arm(s, c.of), [tb3 ? `兩出局全速起跑 +${tb3}` : '', ofBonus(s, c.of) ? '外野趨前 +30' : ''].filter(Boolean).join('、'))) b[2] = r;
+      const tb3 = c.xm ? c.xm.run : thirdBonus(s);
+      if (duel(s, '多搶一個壘', r, PL[r].sp + tb3, `${POS_ZH[c.of]} ${f.n}`, arm(s, c.of) + (c.xm ? c.xm.arm : 0), c.xm ? c.xm.note : [tb3 ? `兩出局全速起跑 +${tb3}` : '', ofBonus(s, c.of) ? '外野趨前 +30' : ''].filter(Boolean).join('、'))) b[2] = r;
       else { addOut(s); say(s, `${PL[r].n} 在三壘被觸殺`, 'bad'); }
     }
   }
@@ -1647,7 +1779,7 @@ function cpuDecide(s) {
         const rs = PL[b[0]].sp;
         if (rs >= 22 * SPK && bt.pw <= 25 && rnd(s) < [0.4, 0.22, 0.08][ba + 1] + (rs >= 30 * SPK ? 0.1 : 0)) return 'hitrun';   // 跑速依球員庫刻度換算
       }
-      const bestDir = k => { const os = P.options.filter(o => o.bunt === k); if (!os.length) return null; return os.reduce((x, y) => (y.p > x.p ? y : x)).a; };
+      const bv = o => o.p != null ? o.p : (o.pai || 0), bestDir = k => { const os = P.options.filter(o => o.bunt === k); if (!os.length) return null; return os.reduce((x, y) => (bv(y) > bv(x) ? y : x)).a; };
       const behind = s.score[defT(s)] - s.score[offT(s)];
       if (ba < 0) {   // 小球：比分接近就推進、觸擊
         const near = behind <= 2 && behind >= -1;
