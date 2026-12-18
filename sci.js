@@ -189,10 +189,10 @@
     }
     const vr = v * Math.cos(th * DEG) * P.rollK, a = P.rollDec, s0 = Math.min(rl, wall(phi) - 0.5);
     const roll = dt => dt < vr / a ? vr * dt - a * dt * dt / 2 : vr * vr / (2 * a);
-    if (s0 < 30) {   // 內野小飛球落地沒人接：內野手（含投手、捕手）撿起來傳壘
-      let pk = null;
-      for (const fd of F) { if (OF.includes(fd.pos)) continue; for (let u = tair; u < tair + 4; u += 0.05) { const q = along(dir, s0 + roll(u - tair)); if (dist(fd.at, q) <= R(fd, u, true)) { if (!pk || u < pk.t) pk = { fd, t: Math.max(u, P.react + (fd.ra || 0)), pt: q }; break; } } }
-      if (pk) { ev.type = ev.type === 'PU' ? 'PU' : ev.type; ev.anim = { pos: t => along(dir, t <= tair ? s0 * t / tair : s0 + roll(t - tair)) }; ev.tline.kind = 'air'; return fieldAndThrow(ev, bat, pk.fd, pk.pt, pk.t, `小飛球落地（${s0.toFixed(0)} 公尺）沒人接到`); }
+    if (s0 < 50) {   // 小飛球、平飛球落在內野或內外野交界沒人接：內野手（含投手、捕手）比外野手先撿到，就撿起來傳壘（2026/12/18：原本只到 30 公尺）
+      let pk = null, of = Infinity;
+      for (const fd of F) { const isOF = OF.includes(fd.pos); for (let u = tair; u < tair + 4; u += 0.05) { const q = along(dir, s0 + roll(u - tair)); if (dist(fd.at, q) <= R(fd, u, true)) { if (isOF) of = Math.min(of, u); else if (!pk || u < pk.t) pk = { fd, t: Math.max(u, P.react + (fd.ra || 0)), pt: q }; break; } } }
+      if (pk && (s0 < 30 || pk.t <= of)) { ev.type = ev.type === 'PU' ? 'PU' : ev.type; ev.anim = { pos: t => along(dir, t <= tair ? s0 * t / tair : s0 + roll(t - tair)) }; ev.tline.kind = 'air'; return fieldAndThrow(ev, bat, pk.fd, pk.pt, pk.t, `${ev.type === 'LD' ? '平飛球' : '小飛球'}落地（${s0.toFixed(0)} 公尺）沒人接到`); }
     }
     return chase(ev, bat, F, dir, t => t <= tair ? s0 * t / tair : Math.min(wall(phi) - 0.5, s0 + roll(t - tair)), tair, rl >= wall(phi) ? '打到全壘打牆彈回來' : `${ev.type === 'LD' ? '平飛球' : ev.type === 'PU' ? '小飛球' : '高飛球'}落地（${s0.toFixed(0)} 公尺）沒人接到`);
   }

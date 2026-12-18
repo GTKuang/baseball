@@ -11,7 +11,7 @@
   if (!window.YQ_WBCGAME || !D) return;
   const P12_AUTO = false;   // 2026/12/15 使用者要求：先隱藏「電腦幫我打這場」，玩家自己的比賽都要親自打（之後想加回來改成 true）
   const KEY = 'yq_wbct', GKEY = 'yq_wbc_game';
-  if (window.YQSCI) window.YQSCI.setP({ evHi: 167 });   // 實況擲骰校準到跟經典差不多的得分（WBC 球員刻度：經典約 6.3、科學原本約 7.0）
+  if (window.YQSCI) window.YQSCI.setP({ evHi: 171 });   // 實況擲骰校準到跟經典差不多的得分（WBC 球員刻度：經典約 6.3、科學原本約 7.0）
   const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } if (window.YQCLOUD) window.YQCLOUD.dirty(); };
   const A = () => window.YQAPP;
