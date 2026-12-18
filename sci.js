@@ -112,6 +112,7 @@
   function tEnd(ev) {
     let T = ev.pick ? ev.pick.t + 0.2 : ev.tair ? ev.tair + 0.3 : 0; for (const h of (ev.thrs || (ev.thr ? [ev.thr] : []))) T = Math.max(T, h.t1 + 0.25);
     if (ev.after && T) for (const m of ev.after.mv) T = Math.max(T, (m.stop != null ? Math.min(m.stop, m.t1) : m.t1) + 0.25);
+    if (ev.after && ev.after.dz) for (const z of ev.after.dz) T = Math.max(T, z[2] + 0.7);
     return ev.res === 'HR' ? Math.min(T, (ev.tair || 4) + 2.5) : Math.min(T, 14);
   }
   function along(dir, s) { return [dir[0] * s, dir[1] * s]; }
@@ -226,7 +227,7 @@
     const r = ev.pick ? [ev.pick.fd] : []; for (const o of out) { if (r.length >= 2) break; if (!r.includes(o.f) && (r.length === 0 || o.k < 1.9)) r.push(o.f); }
     return r;
   }
-  function drawField(cv, ev, t, done, DOTS) {
+  function drawField(cv, ev, t, done, DOTS, RES) {
     const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
@@ -260,6 +261,8 @@
         c.fill(); c.stroke();
       }
       let px = fx, py = fy;
+      const cv = ev && ev.after && ev.after.cov && ev.after.cov.find(q => q[0] === f.pos);
+      if (cv && !me) { const tg = cv[1] === 'H' ? [0, -0.8] : BASES[cv[1]], d = dist(f.at, tg), ta = Math.max(0.35, cv[2]), u = Math.max(0, Math.min(1, (t - 0.25) / Math.max(0.1, ta - 0.25))), q = P2(f.at[0] + (tg[0] - f.at[0]) * u, f.at[1] + (tg[1] - f.at[1]) * u); px = q[0]; py = q[1]; }
       if (me && f.vrun) { const tgt = ev.pick.pt, d = dist(f.at, tgt), m = Math.min(d, Math.max(0, t - P.react) * f.vrun * (f.scale || 1)), u = d ? m / d : 0, q = P2(f.at[0] + (tgt[0] - f.at[0]) * u, f.at[1] + (tgt[1] - f.at[1]) * u); px = q[0]; py = q[1]; }
       c.beginPath(); c.arc(px, py, on ? 5 : 4, 0, Math.PI * 2); c.fillStyle = me ? '#fbbf24' : on ? '#38bdf8' : '#cbd5e1'; c.fill();
       c.fillStyle = on ? '#fff' : 'rgba(226,232,240,.75)'; c.font = (on ? '800 11px' : '600 10px') + ' system-ui'; c.textAlign = 'center'; c.fillText(f.pos, px, py - 8);
@@ -279,7 +282,11 @@
     } else for (let k = 0; k < act.length; k++) {   // 傳球（雙殺會有兩段）
       const h = act[k], u = Math.min(1, (t - h.t0) / Math.max(0.05, h.t1 - h.t0)), [fx0, fy0] = P2(...h.from), [tx, ty] = P2(...(BASES[h.to] || [0, 0])), x = fx0 + (tx - fx0) * u, y = fy0 + (ty - fy0) * u;
       c.beginPath(); c.moveTo(fx0, fy0); c.lineTo(x, y); c.strokeStyle = h.run ? '#38bdf8' : '#fb923c'; c.lineWidth = 2.6; c.stroke();
-      if (k === act.length - 1) { c.beginPath(); c.arc(x, y, 4.2, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); }
+      if (k === act.length - 1 && (u < 1 || k === TH.length - 1)) {   // 傳球的球：拋物線越高畫越大
+        const L = dist(h.from, BASES[h.to] || [0, 0]), hm = h.run ? 0 : Math.min(9, L * 0.09), hh = hm * 4 * u * (1 - u);
+        c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.45)'; c.fill();
+        drawBall(c, x, y - hh * sc * 0.55, 4.5 + hh * 0.9, ev, t);
+      }
     }
     // 跑者（打者＋壘上跑者）
     const path = [[0, 0], BASES['1B'], BASES['2B'], BASES['3B'], [0, 0]], posOf = leg => { const i = Math.min(3, Math.max(0, Math.floor(leg))), u = leg - i; return [path[i][0] + (path[i + 1][0] - path[i][0]) * u, path[i][1] + (path[i + 1][1] - path[i][1]) * u]; };
@@ -288,13 +295,20 @@
       for (const m of ev.after.mv) {
         const tt = m.stop != null ? Math.min(t, m.stop) : t, u = Math.max(0, Math.min(1, (tt - m.t0) / Math.max(0.05, m.t1 - m.t0))), leg = m.from + (m.to - m.from) * u;
         const isOutNow = m.out && (t >= m.t1 || (m.stop != null && t >= m.stop));
-        if (m.to >= 4 && u >= 1 && !m.out) continue;   // 回到本壘得分就消失
+        if ((m.to >= 4 && u >= 1 && !m.out) || (m.hide && u >= 1)) continue;   // 回到本壘得分就消失
         dot(posOf(leg), isOutNow ? '#fb7185' : m.from === 0 ? '#34d399' : '#a7f3d0');
       }
       for (const i of [1, 2, 3]) { const r = ev.sit && ev.sit['r' + i]; if (r && !ev.after.mv.some(m => m.from === i)) dot(path[i], '#a7f3d0'); }
     } else if (ev.sit) { for (const i of [1, 2, 3]) if (ev.sit['r' + i]) dot(path[i], '#a7f3d0'); }
+    if (ev.after && ev.after.dz) for (const z of ev.after.dz) {   // 判決：SAFE／OUT 在壘包旁跳出來
+      if (t < z[2]) continue; const q = P2(...path[z[0]]), k = Math.min(1, (t - z[2]) / 0.25), sz = (z[3] === 1 ? 17 : 14) * (0.6 + 0.4 * k);
+      c.save(); c.font = `900 ${sz.toFixed(0)}px system-ui`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)';
+      const off = [null, [30, 2], [0, -16], [-30, 2], [0, 22]][z[0]] || [0, -14], tx = z[1] ? 'SAFE!' : 'OUT!', xx = q[0] + off[0], yy = q[1] + off[1]; c.strokeText(tx, xx, yy); c.fillStyle = z[1] ? '#34d399' : '#fb7185'; c.fillText(tx, xx, yy);
+      if (z[3]) { const nt = z[3] === 1 ? '差一點！' : z[1] ? '傳球偏了' : '起步慢了'; c.font = '700 11px system-ui'; c.strokeText(nt, xx, yy - sz); c.fillStyle = '#fde68a'; c.fillText(nt, xx, yy - sz); }
+      c.restore();
+    }
     c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 13px system-ui'; c.textAlign = 'left'; c.fillText(`${t.toFixed(1)} 秒`, 10, 20);
-    if (done) { c.font = '800 16px system-ui'; c.fillStyle = HIT_RES.includes(ev.res) && ev.res !== '2BX' ? '#fbbf24' : '#fb7185'; c.fillText(ev.after && ev.after.dp ? '雙殺打' : RES_N[ev.res], 10, 42); if (ev.after) { c.font = '700 13px system-ui'; c.fillStyle = ev.after.runs ? '#34d399' : '#e2e8f0'; c.fillText(ev.after.txt, 10, 62); } }
+    if (done || RES) { c.font = `800 ${done ? 16 : 22}px system-ui`; c.fillStyle = HIT_RES.includes(ev.res) && ev.res !== '2BX' ? '#fbbf24' : '#fb7185'; c.fillText(ev.after && ev.after.dp ? '雙殺打' : RES_N[ev.res], 10, 42); if (ev.after) { c.font = '700 13px system-ui'; c.fillStyle = ev.after.runs ? '#34d399' : '#e2e8f0'; c.fillText(ev.after.txt, 10, 62); } }
   }
   /* 會轉的棒球：越高畫越大（離觀眾越近），紅色縫線依每顆球隨機的旋轉軸和轉速轉動 */
   function drawBall(c, x, y, r, ev, t) {
@@ -349,6 +363,12 @@
     }
     if (A.pk) ev.pick = { fd: F.find(f => f.pos === A.pk[0]), pt: [A.pk[1], A.pk[2]], t: A.pk[3], trun: A.pk[4] };
     if (A.th && A.th.length) ev.thrs = A.th.map(h => ({ from: [h[0], h[1]], to: h[2], t0: h[3], t1: h[4], run: !!h[5] }));
+    if (A.sit) ev.sit = { r1: A.sit[0], r2: A.sit[1], r3: A.sit[2] };
+    if (A.af) {   // 跑壘動畫（正式比賽）：跑者、傳球、補位、SAFE／OUT
+      const f = A.af;
+      ev.after = { mv: f.mv.map(m => ({ from: m[0], to: m[1], t0: m[2], t1: m[3], out: !!m[4], hide: !!m[5] })), txt: f.txt || '', runs: f.runs, dp: f.dp, dz: f.dz || [], cov: f.cov || [] };
+      if (f.th) ev.thrs = f.th.map(h => ({ from: [h[0], h[1]], to: h[2], t0: h[3], t1: h[4], run: !!h[5] }));
+    }
     return ev;
   }
   // 跑壘對決的修正（混合版：照舊擲骰，加上距離和接球姿勢）。pk：{ at:[x,y], pt:[x,y], t, scale, vrun, rmax, ra }
@@ -376,8 +396,8 @@
     if (!T) { drawField(cv, ev, 0, true, opt && opt.dots); return; }
     requestAnimationFrame(step);
   }
-  function durOf(A) { const ev = unpack(A); return ev ? Math.max(1.3, Math.min(4.5, tEnd(ev) * 0.55)) : 0; }
-  function frame(cv, A, u, dots) { const ev = unpack(A); if (!ev || !cv) return; const T = tEnd(ev); drawField(cv, ev, Math.min(1, u) * T, u >= 1, dots); }   // 畫第 u（0～1）時刻的畫面
+  function durOf(A) { const ev = unpack(A); return ev ? Math.max(1.3, Math.min(A.af ? 6.5 : 4.5, tEnd(ev) * 0.6)) : 0; }
+  function frame(cv, A, u, dots, res) { const ev = unpack(A); if (!ev || !cv) return; const T = tEnd(ev); drawField(cv, ev, Math.min(1, u) * T, u >= 1, dots, res); }   // 畫第 u（0～1）時刻的畫面
   const api = { durOf, frame, P, PDEF, setP: o => Object.assign(P, o), setRng: f => { RNG = f; }, batted, pack, unpack, runMod, thrT, runnerT, runT, bs, dist, BASES, SPOT, POSZ, RES_N, TYPE_N, drawField, play, tEnd, pWin, LEG, wall, fielderOf };
   if (typeof module !== 'undefined') module.exports = api; else root.YQSCI = api;
 })(typeof window !== 'undefined' ? window : this);

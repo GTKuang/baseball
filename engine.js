@@ -394,7 +394,7 @@ function startHalf(s) {
   emit(s, { k: 'half', inning: s.inning, top: s.top, off: o, def: defT(s), hn: halfName(s), text: `${s.inning} 局${halfName(s)}，${s.names[o]}進攻、${s.names[defT(s)]}防守` });
   if (s.inning >= 10 && !(s.season && s.season.noGhost)) {   // MLB 季後賽沒有突破僵局
     const T = s.teams[o]; const r = T.order[(T.li + 8) % 9];
-    if (s.season && s.season.p12) { const r1 = T.order[(T.li + 7) % 9]; s.bases[0] = r1; s.bases[1] = r; say(s, `突破僵局：${PL[r1].n} 站上一壘、${PL[r].n} 站上二壘`); }   // 世界 12 強：一二壘有人
+    if (s.season && s.season.p12 && !s.season.p12.ghost1) { const r1 = T.order[(T.li + 7) % 9]; s.bases[0] = r1; s.bases[1] = r; say(s, `突破僵局：${PL[r1].n} 站上一壘、${PL[r].n} 站上二壘`); }   // 世界 12 強：一二壘有人
     else { s.bases[1] = r; say(s, `突破僵局：${PL[r].n} 站上二壘`); }
   }
   prePA(s);
@@ -432,6 +432,11 @@ function prePA(s) {
     s.pInj = wait;
   }
   const d = defT(s), o = offT(s), D = s.teams[d];
+  const bfMax = s.season && s.season.p12 && s.season.p12.bfMax, bx = bfMax && s.box.pit[d][D.pitcher];
+  if (bx && bx.bf >= bfMax && D.pen.length && !isPP(D.pitcher)) {   // WBC 用球數上限（換算成人次）：投完正在對決的打者後一定要換投
+    const sp = (s.season && s.season.spPen) || [], rp = D.pen.filter(id => !sp.includes(id)), nx = (rp.length ? rp : D.pen).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
+    say(s, `${PL[D.pitcher].n} 面對 ${bx.bf} 人次，達到用球數上限（${bfMax} 人次），一定要換投`); changePitcher(s, d, nx, true);
+  }
   if (!s.human[d] && hellOn(s, d, 'ds')) hellDefSub(s, d);
   if (!s.human[d]) cpuCloser(s, d);
   if (!s.human[d]) cpuPitching(s, d);
@@ -512,6 +517,7 @@ function scoreRun(s, rid, rbiId) {
   const rp = (s.resp && s.resp[rid] != null) ? s.resp[rid] : s.teams[d0].pitcher;   // 責任投手
   if (s.n === 2) leadChange(s, o, d0, before, rp);
   boxB(s, o, rid).r++;
+  if (s.scx) s.scx.sc.push(rid);
   if (rbiId) boxB(s, o, rbiId).rbi++;
   const px = boxP(s, d0, rp); px.r++;
   if (!(s.ue && s.ue[rid]) && s.outs + (s.eo || 0) < 3) px.er = (px.er || 0) + 1;   // 自責分：失誤上壘的跑者、或本來三出局之後才得的分都不算
@@ -597,6 +603,7 @@ function duel(s, what, runId, att, dfnName, dfn, extra, labs) {
   }
   const ovr = !!(s.force && s._dl && s.force.k === s._dl.length - 1);   // 挑戰推翻後的重播：不再擲骰動畫
   emit(s, { k: 'duel', what, runner: PL[runId].n, att, ra, dfnName, dfn, rd, win, extra: extra || '', labs, ovr });
+  if (s.scx && runId) s.scx.dl.push({ what, rid: runId, win, n: s.evn });   // 科學擲骰動畫：記下這球的跑壘對決
   if (s._dl && s._dl.length) s._dl[s._dl.length - 1].evn = s.evn;   // 挑戰判決：記下這次對決的事件編號，畫面先停在這裡
   return win;
 }
@@ -748,6 +755,7 @@ function sciBunt(s, kind, dir, bt) {
   emit(s, { k: 'pa', sci: true, bunt: true, squeeze: kind === 'sq', drag: kind === 'drag', batter: B.n, pitcher: P.n, res: { BF: 'POP', HBP: 'BB', PO: 'POP', LO: 'POP', FO: 'FLY', E: 'E_C', '1B': '1B_IF' }[res] || res, pos, fname: fn,
     text: ev.th != null ? `${KN}・${side === '1B' ? '一壘側' : '三壘側'} ${Math.round(ev.th)}° → ${short}` : short,
     sd: { R0: ev.R0, sh: ev.sh, zone: ev.zone, tb4: ev.tb4, D2: ev.D2, q: ev.q, Q: ev.Q, up: ev.up, dev: ev.dev != null ? Math.round(ev.dev * 10) / 10 : null, base: ev.base, th: ev.th != null ? Math.round(ev.th * 10) / 10 : null, kmh: ev.kmh, phi: ev.phiDeg != null ? Math.round(ev.phiDeg) : null, txt: ev.txt, bk: kind }, A: ev.AN });
+  sciStart(s, s.ev[s.ev.length - 1], bt, pk);
   if (pos && pk) { const F = boxF(s, d, D.field[pos] || D.pitcher, pos); F[0]++; }
   const lead = b[2] ? 2 : b[1] ? 1 : 0, runner = b[lead], forced = lead === 0 || (lead === 1 ? !!b[0] : !!(b[0] && b[1]));
   if (res === 'BF') { addOut(s); bx.ab++; return after(s); }   // 觸擊失敗：界外飛球被接殺
@@ -899,6 +907,80 @@ function sciGet() { if (SCI === undefined) { SCI = (typeof root !== 'undefined' 
 const SCI_TK = 40;   // 傳球比跑者快 1 秒＝守方 +40（滾地球的雙殺、傳本壘）
 const OF3 = ['LF', 'CF', 'RF'];
 function sciPk(pk) { const fd = pk.fd; return { pos: fd.pos, at: fd.at, pt: pk.pt, t: pk.t, thr: fd.thr, vrun: fd.vrun, rng: fd.f && fd.f.hi != null ? fd.f.hi - fd.f.lo : 60, scale: fd.scale, rmax: fd.rmax, ra: fd.ra || 0, trun: pk.trun }; }
+/* ===== 科學擲骰的跑壘動畫（2026/12/18）：一球打完（含所有跑壘對決）後，把跑者、傳球、轉傳、補位、SAFE／OUT 排成時間軸，存進動畫資料 A.af。
+   安全或出局照擲骰結果；物理時間跟擲骰結果相反時，把兩邊時間往中間拉成「差一點」的近距離判決。 */
+function sciStart(s, e, bt, pk) {
+  s.scx = null; if (!e || !e.A) return;
+  e.A.sit = s.bases.map(x => x ? 1 : 0);
+  {   // 實況擲骰：結果公布前，畫面用打擊前的樣子（比分、出局、壘上、記分板）
+    const o = offT(s), d = defT(s), D = s.teams[d], H = t => Object.values(s.box.bat[t] || {}).reduce((a, x) => a + x.h, 0);
+    const Er = t => Object.values(((s.box.fld || [])[t]) || {}).reduce((a, X) => a + Object.values(X).reduce((b, v) => b + (v[4] || 0), 0), 0);
+    e.pre = { off: o, def: d, bt, shift: 0, p: D.pitcher, bf: Math.max(0, D.bf - 1), over: Math.max(0, D.bf - 1 - PL[D.pitcher].sta), field: Object.assign({}, D.field), bases: s.bases.slice(), outs: s.outs, inning: s.inning, hn: halfName(s),
+      score: s.score.slice(), line: s.line.map(r => r.slice()), bx: (() => { const x = s.box.bat[o] && s.box.bat[o][bt]; return x ? { h: x.h, ab: x.ab, hr: x.hr, bb: x.bb } : null; })(), H: s.score.map((_, t) => H(t)), E: s.score.map((_, t) => Er(t)) };
+  }
+  s.scx = { n: e.n, b0: s.bases.slice(), bt, pk: pk ? { pos: pk.pos, pt: pk.pt, t: pk.t, thr: pk.thr, vrun: pk.vrun, at: pk.at, rng: pk.rng, trun: pk.trun } : null, sc: [], dl: [] };
+}
+const r2c = v => Math.round(v * 100) / 100;
+function sciChoreo(s) {
+  const X = s.scx; s.scx = null;
+  const Z = sciGet(), e = X && s.ev.find(v => v.n === X.n); if (!Z || !e || !e.A) return;
+  const A = e.A, pk = X.pk, P0 = Z.P, BK = [null, '1B', '2B', '3B', 'H'], BP = k => k >= 4 ? [0, 0] : Z.BASES[BK[k]];
+  const catchOut = ['FO', 'LO', 'PO', 'BF'].includes(A.res), hr = A.res === 'HR', tC = pk ? pk.t : 0.8, tair = A.a ? A.a[0] : 1;
+  const ids = [X.bt].concat(X.b0), endOf = id => { const i = s.bases.indexOf(id); return i >= 0 ? i + 1 : X.sc.includes(id) ? 4 : -1; };
+  const dTo = (w, from) => /本壘/.test(w) ? 4 : /多搶|三壘/.test(w) ? 3 : /二壘/.test(w) ? 2 : /一壘/.test(w) ? 1 : from + 1;
+  const legT = (id, from, legs) => from === 0 ? (pk && pk.trun != null && legs === 1 ? pk.trun : Z.runT(PL[id]) + Math.max(0, legs - 1) * Z.LEG / Z.bs(PL[id])) : Z.runnerT(PL[id], legs);
+  // 傳球（照對決順序）
+  const th = [], dz = [], cov = [], c = s.ctx || {};
+  let prev = null;
+  for (const d of X.dl) {
+    const from = ids.indexOf(d.rid); if (from < 0) continue;
+    const to = dTo(d.what, from), base = BK[to]; if (to === from) continue;
+    let h = null;
+    if (/^雙殺：打者跑一壘/.test(d.what) && prev) {
+      const pv = c.pivot || 'SS', pthr = Z.fielderOf(pv, PL[s.teams[defT(s)].field[pv]]).thr, t0 = prev.t1 + P0.dpPivot;
+      h = { from: Z.BASES['2B'], to: '1B', t0, t1: t0 + Z.LEG / pthr };
+    } else if (pk) {
+      if (OF3.includes(pk.pos)) { const t0 = pk.t + P0.ofTrans; h = { from: pk.pt, to: base, t0, t1: t0 + Z.dist(pk.pt, BP(to)) / pk.thr }; }
+      else { const t1 = Z.thrT(pk, base), fl = Z.dist(pk.pt, BP(to)) / pk.thr; h = { from: pk.pt, to: base, t0: Math.max(pk.t, t1 - fl), t1 }; if (t1 - pk.t > 0.05 && Z.dist(pk.pt, BP(to)) / pk.vrun + pk.t <= t1 + 0.01) h.run = 1; }
+    }
+    if (!h) continue;
+    // 跑者時間
+    const tag = /高飛犧牲打|觸壘起跑/.test(d.what), t0r = tag ? tC : 0;
+    let tR = t0r + legT(d.rid, from, to - from);
+    const gap = Math.abs(tR - h.t1);   // 物理時間差：小的是「差一點」，大的照擲骰結果說成傳球偏了／起步慢了
+    if (d.win && h.t1 <= tR + 0.03) { const m = (tR + h.t1) / 2; tR = m - 0.06; const sh = m + 0.06 - h.t1; h.t0 += sh; h.t1 += sh; d.close = gap < 0.45 ? 1 : 2; }
+    else if (!d.win && tR <= h.t1 + 0.03) { const m = (tR + h.t1) / 2, nt = m - 0.06; h.t1 = Math.max(h.t0 + 0.25, nt); tR = Math.max(m + 0.06, h.t1 + 0.08); d.close = gap < 0.45 ? 1 : 2; }
+    else if (Math.abs(tR - h.t1) < 0.2) d.close = 1;
+    d.tR = tR; d.t0r = t0r; d.to = to; th.push(h); prev = h;
+    dz.push([to, d.win ? 1 : 0, r2c(Math.max(tR, h.t1)), d.close || 0]);
+    const cv = { 1: '1B', 2: pk && (pk.pos === '2B' || pk.pos === '1B') ? 'SS' : '2B', 3: '3B', 4: 'C' }[to];
+    if (cv && (!pk || cv !== pk.pos || /^雙殺：打者跑一壘/.test(d.what))) cov.push([cv, BK[to], r2c(Math.max(0.3, h.t1 - 0.15))]);
+  }
+  // 跑者
+  const mv = [];
+  for (let from = 0; from < 4; from++) {
+    const id = ids[from]; if (!id) continue;
+    const d = X.dl.filter(q => q.rid === id && q.to != null).pop(), end = endOf(id);
+    if (hr) { mv.push([from, 4, 0, r2c(tair + 0.6 + from * 0.35), 0]); continue; }
+    if (d) { mv.push([from, d.to, r2c(d.t0r), r2c(d.tR), d.win ? 0 : 1, d.win && end > d.to ? 1 : 0]); if (d.win && end > d.to) { const t1 = d.tR + legT(id, d.to, end - d.to) - 0.15; mv.push([d.to, end, r2c(d.tR), r2c(t1), 0]); } continue; }
+    if (end === from) continue;
+    if (end === -1) {   // 出局（沒有對決）：打者被接殺／刺殺，跑者被雙殺
+      if (from === 0) { const t1 = catchOut ? tC : pk && pk.trun != null ? Math.max(pk.trun, (A.th && A.th.length ? A.th[A.th.length - 1][4] : 0) + 0.08) : legT(id, 0, 1); mv.push([0, catchOut ? Math.min(0.6, t1 / 5) : 1, 0, r2c(t1), 1]); }
+      else mv.push([from, from + 0.3, 0, r2c(Math.max(0.8, tC)), 1]);
+      continue;
+    }
+    const t0 = catchOut ? tC : 0;
+    mv.push([from, end, r2c(t0), r2c(t0 + legT(id, from, end - from) + (from > 0 && end - from >= 2 ? 0.2 : 0)), 0]);
+  }
+  if (!mv.length && !th.length) return;
+  const af = { mv, dz, cov, runs: X.sc.length, dp: X.dl.some(q => /^雙殺：打者跑一壘/.test(q.what) && !q.win) ? 1 : 0 };
+  if (th.length) af.th = th.map(h => [r2c(h.from[0]), r2c(h.from[1]), h.to, r2c(h.t0), r2c(h.t1), h.run ? 1 : 0]);
+  const cl = X.dl.filter(q => q.close === 1).length, bw = X.dl.filter(q => q.close === 2 && q.win).length, sl = X.dl.filter(q => q.close === 2 && !q.win).length;
+  af.txt = [X.sc.length ? `得 ${X.sc.length} 分` : '', cl ? '近距離判決！' : '', bw ? '傳球偏了一點' : '', sl ? '跑者起步慢了' : ''].filter(Boolean).join('・');
+  A.af = af;
+  const last = X.dl.filter(q => q.to != null).pop();
+  if (last) { const de = s.ev.find(v => v.n === last.n); if (de) de.A = A; }
+}
 function batSci(s, x) {
   const Z = sciGet(); Z.setRng(() => rnd(s));
   const { B, P, SK, PW, ctl, vel, flat, power, d, D, bt } = x;
@@ -932,9 +1014,9 @@ function batSci(s, x) {
     res, pos, fname: fn, text: hd ? `${hd} → ${short}` : short, hbp: ev.res === 'HBP',
     sd: { R0: ev.R0, sh: ev.sh, zone: ev.zone, tb4: ev.tb4, D2: ev.D2, A: ev.A, dev: ev.dev != null ? Math.round(ev.dev * 10) / 10 : null, base: ev.base, D3: ev.D3, W: ev.W, dc: ev.dc, dp: ev.dp, th: ev.th != null ? Math.round(ev.th * 10) / 10 : null, kmh: ev.kmh != null ? Math.round(ev.kmh) : null, phi: ev.phiDeg != null ? Math.round(ev.phiDeg) : null, type: ev.type, rl: ev.rl != null ? Math.round(ev.rl) : null, txt: ev.txt }, A: ev.AN };
   if (res.startsWith('E_')) e.err = res === 'E_T' ? 'T' : res === 'E_O' ? 'O' : 'C';
-  for (let i = s.ev.length - 1, n = 0; i >= 0; i--) if (s.ev[i].A && ++n >= 2) { delete s.ev[i].A; break; }   // 動畫資料只留最近幾球（存檔不要太大）
+  for (let i = s.ev.length - 1, n = 0; i >= 0; i--) if (s.ev[i].A && ++n >= 3) { delete s.ev[i].A; delete s.ev[i].pre; }   // 動畫資料只留最近幾球（存檔不要太大）
   if (pos && res !== 'HR') { const F = boxF(s, d, D.field[pos] || D.pitcher, pos); F[0]++; if (res === 'GO' || res === 'FLY' || res === 'POP') F[1]++; if (e.err) F[4] = (F[4] || 0) + 1; }
-  emit(s, e);
+  emit(s, e); sciStart(s, e, bt, pk);
   s.ctx = { bt, pos, d2: null, res, hnr: x.hnr ? s.bases[0] : null, scoop: false, sci: pk };
   return finishPA(s);
 }
@@ -1469,6 +1551,7 @@ function finish(s, kind) {
   return endGame(s);
 }
 function after(s) {
+  if (s.scx) sciChoreo(s);
   s.ctx = null;
   const H = halves(s), last = s.half === H.length - 1, st = standing(s);
   if (last && st.leader === offT(s) && st.lead >= need(s.inning, s)) return finish(s, s.inning < 9 && st.lead >= mercy(s.inning, s) ? 'mercy' : 'walkoff');

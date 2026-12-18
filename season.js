@@ -606,9 +606,9 @@ function pickStarter(L, t) {
   const T = L.teams[t]; const n = T.rot.length; if (forcedSP(L, T)) return T.todaySP;
   for (let i = 0; i < n; i++) {
     const id = T.rot[(T.rotI + i) % n];
-    if (!injured(L, id) && L.sta[id] >= spReady(L, id)) { T.rotI = (T.rotI + i) % n; return id; }
+    if (!injured(L, id) && !offP(L, id) && L.sta[id] >= spReady(L, id)) { T.rotI = (T.rotI + i) % n; return id; }
   }
-  let all = T.roster.filter(id => L.pl[id].kind === 'P' && !injured(L, id)).sort((a, b) => L.sta[b] - L.sta[a]);
+  let all = T.roster.filter(id => L.pl[id].kind === 'P' && !injured(L, id) && !offP(L, id)).sort((a, b) => L.sta[b] - L.sta[a]);
   if (!all.length) all = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a]);
   return all[0];
 }
@@ -630,14 +630,14 @@ function buildGame(L, g, humanSlots) {
   teams.forEach((t, i) => {
     const T = L.teams[t], sp = sps[i];
     const lu = (hellAI(L, t, 'lu') && !s.human[i] && !T.luFix && hellLineup(L, t, sps[1 - i], L.teams[teams[1 - i]])) || gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
-    const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id));
+    const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id) && !offP(L, id));
     (s.season.nine || (s.season.nine = []))[i] = nine;
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2 * staCost(L, t, id, false));
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= staCost(L, t, id, false));
     const nextSP = T.rot.includes(sp) ? T.rot[(T.rot.indexOf(sp) + 1) % Math.max(1, T.rot.length)] : T.rot[T.rotI % Math.max(1, T.rot.length)];   // 明天輪到誰（臨時先發不在輪值裡，輪值照原本順序）
     const spPen = T.grpFix && !s.human[i] ? [] : ps.filter(id => T.rot.includes(id) && id !== nextSP && L.sta[id] >= L.pl[id].mx - 2 && (L.rest[id] == null || L.rest[id] >= 2));   // 輪值投手也能後援（體力要接近全滿、不是下一場先發）
     pen = pen.concat(spPen); (s.season.spPen = s.season.spPen || []).push(...spPen);
-    if (s.human[i]) {   // 玩家的球隊：牛棚不設限，健康、體力還有剩的投手都能叫上來（輪值先發、體力沒滿的也可以），自己判斷
+    if (s.human[i] || L.fullPen) {   // 玩家的球隊（WBC 雙方）：牛棚不設限，健康、體力還有剩的投手都能叫上來（輪值先發、體力沒滿的也可以），自己判斷
       const extra = ps.filter(id => !pen.includes(id) && L.sta[id] > 0);
       pen = pen.concat(extra); s.season.spPen.push(...extra.filter(id => T.rot.includes(id)));   // 自動換投（受傷等）時輪值投手還是最後才用
     }
@@ -656,6 +656,7 @@ function buildGame(L, g, humanSlots) {
 }
 /* 受傷：休息中的球員不能上場，先發九人裡受傷的由板凳最適合的人暫代（不改玩家排好的打序） */
 function injured(L, id) { return !!(L.inj && L.inj[id] > 0); }
+function offP(L, id) { return !!(L.off && L.off[id]); }   // WBC：用球數（人次）規定還在休息、今天不能上場的投手
 const STREAK_MAX = 10, REST_AT = 8;   // 野手連續先發超過 10 場就有機會累到受傷；自動輪休從 8 場開始
 function autoRest(L, t) { const T = L.teams[t]; return t !== L.human || !T.tac || T.tac.rest !== -1; }   // 自動輪休：電腦一定開；玩家預設開
 /* ---------- 地獄電腦：每場依對手先發排名單 ----------
@@ -2393,6 +2394,7 @@ function pvpSetup(tplJSON, X, Y, seed, humanSlots, diff) {
       if (b.kind === 'P') L.sta[nid] = L.sta[nid] == null ? b.mx : Math.min(b.mx, L.sta[nid]);   // 體力上限調整過時，存的體力不超過現在的上限
       const st = Z.stats && Z.stats[id]; if (st) L.stats[nid] = JSON.parse(JSON.stringify(st));
     }
+    if (Z.off) for (const id of Z.off) if (L.pl[m(id)]) (L.off = L.off || {})[m(id)] = 1;   // WBC：今天休息不能上場的投手
   });
   apply(L);   // 先把兩隊的球員放進比賽引擎，自動排打線才找得到人
   sides.forEach((Z, k) => {
@@ -2404,6 +2406,7 @@ function pvpSetup(tplJSON, X, Y, seed, humanSlots, diff) {
     if (!T.rot.length) autoRotation(L, k);
     T.luFix = Z.luMode !== 'ai'; T.tacFix = Z.tacMode === 'mine'; T.grpFix = true;   // 打線：預設照玩家排的；戰術：預設電腦（地獄）代管；先發組不後援
   });
+  if (sides.some(Z => Z.fullPen)) L.fullPen = 1;   // WBC：沒有在休息的投手都能進牛棚（用球數上限到了一定有人可以換）
   const s = buildGame(L, { a: 0, h: 1, kind: 'reg' }, humanSlots || [false, false]); s.season.pvp = true;   // PVP 有提前結束規則
   s.season.subs = sides.map((Z, k) => { const pre = k ? 'b~' : 'a~', m = ids => (Array.isArray(ids) ? ids : []).filter(id => L.pl[pre + id]).map(id => pre + id);   // 電腦代管時的指定代打、代跑、防守組、終結者
     return { ph: m(Z.ph), pr: m(Z.pr), ds: m(Z.ds), cl: Z.cl && L.pl[pre + Z.cl] ? pre + Z.cl : null }; });

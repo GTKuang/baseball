@@ -92,13 +92,13 @@ function fieldSVG(o) {
   ${fl}${ball}${runners}
   </svg>`;
 }
-function lineScore(s) {
-  const n = Math.max(9, s.inning), cols = [...Array(n).keys()];
-  const hits = t => Object.values(s.box.bat[t]).reduce((a, x) => a + x.h, 0);
-  const errs = t => Object.values(((s.box.fld || [])[t]) || {}).reduce((a, X) => a + Object.values(X).reduce((b, v) => b + (v[4] || 0), 0), 0);   // 這隊守備的失誤
+function lineScore(s, pre) {   // pre：實況擲骰公布前，用打擊前的記分板
+  const n = Math.max(9, pre ? pre.inning : s.inning), cols = [...Array(n).keys()], LN = pre ? pre.line : s.line, SC = pre ? pre.score : s.score;
+  const hits = t => pre ? pre.H[t] : Object.values(s.box.bat[t]).reduce((a, x) => a + x.h, 0);
+  const errs = t => pre ? pre.E[t] : Object.values(((s.box.fld || [])[t]) || {}).reduce((a, X) => a + Object.values(X).reduce((b, v) => b + (v[4] || 0), 0), 0);   // 這隊守備的失誤
   const row = t => {
-    const bat = s.phase === 'play' && E.offT(s) === t;
-    return `<tr class="${bat ? 'bat' : ''} ${tcls(s, t)}"><td>${esc(s.names[t])}</td>${cols.map(i => `<td>${s.line[t][i] == null ? '' : s.line[t][i]}</td>`).join('')}<td class="tot">${s.score[t]}</td><td>${hits(t)}</td><td>${errs(t)}</td></tr>`;
+    const bat = s.phase === 'play' && (pre ? pre.off : E.offT(s)) === t;
+    return `<tr class="${bat ? 'bat' : ''} ${tcls(s, t)}"><td>${esc(s.names[t])}</td>${cols.map(i => `<td>${LN[t][i] == null ? '' : LN[t][i]}</td>`).join('')}<td class="tot">${SC[t]}</td><td>${hits(t)}</td><td>${errs(t)}</td></tr>`;
   };
   return `<div class="board"><table><thead><tr><th></th>${cols.map(i => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${s.order.map(row).join('')}</tbody></table></div>`;
 }
@@ -194,6 +194,9 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/18', '「科學擲骰」改名為「🎥 實況擲骰」：球打進場內後先不公布結果，球場動畫直接播給你看，球落地、被接到或傳到壘包才揭曉（記分板、出局數、壘上跑者也等那時才更新）；想快一點就再點一下骰子區或「⏩ 直接看結果」，動畫繼續播但結果馬上寫出來。三振、四壞照舊直接顯示'],
+  ['2026/12/18', '實況擲骰加上跑壘動畫：高飛犧牲打、多搶壘、傳本壘、雙殺轉傳都看得到跑者和傳球（傳球的球會隨高度變大變小），壘包旁跳出 SAFE／OUT；跑壘對決的骰子下面按「🔍 跑壘動畫」就能看，可以重播。季賽和 WBC 都有'],
+  ['2026/12/18', '新增「🌎 WBC 世界棒球經典賽」（在「單人遊戲」裡）：2026 WBC 20 隊真實名單、4 組真實分組與日期（3/5–3/17），任選一隊打預賽 → 八強 → 四強 → 冠軍戰。中華隊可以選真實名單，或從中華隊＋台灣遺珠 60 人自選 30 人。用球數照真實規定換成人次（預賽 16、八強 20、四強和冠軍戰 24 人次；投 13 人次以上休 4 天、8 人次以上休 1 天、不能連投 3 天）。我的比賽可以選經典或科學擲骰'],
   ['2026/12/17', '季賽親自指揮新增「🔬 科學擲骰」：比賽前可以選經典擲骰或科學擲骰。科學擲骰用三顆骰子（投手骰、角度骰、力量骰）決定仰角、初速、方向，再用物理算落點、野手防守圓和傳球時間；平常只顯示三顆骰子和結果，按「🔍 擲骰細節」可以看完整算式和球場動畫。跑壘對決照舊擲骰，改用真實距離、接球姿勢、傳球時間修正；觸擊改成觸擊骰決定角度，選一壘側或三壘側。快速模擬仍然是經典擲骰'],
   ['2026/12/16', 'PVP：排行榜上的球隊名稱可以點（👁），看那一隊的名單、打線、先發輪值、每位球員的能力（含練出來的成長）和月薪，以及整隊月薪總額'],
   ['2026/12/16', '台灣霸主挑戰每天的結果新增「打擊前 10 名」（打擊率、全壘打、打點、安打、盜壘）和「投手前 10 名」（防禦率、三振、勝投、救援）；點球隊名稱 👁 可以看那一隊報名當下的打線、輪值和每位球員能力。先發投手改成照輪值輪流先發（以前王牌每場都投）'],
@@ -439,6 +442,7 @@ function vSolo() {   // 單人遊戲：快速對戰、闖關挑戰
   <div class="modes">
     <button class="mode m1" data-act="quick"><span class="mbadge">新手推薦</span><span class="mico">⚡</span><b>快速對戰</b><small>從中職六隊挑兩隊直接開打，不用選秀，邊打邊教</small></button>
     <a class="mode m3" href="p12.html"><span class="mbadge">新模式</span><span class="mico">🌏</span><b>世界 12 強</b><small>2024 世界 12 強 12 隊真實名單與分組，任選一隊挑戰金牌</small></a>
+    <a class="mode m3" href="wbc.html"><span class="mbadge">新模式</span><span class="mico">🌎</span><b>WBC 世界棒球經典賽</b><small>2026 WBC 20 隊真實名單、分組與賽程；中華隊可選真實或自選名單，用球數照真實規定</small></a>
     <button class="mode m2" data-act="levels"><span class="mico">🏆</span><b>闖關挑戰</b><small>對電腦五連戰，邊打邊選秀組隊・已解鎖到第 ${Math.min(5, g.unlocked + 1)} 關</small></button>
   </div></div></div>`;
 }
@@ -667,8 +671,29 @@ function staBar(label, rem, max, zone) {
 }
 function bar(label, v, mx) { return `<div class="bar"><span>${label}</span><u><i style="width:${Math.max(0, Math.min(100, v * 100 / (mx || 50)))}%"></i></u><span class="num">${v}</span></div>`; }
 const T = () => fast() ? 0.35 : 1;
-function diceView() { return G.cur && G.cur.sci ? sciPanel(G.cur) : window.YQA.panel(G.cur, G.animNow, T()); }
-/* 科學擲骰（2026/12/17）：平常只顯示三顆骰子＋一句結果；按「🔍 擲骰細節」展開算式和球場動畫 */
+function diceView() {
+  if (G.cur && G.cur.k === 'duel' && G.cur.A && window.YQSCI) return window.YQA.panel(G.cur, G.animNow, T()) + sciRunBox();   // 實況擲骰的跑壘對決：骰子下面接跑壘動畫
+  return G.cur && G.cur.sci ? sciPanel(G.cur) : window.YQA.panel(G.cur, G.animNow, T());
+}
+function sciCanvas(live) { return `<div style="position:relative;width:100%;max-width:560px;aspect-ratio:16/13;margin:0 auto"><canvas id="sciCv" style="width:100%;height:100%;border-radius:12px;display:block"></canvas></div>
+      ${live ? '' : `<div class="row" style="justify-content:center;margin:4px 0"><button class="ghost" data-act="scirep" style="min-height:30px;padding:2px 12px">🔁 重播</button></div>`}`; }
+/* 實況擲骰（2026/12/18）：球打進場內時先不公布結果，球場動畫播完（或再點一下）才顯示；三振、四壞照舊直接顯示 */
+function liveOn(e) { return !!(e && G.live && G.live.n === e.n && !G.live.shown); }
+function liveFx(e) {   // 公布結果時的音效和歡呼
+  const Y = window.YQA, r = e.res;
+  if (r === 'HR') Y.cheer('全壘打！', 3); else if (e.err) Y.cheer('失誤！', 1);
+  else if (r === '2B_OF' || r === '2B_IF') Y.cheer('二壘安打！', 1); else if (r === '3B_OF') Y.cheer('三壘安打！', 2);
+  else if (r && r.startsWith('1B')) Y.cheer('安打！', 1, 'single_cheer'); else Y.Snd.mitt(r !== 'GO');
+}
+function liveShow() {   // 公布：動畫繼續跑，比賽往下走
+  const L = G.live; if (!L || L.shown) return; L.shown = true; clearTimeout(L.tm);
+  if (G.cur && G.cur.n === L.n) liveFx(G.cur);
+  G.busy = false; render(); pump();
+}
+function sciRunBox() {
+  return `<div class="dice" style="margin-top:6px"><div class="row" style="justify-content:center"><button class="ghost" data-act="scidet" style="min-height:30px;padding:2px 12px">${G.sciDet ? '收起跑壘動畫' : '🔍 跑壘動畫'}</button><span class="mute" style="font-size:12px">🎥 實況擲骰</span></div>${G.sciDet ? sciCanvas() : ''}</div>`;
+}
+/* 實況擲骰（2026/12/17）：平常只顯示三顆骰子＋一句結果；按「🔍 擲骰細節」展開算式和球場動畫 */
 function sciPanel(e) {
   const d = e.sd || {}, good = ['1B_IF', '1B_OF', '1B_OVER', '2B_OF', '3B_OF', 'HR', 'BB'].includes(e.res) || e.err;
   const ZN = { K: '三振區', IF: '內野區', OF: '外野區', BB: '四壞區', HBP: '觸身' };
@@ -676,8 +701,7 @@ function sciPanel(e) {
   const sg = x => (x >= 0 ? '+' : '−') + Math.abs(x);
   let det = '';
   if (G.sciDet) {
-    det = `<div style="margin-top:8px">${e.A ? `<div style="position:relative;width:100%;max-width:560px;aspect-ratio:16/13;margin:0 auto"><canvas id="sciCv" style="width:100%;height:100%;border-radius:12px;display:block"></canvas></div>
-      <div class="row" style="justify-content:center;margin:4px 0"><button class="ghost" data-act="scirep" style="min-height:30px;padding:2px 12px">🔁 重播</button></div>` : ''}
+    det = `<div style="margin-top:8px">${e.A ? sciCanvas() : ''}
     <div style="display:grid;gap:6px;font-size:14px;line-height:1.5">
       <div><b>① 投手骰 ${d.R0}</b>${d.sh ? ` ${sg(d.sh)}（技巧−控球的一半${e.power ? '、強振' : ''}）` : ''} → ${ZN[d.zone] || d.zone}<div class="mute" style="font-size:12px">投球表：三振 ${d.tb4 ? d.tb4[0] : ''}・內野 ${d.tb4 ? d.tb4[1] : ''}・外野 ${d.tb4 ? d.tb4[2] : ''}・四壞 ${d.tb4 ? d.tb4[3] : ''}</div></div>
       ${e.bunt && d.D2 != null ? `<div><b>② 觸擊骰 ${d.D2}</b>（${d.up ? '單數→往上偏' : '偶數→往下偏'}）${sg(d.q)}（技巧−球威修正）＝ ${d.Q} → 偏 ${d.dev}° → 仰角 <b>${d.th}°</b>（理想 ${d.base}°）・初速固定 ${d.kmh} km/h・方向 ${d.phi}°</div>` : ''}
@@ -686,15 +710,21 @@ function sciPanel(e) {
       <div><b>方向</b> ${d.phi}°（${d.phi < -15 ? '左外野' : d.phi > 15 ? '右外野' : '中間'}）${d.rl ? `・飛行 ${d.rl} 公尺` : ''}</div>` : ''}
       <div class="mute">${esc(d.txt || '')}</div></div></div>`;
   }
+  if (liveOn(e)) return `<div class="dice" data-act="livego" style="cursor:pointer"><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">${die('🎲 投手骰', d.R0, ZN[d.zone] || '')}${d.D2 != null ? (e.bunt ? die('🎲 觸擊骰', d.D2, `${d.up ? '單數往上' : '偶數往下'}・${d.th}°`) : die('🎲 角度骰', d.D2, d.th + '°') + die('🎲 力量骰', d.D3, d.kmh + ' km/h')) : ''}</div>
+    <div class="result" style="color:#fde68a">${e.bunt ? '🏏 球點出去了…' : '⚾ 擊出去了！看球…'}</div>${sciCanvas(true)}
+    <div class="row" style="justify-content:center"><button class="ghost" data-act="livego" style="min-height:30px;padding:2px 12px">⏩ 直接看結果</button><span class="mute" style="font-size:12px">🎥 實況擲骰・再點一下看結果</span></div></div>`;
+  const keep = G.live && G.live.n === e.n && e.A;   // 剛播完的實況：球場留著（可重播）
+  if (keep && !G.sciDet) det = `<div style="margin-top:8px">${sciCanvas()}</div>`;
   return `<div class="dice"><div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">${die('🎲 投手骰', d.R0, ZN[d.zone] || '')}${d.D2 != null ? (e.bunt ? die('🎲 觸擊骰', d.D2, `${d.up ? '單數往上' : '偶數往下'}・${d.th}°`) : die('🎲 角度骰', d.D2, d.th + '°') + die('🎲 力量骰', d.D3, d.kmh + ' km/h')) : ''}</div>
     <div class="result ${good ? 'good' : 'bad'}">${esc(e.text)}</div>
-    <div class="row" style="justify-content:center"><button class="ghost" data-act="scidet" style="min-height:30px;padding:2px 12px">${G.sciDet ? '收起細節' : '🔍 擲骰細節'}</button><span class="mute" style="font-size:12px">🔬 科學擲骰</span></div>${det}</div>`;
+    <div class="row" style="justify-content:center"><button class="ghost" data-act="scidet" style="min-height:30px;padding:2px 12px">${G.sciDet ? '收起細節' : '🔍 擲骰細節'}</button><span class="mute" style="font-size:12px">🎥 實況擲骰</span></div>${det}</div>`;
 }
 function sciAfter() {   // 重畫畫面後接著播（或畫完成畫面）
-  const e = G.cur; if (!G.sciDet || !e || !e.sci || !e.A || !window.YQSCI) return;
-  if (!G.sciAn || G.sciAn.n !== e.n) G.sciAn = { n: e.n, t0: performance.now(), d: YQSCI.durOf(e.A) };
+  const e = G.cur; if (!e || !(e.sci || e.k === 'duel') || !e.A || !window.YQSCI || !(G.sciDet || (G.live && G.live.n === e.n))) return;
+  if (!G.sciAn || G.sciAn.n !== e.n) G.sciAn = { n: e.n, t0: performance.now() + (e.k === 'duel' && G.sciDuelWait ? G.sciDuelWait : 0), d: YQSCI.durOf(e.A), af: !!e.A.af };
+  else if (e.A.af && !G.sciAn.af) Object.assign(G.sciAn, { t0: performance.now(), d: YQSCI.durOf(e.A), af: true });   // 跑壘決定之後才有跑者資料：從頭播一次
   const id = G.sciAn.id = (G.sciAn.id || 0) + 1;
-  const step = () => { const cv = document.getElementById('sciCv'); if (!cv || !G.sciAn || G.sciAn.id !== id || G.sciAn.n !== e.n) return; const u = (performance.now() - G.sciAn.t0) / 1000 / G.sciAn.d; YQSCI.frame(cv, e.A, u); if (u < 1) requestAnimationFrame(step); };
+  const step = () => { const cv = document.getElementById('sciCv'); if (!cv || !G.sciAn || G.sciAn.id !== id || G.sciAn.n !== e.n) return; const u = (performance.now() - G.sciAn.t0) / 1000 / G.sciAn.d; YQSCI.frame(cv, e.A, Math.max(0, u), null, !!(G.live && G.live.n === e.n && G.live.shown)); if (u < 1) requestAnimationFrame(step); else if (liveOn(e)) liveShow(); };
   requestAnimationFrame(step);
 }
 function logText(e) {
@@ -780,7 +810,7 @@ const staNote = sp => sp.c > 3 ? `（後援每位打者 −${sp.c}）` : '';
 function lineupView(s, o, d, btId, pt, bfShow, tired) {
   const O = s.teams[o], cur = O.order.indexOf(btId);
   const posOf = id => { const k = Object.keys(O.field).find(k => O.field[k] === id); return k ? ZH[k] : ''; };
-  const rows = O.order.map((id, i) => { const p = PL[id], x = s.box.bat[o] && s.box.bat[o][id], on = i === cur, nx = i === (cur + 1) % 9;
+  const rows = O.order.map((id, i) => { const p = PL[id], lp = liveOn(G.cur) && G.cur.pre, x = lp && id === btId ? lp.bx : s.box.bat[o] && s.box.bat[o][id], on = i === cur, nx = i === (cur + 1) % 9;
     const tdy = x && (x.ab || x.bb) ? `${x.h}/${x.ab}${x.hr ? `・${x.hr}轟` : ''}${x.bb ? `・${x.bb}BB` : ''}` : '—';
     return `<div class="lur ${on ? 'lon' : ''}"><span class="lno">${i + 1}</span><b class="lnm">${esc(p.n)}${fIc(s, id)}<small class="mute"> ${p.b === 'L' ? '左' : p.b === 'S' ? '兩' : '右'}・${posOf(id)}</small></b><span class="lst"><i>技</i>${p.sk}<i>力</i>${p.pw}<i>速</i>${p.sp}</span><span class="ltd">${on ? '<em class="lcur">打擊中</em>' : nx ? '<em class="mute">下一棒</em>' : ''} ${tdy}</span></div>`; }).join('');
   return `<div class="card lucard ${tcls(s, o)}"><h3>${esc(s.names[o])} 打線</h3><div class="lulist">${rows}</div></div>
@@ -789,15 +819,15 @@ function lineupView(s, o, d, btId, pt, bfShow, tired) {
 function vPlay() {
   const s = G.s;
   /* 畫面還在播上一個半局的最後動作時，用那個半局結束當下的樣子顯示（引擎已經先換局了） */
-  const pe = s.ev.find(e => e.n > G.seen && e.k === 'end' && e.snap) || (s.phase === 'draft' ? [...s.ev].reverse().find(e => e.k === 'end' && e.snap) : null), sn = pe && G.seen >= 0 ? pe.snap : null;   // 等待進入局間選秀：顯示剛結束那半局
+  const pe = s.ev.find(e => e.n > G.seen && e.k === 'end' && e.snap) || (s.phase === 'draft' ? [...s.ev].reverse().find(e => e.k === 'end' && e.snap) : null), lv = liveOn(G.cur) && G.cur.pre ? G.cur.pre : null, sn = lv || (pe && G.seen >= 0 ? pe.snap : null);   // 等待進入局間選秀：顯示剛結束那半局；實況擲骰公布前：顯示打擊前
   const o = sn ? sn.off : E.offT(s), d = sn ? sn.def : E.defT(s), O = s.teams[o], Dt = s.teams[d];
   const btId = sn ? sn.bt : E.curBatter(s), bt = PL[btId], pt = PL[sn ? sn.p : Dt.pitcher];
   const [ctl, vel, over] = sn ? [Math.max(1, pt.ctl - 10 * Math.min(1, sn.over)), Math.max(1, pt.vel - 10 * Math.min(1, sn.over)), sn.over] : E.fatigue(s, d);
   const fieldIds = sn ? sn.field : Dt.field, bfShow = Math.round(sn ? sn.bf : Dt.bf), outsN = sn ? sn.outs : s.outs, basesV = sn ? sn.bases : s.bases;
   const innLab = sn ? `${sn.inning} 局${sn.hn}` : `${s.inning} 局${halfZh(s)}`;
   const fielders = {}; for (const p of E.POS) fielders[p] = PL[fieldIds[p]].n; fielders.P = pt.n;
-  const ballSvg = window.YQA.ballSVG(G.cur, G.animNow, T(), FP, G.cur ? G.cur.n : 0);
-  const shown = s.ev.filter(e => e.n <= G.seen).slice(-80).reverse();
+  const ballSvg = lv ? '' : window.YQA.ballSVG(G.cur, G.animNow, T(), FP, G.cur ? G.cur.n : 0);
+  const shown = s.ev.filter(e => e.n <= G.seen && !(lv && e === G.cur)).slice(-80).reverse();
   const outs = `<span class="outs">${[0, 1, 2].map(k => `<i class="${k < outsN ? 'on' : ''}"></i>`).join('')}</span>`;
   const tired = over > 0 ? ` <span class="tired">疲勞 −${Math.min(10 * over, 99)}</span>` : '';
   const badC = !sn && E.badCatcher(s, d) ? ` <span class="tired" title="捕手不是專職捕手">非捕手蹲捕 控球 −${E.BAD_C}</span>` : '';
@@ -806,14 +836,14 @@ function vPlay() {
   return `${top(true, true)}
   <div class="offband" style="--offc:${vc}"><span class="dot"></span><b>${esc(s.names[vo])}</b> 進攻中<span class="mute">・${esc(s.names[vo === o ? d : E.defT(s)])} 防守</span></div>
   <div class="play">
-  <div class="a-board">${lineScore(s)}</div>
-  <div class="a-sb sbug">${s.order.map(t => `<span class="tchip ${tcls(s, t)} ${o === t ? 'off' : ''}">${esc(s.names[t])} <b class="num">${s.score[t]}</b></span>`).join('')}<span class="inn">${innLab.replace(' ', '')}</span>${outs}</div>
+  <div class="a-board">${lineScore(s, lv)}</div>
+  <div class="a-sb sbug">${s.order.map(t => `<span class="tchip ${tcls(s, t)} ${o === t ? 'off' : ''}">${esc(s.names[t])} <b class="num">${(lv ? lv.score : s.score)[t]}</b></span>`).join('')}<span class="inn">${innLab.replace(' ', '')}</span>${outs}</div>
   <div class="a-field field">${fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] })}
     <div class="sit">${innLab}・出局${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? '左打' : bt.b === 'S' ? '兩打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
     <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('體力', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return `${bfShow} 人次・體力 ${sp.left}/${sp.max}${sp.c > 3 ? `・每人 −${sp.c}` : ''}`; })()}${tired}${badC}</div></div></div>
   <div class="a-dice offdice" style="--offc:${vc}"><span class="offtag">${esc(s.names[vo])} 進攻</span>${diceView()}</div>
-  <div class="a-act card ${s.pending ? tcls(s, s.pending.team) : ''}">${actionsView()}${s.rev ? '' : manageBtns()}${PVPG && G.pvp && s.phase !== 'final' ? '<div style="text-align:right;margin-top:8px"><button class="pvpauto" data-act="pvpauto" style="font-size:13px;padding:4px 10px;min-height:0;width:auto">⏩ 模擬剩下的比賽</button></div>' : ''}</div>
+  <div class="a-act card ${s.pending && !lv ? tcls(s, s.pending.team) : ''}">${lv ? '<p class="mute" style="text-align:center;margin:8px 0">🎥 球還在場上…點骰子區或「⏩ 直接看結果」</p>' : actionsView() + (s.rev ? '' : manageBtns())}${PVPG && G.pvp && s.phase !== 'final' ? '<div style="text-align:right;margin-top:8px"><button class="pvpauto" data-act="pvpauto" style="font-size:13px;padding:4px 10px;min-height:0;width:auto">⏩ 模擬剩下的比賽</button></div>' : ''}</div>
   <div class="a-lu">${lineupView(s, o, d, btId, pt, bfShow, tired + badC)}</div>
   <div class="a-tools row"><span class="mute">${esc(s.names[o])} 進攻・${esc(s.names[d])} 防守</span>
     <span class="row"><button class="ghost" data-act="snd">${window.YQA.Snd.on ? '音效：開' : '音效：關'}</button><button class="ghost" data-act="sbg">${window.YQA.Snd.bgOn ? '觀眾加油：開' : '觀眾加油：關'}</button><button class="ghost" data-act="speed">${fast() ? '速度：快' : '速度：一般'}</button></span></div>
@@ -853,7 +883,7 @@ function bugModal() {
   <div class="row" style="margin-top:12px"><a class="btn go" href="${esc(bugMailto(info))}" target="_blank" rel="noopener">用 Email 寄出</a><button data-act="bugcopy">複製資訊</button><button data-act="close">關閉</button></div></div></div>`;
 }
 /* ---------- 存檔備份：匯出／匯入（換電腦接著玩） ---------- */
-const BK_APP = 'yq-cpbl', BK_KEYS = ['yq_season', 'yq_save', 'yq_prog', 'yq_prog_sg', 'yq_libs', 'yq_name', 'yq_speed', 'yq_snd', 'yq_tw_season', 'yq_lg', 'yq_msave', 'yq_tw_msave', 'yq_steam', 'yq_tw_steam', 'yq_diff', 'yq_p12t', 'yq_p12_game'];   // 2026/12/14 加上季賽進行中的比賽、球隊名單暫存、難度
+const BK_APP = 'yq-cpbl', BK_KEYS = ['yq_season', 'yq_save', 'yq_prog', 'yq_prog_sg', 'yq_libs', 'yq_name', 'yq_speed', 'yq_snd', 'yq_tw_season', 'yq_lg', 'yq_msave', 'yq_tw_msave', 'yq_steam', 'yq_tw_steam', 'yq_diff', 'yq_p12t', 'yq_p12_game', 'yq_wbct', 'yq_wbc_game'];   // 2026/12/14 加上季賽進行中的比賽、球隊名單暫存、難度
 const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function bkMake() {
@@ -976,8 +1006,8 @@ function revCard(s, i) {
 function vSFinal() {
   const s = G.s, r = s.result, n = E.news(s), w = r.winner, me = (PVPG || P12) && G.pvp ? G.pvp.side : s.human.indexOf(true), won = w === me;
   if (P12) return `${top(true)}${r.mercy ? `<p class="tag" style="margin-bottom:6px">${r.innings} 局提前結束</p>` : ''}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? '勝利！' : '落敗'} ${esc(s.names[0])} ${r.score[0]} : ${r.score[1]} ${esc(s.names[1])}</h1>
-  ${lineScore(s)}<div class="row" style="margin:12px 0"><button class="go" data-act="p12hub">🏆 回到 12 強賽程</button></div>
-  <article class="news"><div class="by">野球司令新聞網</div><h2>${esc(n.head)}</h2>${n.body.map((p, i) => `<p>${esc(i ? p : String(p).replace(/^\u3010[^\u3011]*\u3011/, '【世界 12 強】'))}</p>`).join('')}</article>
+  ${lineScore(s)}<div class="row" style="margin:12px 0"><button class="go" data-act="p12hub">🏆 回到 ${P12N()} 賽程</button></div>
+  <article class="news"><div class="by">野球司令新聞網</div><h2>${esc(n.head)}</h2>${n.body.map((p, i) => `<p>${esc(i ? p : String(p).replace(/^\u3010[^\u3011]*\u3011/, `【${P12N() === 'WBC' ? '世界棒球經典賽' : '世界 12 強'}】`))}</p>`).join('')}</article>
   <h2 style="margin-top:20px">比賽紀錄</h2><div class="grid2">${s.order.map(t => boxTables(s, t)).join('')}</div>`;
   if (PVPG) return `${top(true)}<h1 style="font-size:clamp(30px,5vw,48px)">${won ? '勝利！' : '落敗'} ${esc(s.names[0])} ${r.score[0]} : ${r.score[1]} ${esc(s.names[1])}</h1>
   ${lineScore(s)}${pvpStatus()}
@@ -1381,7 +1411,7 @@ function vSHub() {
     next = `<div class="card nextg"><h3>今天：${kind}</h3><p style="font-size:18px">${home ? `主場迎戰 <b>${TN(opp)}</b>（你後攻）` : `作客挑戰 <b>${TN(opp)}</b>（你先攻）`}</p>
     <p class="mute">我方先發：${esc(L.pl[sp].n)}（體力 ${SX(L.sta[sp])}/${SX(L.pl[sp].mx)}${myT().todaySP === sp ? '・你指定的' : ''}）<button class="ghost" style="min-height:30px;padding:2px 10px;font-size:13px;margin:0 6px" data-act="spitch">換人</button>・對方先發：${esc(L.pl[osp].n)}（體力 ${SX(L.sta[osp])}/${SX(L.pl[osp].mx)}）</p>
     <p class="mute" style="margin:0 0 8px">${S.LG.noCheer ? '' : `📣 啦啦隊：${myT().cheer ? '<b>有請</b>（這場收入 ×2，費用 ' + S.CHEER_COST + ' 萬）' : '沒請'}　`}🧠 模擬戰術：${TACS.filter(x => x[0] !== 'rest').map(([k, n, ls]) => ls[((myT().tac || {})[k] || 0) + 1]).join('・')}　<button data-act="gotac">調整</button></p>
-    <div class="row" style="margin-bottom:6px;align-items:center"><span class="mute">親自指揮的擲骰規則：</span><button class="${L.sciMode ? 'ghost' : 'go'}" data-act="scimode" data-v="0" style="min-height:32px;padding:2px 12px">🎲 經典擲骰</button><button class="${L.sciMode ? 'go' : 'ghost'}" data-act="scimode" data-v="1" style="min-height:32px;padding:2px 12px">🔬 科學擲骰</button><span class="mute" style="font-size:12px">${L.sciMode ? '三顆骰子決定仰角、初速、方向，用物理算落點和守備' : '兩顆骰子查投球表和守備範圍（原本的規則）'}；快速模擬一律經典</span></div>
+    <div class="row" style="margin-bottom:6px;align-items:center"><span class="mute">親自指揮的擲骰規則：</span><button class="${L.sciMode ? 'ghost' : 'go'}" data-act="scimode" data-v="0" style="min-height:32px;padding:2px 12px">🎲 經典擲骰</button><button class="${L.sciMode ? 'go' : 'ghost'}" data-act="scimode" data-v="1" style="min-height:32px;padding:2px 12px">🎥 實況擲骰</button><span class="mute" style="font-size:12px">${L.sciMode ? '三顆骰子決定仰角、初速、方向，看球飛出去才知道結果' : '兩顆骰子查投球表和守備範圍（原本的規則）'}；快速模擬一律經典</span></div>
     <div class="row"><button class="go" data-act="splay" ${busy ? 'disabled' : ''}>親自指揮</button><button data-act="ssim" data-v="1" ${busy ? 'disabled' : ''}>快速模擬今天</button>
     ${L.phase === 'regular' ? `<button data-act="ssim" data-v="week" ${busy ? 'disabled' : ''}>模擬到本週結束</button><button data-act="ssim" data-v="month" ${busy ? 'disabled' : ''}>模擬一個月（16 場）</button><button data-act="ssim" data-v="half" ${busy ? 'disabled' : ''}>模擬到${L.day < S.HALF ? '上半季' : '球季'}結束</button>` : `<button data-act="ssim" data-v="po" ${busy ? 'disabled' : ''}>模擬整個季後賽</button>`}</div>
     ${busy ? `<p class="prompt">模擬中…</p>` : ''}</div>`;
@@ -2110,6 +2140,7 @@ function seasonClick(a, v) {
     case 'shire': if (!S.hireCoach(G.L, G.L.human, v)) toast('這個位置已經有教練，或教練已被別隊聘走'); saveL(); render(); return true;
     case 'sfire': if (G.fireAsk === v) { S.fireCoach(G.L, G.L.human, v); G.fireAsk = null; } else G.fireAsk = v; saveL(); render(); return true;
     case 'splay': seasonPlay(); return true;
+    case 'livego': liveShow(); return true;
     case 'scidet': G.sciDet = !G.sciDet; render(); return true;
     case 'scirep': if (G.sciAn) G.sciAn.t0 = performance.now(); render(); return true;
     case 'scimode': G.L.sciMode = v === '1'; saveL(); render(); return true;
@@ -2173,7 +2204,11 @@ function toast(t, ms) { G.toast = t; render(); setTimeout(() => { if (G.toast ==
 function delay(e) {
   const f = fast();
   if (e.k === 'duel' && e.ovr) return f ? 900 : 1800;   // 挑戰推翻後的改判：直接顯示結果，不再擲一次骰子
-  if (e.k === 'pa' || e.k === 'duel' || e.k === 'bunt') return window.YQA.play(e, T());
+  if (e.k === 'pa' && e.sci && e.A && !['K', 'BB', 'HBP'].includes(e.res) && window.YQSCI) {   // 實況擲骰：等動畫播完或再點一下才往下走
+    window.YQA.stop(); setTimeout(() => window.YQA.Snd.crack(), 250);
+    return null;
+  }
+  if (e.k === 'pa' || e.k === 'duel' || e.k === 'bunt') { const ms = window.YQA.play(e, T()); if (e.k === 'duel' && e.A) { G.sciDuelWait = ms * 0.7; if (G.sciAn && G.sciAn.n === e.n) G.sciAn.t0 = performance.now() + ms * 0.7; } return e.k === 'duel' && e.A && G.sciDet ? Math.max(ms, ms * 0.7 + YQSCI.durOf(e.A) * 1000 + 300) : ms; }
   if (e.k === 'hl' && e.what === 'dp') { window.YQA.play(e, T()); return f ? 1200 : 2300; }
   if (e.k === 'run' && G.cur && G.cur.k === 'pa' && G.cur.res === 'HR') return f ? 60 : 150;   // 全壘打只播全壘打動畫，不另播得分
   if (e.k === 'run' || e.k === 'hl') { window.YQA.play(e, T()); return f ? 250 : 900; }
@@ -2194,9 +2229,13 @@ function pump() {
   const e = s.ev.find(x => x.n > G.seen && x.n <= stop);
   if (e && s.phase !== 'coin') {
     G.busy = true; G.seen = e.n;
+    const live = e.k === 'pa' && e.sci && e.A && !['K', 'BB', 'HBP'].includes(e.res) && window.YQSCI;
+    if (live) G.live = { n: e.n, shown: false };
     if (e.k === 'pa' || e.k === 'duel' || e.k === 'bunt') { G.cur = e; G.animNow = !e.ovr; render(); G.animNow = false; }
     else render();
-    setTimeout(() => { G.busy = false; pump(); }, delay(e));
+    const ms = delay(e);
+    if (ms == null) { G.live.tm = setTimeout(liveShow, YQSCI.durOf(e.A) * 1000 + 4000); return; }   // 保險：畫布沒播完也會公布
+    setTimeout(() => { G.busy = false; pump(); }, ms);
     return;
   }
   if (e) G.seen = s.evn;
@@ -2208,7 +2247,7 @@ function pump() {
   }
   if (s.phase === 'draft' && G.view === 'play') return;
   if (s.phase === 'final' && PVPG) { pvpUpload(); return; }
-  if (s.phase === 'final' && P12 && G.pvp && G.pvp.p12) { if (!G.pvp.done) { const g = window.YQP12.game(G.pvp.p12.g); window.YQP12.finish(G.pvp.p12.R, G.pvp.side, g); G.pvp.done = true; sv('yq_p12_game', null); } return; }
+  if (s.phase === 'final' && P12 && G.pvp && G.pvp.p12) { if (!G.pvp.done) { const g = window.YQP12.game(G.pvp.p12.g); window.YQP12.finish(G.pvp.p12.R, G.pvp.side, g); G.pvp.done = true; sv(P12K(), null); } return; }
   if (s.phase === 'final') { if (!G.recorded && s.notes.some(n => n.k === 'walkoff')) window.YQA.cheer('再見！', 3); record(); return; }
   const P = s.pending;
   const waitPitch = P && P.type === 'offense' && !s.human[P.team] && s.human[E.defT(s)] && !G.pitchReady;
@@ -2371,7 +2410,7 @@ app.addEventListener('click', ev => {
   const a = b.dataset.act, v = b.dataset.v, s = G.s;
   if (PVPG && pvpClick(a, v)) return;
   if (P12 && a === 'home' && G.view === 'p12') { location.href = 'index.html'; return; }
-  if (P12) { if (a === 'p12hub' || (a === 'home' && G.view !== 'p12')) { if (a === 'home' && G.s && G.s.phase !== 'final' && !window.confirm('先回到 12 強賽程？這場比賽會保留，回來按「開打」接著打。')) return; if (G.s && G.s.phase === 'final') { G.pvp = null; } G.s = null; G.view = 'p12'; window.YQA && window.YQA.stop && window.YQA.stop(); render(); return; } if (/^p12/.test(a)) { window.YQP12.act(a, v); return; } if (a === 'pvpauto') { pvpClick(a, v); return; } }
+  if (P12) { if (a === 'p12hub' || (a === 'home' && G.view !== 'p12')) { if (a === 'home' && G.s && G.s.phase !== 'final' && !window.confirm(`先回到 ${P12N()} 賽程？這場比賽會保留，回來按「開打」接著打。`)) return; if (G.s && G.s.phase === 'final') { G.pvp = null; } G.s = null; G.view = 'p12'; window.YQA && window.YQA.stop && window.YQA.stop(); render(); return; } if (/^(p12|wbc)/.test(a)) { window.YQP12.act(a, v); return; } if (a === 'pvpauto') { pvpClick(a, v); return; } }
   if (window.YQCLOUD && /^(cloud|clmode|clout|clno|clauto|clgo|clup2?|cldown2?)$/.test(a)) { window.YQCLOUD.act(a, v, b); return; }
   if (seasonClick(a, v)) return;
   switch (a) {
@@ -2519,7 +2558,8 @@ window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if
    從 PVP 頁按「挑戰」後，後台發的比賽資料存在 localStorage 的 pvp_match。這裡用同一個種子建好比賽，玩家指揮自己那一隊，對手由地獄電腦代管。
    玩家的每個操作（和電腦的每一步）都照順序記在 log：打完傳給後台，後台用同樣的種子重播核對（防作弊），所以這頁不能直接改比賽狀態，只能透過引擎的函式。
    中途重新整理：用 log 從頭重播一次就回到原本的局面。比賽中每分鐘回報一次，超過 15 分鐘沒回報後台會判棄權。 */
-const PVPG = !!window.YQ_PVPGAME, P12 = !!window.YQ_P12GAME;   // P12：世界 12 強頁面（p12.html，p12.js）
+const PVPG = !!window.YQ_PVPGAME, P12 = !!window.YQ_P12GAME;
+const P12K = () => (window.YQP12 && window.YQP12.GKEY) || 'yq_p12_game', P12N = () => (window.YQP12 && window.YQP12.NAME) || '12 強';   // WBC 頁面（wbc.html）也用這套掛勾   // P12：世界 12 強頁面（p12.html，p12.js）
 const PVP_LOGW = { act: 'act', cpuStep: 'cpu', cpuReview: 'cpu', review: 'review', noReview: 'norev', ibb: 'ibb', setFocus: 'focus', setEco: 'eco', setAlign: 'align', changePitcher: 'chp', warmUp: 'warm', sitDown: 'sit', posPitch: 'pp', substitute: 'sub', swapPositions: 'swap' };
 let PVP_DEPTH = 0;
 function pvpWrap() {
@@ -2539,13 +2579,13 @@ function pvpWrap() {
     w._pvp = true; E[fn] = w;
   }
 }
-function pvpSave() { if (G.pvp && !G.pvp.done) sv(G.pvp.p12 ? 'yq_p12_game' : 'pvp_game', { id: G.pvp.m.id, log: G.pvp.log }); }
+function pvpSave() { if (G.pvp && !G.pvp.done) sv(G.pvp.p12 ? P12K() : 'pvp_game', { id: G.pvp.m.id, log: G.pvp.log }); }
 /* 世界 12 強：玩家那場比賽（跟 PVP 一樣記操作紀錄，重新整理時重播回原本的局面） */
 function startP12(o) {
   const R = S.pvpSetup(o.tpl, o.X, o.Y, o.g.seed, [o.side === 0, o.side === 1], o.diff); o.prep(R);
   G.L = R.L; G.pvp = { m: { id: 'p12-' + o.g.id }, side: o.side, log: [], mute: true, p12: { g: o.g.id, R } };
   pvpWrap();
-  const sv0 = ld('yq_p12_game');
+  const sv0 = ld(P12K());
   if (sv0 && sv0.id === G.pvp.m.id && Array.isArray(sv0.log)) for (const op of sv0.log) { const e = S.pvpStep(R.s, o.side, op); if (e) break; G.pvp.log.push(op); }
   G.pvp.mute = false;
   G.s = R.s; G.seen = G.pvp.log.length ? G.s.evn : 0; G.cur = null; G.recorded = true; G.modal = null; G.paused = false; G.view = 'play';
@@ -2553,7 +2593,7 @@ function startP12(o) {
 }
 function p12Boot() {
   G.view = 'p12';
-  const T = window.YQP12 && window.YQP12.T, sv0 = ld('yq_p12_game');
+  const T = window.YQP12 && window.YQP12.T, sv0 = ld(P12K());
   if (T && sv0 && sv0.id) { const g = window.YQP12.game(+String(sv0.id).replace('p12-', '')); if (g && !g.done) { const side = g.h === T.team ? 1 : 0; return startP12({ g, side, tpl: window.YQP12.tplJ(), X: T.Z[g.a], Y: T.Z[g.h], diff: T.diff, prep: R => window.YQP12.prep(R, g) }); } }
   render();
 }
