@@ -208,6 +208,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/19', 'WBC：投手達到用球數上限時，你的球隊改成自己從牛棚選人換投（會標出建議人選），電腦不再幫你換'],
   ['2026/12/19', '首頁加上 WBC 開打提示：一鍵進入 WBC 世界棒球經典賽，有進行中的賽事會顯示戰績和「繼續 WBC」'],
   ['2026/12/18', '「科學擲骰」改名為「🎥 實況擲骰」：球打進場內後先不公布結果，左邊的球場直接改播打擊動畫（上面有按鈕切換「⚾ 打擊動畫」和「🧢 守備陣容」，不會同時出現兩個球場），球落地、被接到或傳到壘包才揭曉（記分板、出局數、壘上跑者也等那時才更新）；想快一點就再點一下骰子區或「⏩ 直接看結果」，動畫繼續播但結果馬上寫出來。三振、四壞照舊直接顯示'],
   ['2026/12/18', '實況擲骰加上跑壘動畫：高飛犧牲打、多搶壘、傳本壘、雙殺轉傳都看得到跑者和傳球（傳球的球會隨高度變大變小），壘包旁跳出 SAFE／OUT；跑壘對決的骰子下面按「🔍 跑壘動畫」就能看，可以重播。季賽和 WBC 都有'],
@@ -529,6 +530,7 @@ function quickTip(s, P) {
   else if (['go_run', 'tag', 'extra', 'batter3'].includes(P.type)) t = '<b>跑壘</b>：多搶一個壘要跟守備員對決（跑者骰子＋跑速 vs 守備員骰子＋肩膀），贏了上壘，輸了出局。按鈕會顯示大約的成功率。';
   else if (P.type === 'dive') t = '<b>撲接</b>：球只超出守備範圍一點點。撲接要跟打者擲骰對決，接到就出局，沒接到可能讓安打變長打，撲完還要擲受傷骰。';
   else if (P.type === 'injsub') t = '<b>受傷換人</b>：從板凳挑一位野手上場接替。守位清單裡有這個位置的人守起來最穩。';
+  else if (P.type === 'bfsub') t = '<b>用球數上限</b>：WBC 規定投手每場有用球數上限（換算成面對人次），到了一定要換投。休息中的投手不在名單裡。';
   if (!t) return '';
   return `<div class="qtip">💡 ${t}<button class="sm" data-act="tipsoff">關閉提示</button></div>`;
 }
@@ -771,7 +773,7 @@ function actionsView() {
     return `${quickTip(s, P)}<div class="prompt">${esc(s.names[d])} 防守：要換投手或調整守備，現在是時機。準備好再投球。</div><div class="acts"><button class="go" data-act="pitchgo">投下一位打者：${esc(PL[E.curBatter(s)].n)}</button>${E.focusOK(s, d) ? `<button data-act="pfocus">🎯 專注投球<small>控球、球威 +${E.FOCUS_UP}・這位打者扣 5 點體力（後援 15）</small></button><button data-act="peco">🍃 省力投球<small>控球 −${E.ECO_CTL}、球威 −${E.ECO_VEL}・這位打者只扣 2 點（後援 6），對方纏鬥時無效</small></button>` : ''}<button data-act="ibb">故意四壞<small>直接保送 ${esc(PL[E.curBatter(s)].n)}</small></button></div>${alignCtl(s, d)}`;
   }
   if (!s.human[P.team]) return `<p class="mute">${who}（電腦）思考中…</p>`;
-  const lab = { offense: `${who} 進攻：選擇這個打席的動作`, dsteal_def: `${who} 防守：雙盜壘，要怎麼處理？`, bunt_def: `${who} 防守：觸擊球在守備範圍內，要傳哪裡？`, go_def: `${who} 防守：內野滾地球，要傳哪裡？`, go_run: `${who} 進攻：內野滾地球！三壘跑者要衝本壘嗎？`, tag: `${who}：外野接殺，要觸壘起跑嗎？`, extra: `${who}：安打！最前面的跑者要多搶一個壘嗎？`, batter3: `${who}：一壘、右外野方向的二壘安打，打者要衝三壘嗎？`, dive: `${who} 防守：強勁擊球，要撲接嗎？` , injsub: `${who}：${P.inj} 受傷退場，選一位板凳野手接替${P.pos}` }[P.type] || '';
+  const lab = { offense: `${who} 進攻：選擇這個打席的動作`, dsteal_def: `${who} 防守：雙盜壘，要怎麼處理？`, bunt_def: `${who} 防守：觸擊球在守備範圍內，要傳哪裡？`, go_def: `${who} 防守：內野滾地球，要傳哪裡？`, go_run: `${who} 進攻：內野滾地球！三壘跑者要衝本壘嗎？`, tag: `${who}：外野接殺，要觸壘起跑嗎？`, extra: `${who}：安打！最前面的跑者要多搶一個壘嗎？`, batter3: `${who}：一壘、右外野方向的二壘安打，打者要衝三壘嗎？`, dive: `${who} 防守：強勁擊球，要撲接嗎？` , injsub: `${who}：${P.inj} 受傷退場，選一位板凳野手接替${P.pos}`, bfsub: `${who} 防守：${P.out} 達到用球數上限（${P.lim} 人次），選一位牛棚投手上場` }[P.type] || '';
   const btn = o => `<button class="${o.a === 'bat' || o.a === true || o.a === 'first' ? 'go' : ''}" data-act="do" data-v='${esc(JSON.stringify(o.a))}'>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}${o.p != null ? `<small>${o.bunt && o.bunt !== 'bunthit' ? '點到範圍外' : '成功率'}約 ${pct(o.p)}</small>` : ''}</button>`;
   return `${quickTip(s, P)}<div class="prompt">${lab}</div><div class="acts">${P.options.map(btn).join('')}</div>`;
 }

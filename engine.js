@@ -434,8 +434,13 @@ function prePA(s) {
   const d = defT(s), o = offT(s), D = s.teams[d];
   const bfMax = s.season && s.season.p12 && s.season.p12.bfMax, bx = bfMax && s.box.pit[d][D.pitcher];
   if (bx && bx.bf >= bfMax && D.pen.length && !isPP(D.pitcher)) {   // WBC 用球數上限（換算成人次）：投完正在對決的打者後一定要換投
-    const sp = (s.season && s.season.spPen) || [], rp = D.pen.filter(id => !sp.includes(id)), nx = (rp.length ? rp : D.pen).slice().sort((a, b) => PL[b].sc - PL[a].sc)[0];
-    say(s, `${PL[D.pitcher].n} 面對 ${bx.bf} 人次，達到用球數上限（${bfMax} 人次），一定要換投`); changePitcher(s, d, nx, true);
+    const sp = (s.season && s.season.spPen) || [], rp = D.pen.filter(id => !sp.includes(id)), cand = (rp.length ? rp : D.pen).slice().sort((a, b) => PL[b].sc - PL[a].sc).concat(D.pen.filter(id => !rp.includes(id) && rp.length));
+    say(s, `${PL[D.pitcher].n} 面對 ${bx.bf} 人次，達到用球數上限（${bfMax} 人次），一定要換投`);
+    if (s.human[d]) {   // 玩家的球隊：自己選要換誰（2026/12/19）
+      s.pending = { type: 'bfsub', team: d, out: PL[D.pitcher].n, lim: bfMax, options: cand.map((id, i) => { const q = PL[id]; return { a: id, label: q.n + (i === 0 ? '（建議）' : ''), sub: `${sp.includes(id) ? '先發・' : ''}控球 ${q.ctl} 球威 ${q.vel} 體力 ${q.sta}` }; }) };
+      return;
+    }
+    changePitcher(s, d, cand[0], true);
   }
   if (!s.human[d] && hellOn(s, d, 'ds')) hellDefSub(s, d);
   if (!s.human[d]) cpuCloser(s, d);
@@ -661,6 +666,7 @@ function actCore(s, choice) {
     case 'batter3': return batter3Resolve(s, choice);
     case 'dive': return diveResolve(s, choice);
     case 'injsub': return injSubResolve(s, choice);
+    case 'bfsub': { const d = defT(s), T = s.teams[d]; changePitcher(s, d, T.pen.includes(choice) ? choice : P.options[0].a, true); return prePA(s); }
   }
 }
 function offense(s, a) {
@@ -1886,7 +1892,7 @@ function cpuDecide(s) {
       }
       return 'bat';
     }
-    case 'injsub': return P.options[0].a;
+    case 'injsub': case 'bfsub': return P.options[0].a;
     case 'dsteal_def': { const h = find('home'), t2 = find('tag2'); if (h.p >= 0.45) return 'home'; if (t2.p < 0.3 && h.p < 0.3) return 'none'; return 'tag2'; }
     case 'bunt_def': { const l = find('lead'); return l.p >= 0.6 ? 'lead' : 'first'; }
     case 'go_run': { const t = P.options[0], late = s.inning >= 7 && s.score[defT(s)] - s.score[offT(s)] >= 0, rn = RUNADJ[tac(s, P.team, 'rn') + 1]; return t.p >= (late ? 0.42 : 0.5) + rn; }
