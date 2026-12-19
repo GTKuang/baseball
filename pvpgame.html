@@ -203,6 +203,14 @@ table.t th,table.t td{padding:6px 8px;border-bottom:1px solid #1f4d36;text-align
 table.t th{color:var(--mute);font-weight:500;font-size:13px}
 table.t td:first-child,table.t th:first-child,table.t td.l,table.t th.l{text-align:left}
 table.t tr.sel{background:#1a5a3b}
+.wbcb{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"f g" "t g";align-items:center;gap:4px 14px;margin:6px 0 10px;padding:14px 18px;border-radius:16px;text-decoration:none;color:#fff;background:linear-gradient(120deg,#0b2d6b 0%,#13408f 45%,#b3122e 100%);border:2px solid #fbbf24;box-shadow:0 6px 22px rgba(0,0,0,.35);position:relative;overflow:hidden}
+.wbcb:before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);transform:translateX(-100%);animation:wbcsh 3.5s ease-in-out infinite}
+@keyframes wbcsh{60%,100%{transform:translateX(100%)}}
+.wbcb .wflags{grid-area:f;font-size:22px;letter-spacing:2px}.wbcb .wtxt{grid-area:t;display:flex;flex-direction:column;gap:2px}.wbcb .wtxt b{font-size:20px}.wbcb .wtxt small{font-size:13.5px;opacity:.92;line-height:1.45}
+.wbcb .wgo{grid-area:g;background:#fbbf24;color:#3b1d00;font-weight:800;padding:10px 16px;border-radius:12px;white-space:nowrap;position:relative}
+.wbcb:hover .wgo{background:#fde68a}
+@media(max-width:560px){.wbcb{grid-template-columns:minmax(0,1fr);grid-template-areas:"f" "t" "g"}.wbcb .wgo{text-align:center}.wbcb .wflags{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.wbcb:before{animation:none;display:none}}
 .pnewsh{display:block;margin:12px 0;text-decoration:none;color:inherit;border-color:var(--gold)}.pnewsh ul{margin:6px 0;padding-left:18px}.pnewsh li{margin:4px 0;font-size:14px}.newtag{background:var(--red);color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
 /* 2026/12/12 寬表格往右滑時姓名欄固定在左邊，列加黑白（深淺）條紋 */
 .scroll table.t:not(.pt) td:first-child,.scroll table.t:not(.pt) th:first-child{position:sticky;left:0;z-index:2;background:#123d28;box-shadow:1px 0 0 var(--line)}

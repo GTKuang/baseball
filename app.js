@@ -164,6 +164,19 @@ function prow(p, o) {
 }
 
 /* ---------- 首頁、關卡、規則 ---------- */
+/* 首頁的 WBC 開打提示（2026/12/19）：有進行中的賽事就顯示「繼續」和目前日期、戰績 */
+function wbcBanner() {
+  let T = null; try { T = JSON.parse(localStorage.getItem('yq_wbct')); } catch (e) { }
+  let sub = '2026 WBC 20 隊真實名單、四組真實分組和賽程（3/5–3/17）。中華隊可選真實名單或自選 30 人，投手照真實用球數限制輪休', btn = '馬上開打 →';
+  if (T && T.team) {
+    const me = (T.games || []).filter(g => g.st && g.w && (g.a === T.team || g.h === T.team)), w = me.filter(g => g.w === T.team).length;
+    const k = (T.podium || []).indexOf(T.team);
+    sub = T.champ ? `上一屆：${esc(T.team)} ${k === 0 ? '🏆 拿下世界冠軍' : k === 1 ? '🥈 亞軍' : k > 1 ? '打進四強' : '止步'}（${w} 勝 ${me.length - w} 敗）・再挑戰一次！`
+      : `你的 ${esc(T.team)}：${w} 勝 ${me.length - w} 敗・賽程進行到 3/${4 + Math.min(13, T.day || 1)}`;
+    btn = T.champ ? '再挑戰 →' : '繼續 WBC →';
+  }
+  return `<a class="wbcb" href="wbc.html"><span class="wflags">🇹🇼🇯🇵🇰🇷🇺🇸🇩🇴🇻🇪🇵🇷🇲🇽</span><span class="wtxt"><b>${T && T.team && T.team !== '中華隊' && !T.champ ? `${esc(T.team)}，衝擊世界冠軍！` : '中華隊，衝進八強！'}</b><small>${sub}</small></span><span class="wgo">${btn}</span></a>`;
+}
 function vHome() {
   const g = prog(), saved = G.saved;
   let moved = false; try { moved = !/github\.io$/.test(window.location.hostname); } catch (e) { }   // 舊網站（Claude 上）顯示搬家通知
@@ -172,8 +185,9 @@ function vHome() {
   <p>這裡之後<b>不再更新</b>，新功能和修正都只會在新網站。新網站可以「加入主畫面」裝到手機，沒網路也能玩。</p>
   <p class="tired">注意：進度不會自動帶過去，直接去新網站會從頭開始。想保留季賽或進度，請先在這裡按「存檔備份」→「複製存檔代碼」，再到新網站的「存檔備份」貼上匯入。</p>
   <div class="row"><a class="btn go" href="https://gtkuang.github.io/baseball/" target="_blank" rel="noopener">前往新網站</a><button data-act="backup">先備份我的進度</button></div></div>` : ''}<div class="home">
-  <h1 class="htitle">🏆 世界 12 強開打！</h1>
-  <p class="mute hsub">重現 2024 中華隊奪冠之路：12 隊國家隊照真實名單和分組，任選一隊打預賽、超級循環賽，挑戰金牌。<a href="p12.html"><b>馬上挑戰 ›</b></a>（在「單人遊戲」裡）</p>
+  <h1 class="htitle">🌎 WBC 世界棒球經典賽開打！</h1>
+  ${wbcBanner()}
+  <p class="mute hsub">也可以重現 2024 中華隊奪冠之路：<a href="p12.html"><b>🏆 世界 12 強 ›</b></a></p>
   <div class="hlinks htop"><button data-act="rules">📖 規則說明</button><button data-act="backup">💾 存檔備份</button>${window.YQCLOUD ? window.YQCLOUD.btn() : ''}<button data-act="bug">🐞 回報問題</button><button onclick="location.href='lab.html'">🧪 實驗室</button>${G.admin ? '<button data-act="admin">後台</button>' : ''}</div>
   ${saved ? `<button class="hresume" data-act="resume"><span class="hico">▶</span><span><b>繼續上一場</b><small>${esc(saved.names[0])} 對 ${esc(saved.names[1])}</small></span></button>` : ''}
   <div class="modes${PVP_ON ? '' : ' three'}">
@@ -194,6 +208,7 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/19', '首頁加上 WBC 開打提示：一鍵進入 WBC 世界棒球經典賽，有進行中的賽事會顯示戰績和「繼續 WBC」'],
   ['2026/12/18', '「科學擲骰」改名為「🎥 實況擲骰」：球打進場內後先不公布結果，左邊的球場直接改播打擊動畫（上面有按鈕切換「⚾ 打擊動畫」和「🧢 守備陣容」，不會同時出現兩個球場），球落地、被接到或傳到壘包才揭曉（記分板、出局數、壘上跑者也等那時才更新）；想快一點就再點一下骰子區或「⏩ 直接看結果」，動畫繼續播但結果馬上寫出來。三振、四壞照舊直接顯示'],
   ['2026/12/18', '實況擲骰加上跑壘動畫：高飛犧牲打、多搶壘、傳本壘、雙殺轉傳都看得到跑者和傳球（傳球的球會隨高度變大變小），壘包旁跳出 SAFE／OUT；跑壘對決的骰子下面按「🔍 跑壘動畫」就能看，可以重播。季賽和 WBC 都有'],
   ['2026/12/18', '新增「🌎 WBC 世界棒球經典賽」（在「單人遊戲」裡）：2026 WBC 20 隊真實名單、4 組真實分組與日期（3/5–3/17），任選一隊打預賽 → 八強 → 四強 → 冠軍戰。中華隊可以選真實名單，或從中華隊＋台灣遺珠 60 人自選 30 人。用球數照真實規定換成人次（預賽 16、八強 20、四強和冠軍戰 24 人次；投 13 人次以上休 4 天、8 人次以上休 1 天、不能連投 3 天）。我的比賽可以選經典或科學擲骰'],
