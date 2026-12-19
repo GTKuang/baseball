@@ -1007,7 +1007,7 @@ function batSci(s, x) {
   }
   const TY = { GB: '滾地球', LD: '平飛球', FB: '高飛球', PU: '內野飛球' }, dz = pos ? DIR_ZH[pos] : '', fn = pk ? (fielder(s, pos) || {}).n || '' : '';
   const hd = ev.kmh != null ? `${TY[ev.type] || ''} ${Math.round(ev.kmh)} km/h・${Math.round(ev.th)}°` : '';
-  const short = { K: '三振出局', BB: ev.res === 'HBP' ? '觸身球' : '四壞球保送', GO: `${dz}滾地球，${fn} 處理出局`, FLY: `${ev.res === 'LO' ? '平飛球' : '高飛球'}被${POS_ZH[pos] || ''} ${fn} 接殺`, POP: `${ev.res === 'LO' ? '平飛球' : '內野飛球'}被${POS_ZH[pos] || ''} ${fn} 接殺`,
+  const short = { K: '三振出局', BB: ev.res === 'HBP' ? '觸身球' : '四壞球保送', GO: ev.type && ev.type !== 'GB' ? `${TY[ev.type]}落地沒人接到，${fn} 撿起來傳一壘出局` : `${dz}滾地球，${fn} 處理出局`, FLY: `${ev.res === 'LO' ? '平飛球' : '高飛球'}被${POS_ZH[pos] || ''} ${fn} 接殺`, POP: `${ev.res === 'LO' ? '平飛球' : '內野飛球'}被${POS_ZH[pos] || ''} ${fn} 接殺`,
     '1B_IF': `${dz}內野安打`, '1B_OF': `${dz}一壘安打`, '1B_OVER': `${dz}一壘安打`, '2B_OF': `${DIR_ZH[pos] || ''}二壘安打`, '3B_OF': `${DIR_ZH[pos] || ''}三壘安打`, HR: `${DIR_ZH[pos] || ''}全壘打！飛行 ${Math.round(ev.rl || 0)} 公尺`,
     E_C: `${POS_ZH[pos] || ''} ${fn} 接球失誤`, E_T: `${POS_ZH[pos] || ''} ${fn} 傳球失誤`, E_O: `${POS_ZH[pos] || ''} ${fn} 掉球失誤` }[res];
   const e = { k: 'pa', sci: true, batter: B.n, bh: B.b, pitcher: P.n, ctl: pit.ctl, sk: SK, vel: pit.vel, pw: PW, tired: x.over, power: !!power, grind: x.grind, hnr: x.hnr, focus: x.focus, eco: x.eco, hurt: !!x.hurt && !flat, phurt: isHurt(s, D.pitcher) && !flat, cold: x.ctlCold && !flat, flat,

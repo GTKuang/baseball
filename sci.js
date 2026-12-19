@@ -308,7 +308,7 @@
       c.restore();
     }
     c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 13px system-ui'; c.textAlign = 'left'; c.fillText(`${t.toFixed(1)} 秒`, 10, 20);
-    if (done || RES) { c.font = `800 ${done ? 16 : 22}px system-ui`; c.fillStyle = HIT_RES.includes(ev.res) && ev.res !== '2BX' ? '#fbbf24' : '#fb7185'; c.fillText(ev.after && ev.after.dp ? '雙殺打' : RES_N[ev.res], 10, 42); if (ev.after) { c.font = '700 13px system-ui'; c.fillStyle = ev.after.runs ? '#34d399' : '#e2e8f0'; c.fillText(ev.after.txt, 10, 62); } }
+    if (done || RES) { c.font = `800 ${done ? 16 : 22}px system-ui`; c.fillStyle = HIT_RES.includes(ev.res) && ev.res !== '2BX' ? '#fbbf24' : '#fb7185'; c.fillText(ev.after && ev.after.dp ? '雙殺打' : ev.res === 'GO' && ev.type && ev.type !== 'GB' ? '落地・傳一壘出局' : RES_N[ev.res], 10, 42); if (ev.after) { c.font = '700 13px system-ui'; c.fillStyle = ev.after.runs ? '#34d399' : '#e2e8f0'; c.fillText(ev.after.txt, 10, 62); } }
   }
   /* 會轉的棒球：越高畫越大（離觀眾越近），紅色縫線依每顆球隨機的旋轉軸和轉速轉動 */
   function drawBall(c, x, y, r, ev, t) {

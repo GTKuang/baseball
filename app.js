@@ -674,6 +674,7 @@ const T = () => fast() ? 0.35 : 1;
 function diceView() {
   return G.cur && G.cur.sci ? sciPanel(G.cur) : window.YQA.panel(G.cur, G.animNow, T());
 }
+function fanim(s) { const e = G.cur; return !!(s.sci && window.YQSCI && e && e.A && (e.sci || e.k === 'duel') && G.fv !== 'def'); }   // 左邊球場正在顯示打擊動畫
 function sciField(s, svg) {   // 實況擲骰：左邊球場可以切換「打擊動畫」和「守備陣容」，不同時顯示兩個球場
   if (!s.sci || !window.YQSCI) return svg;
   const e = G.cur, has = !!(e && e.A && (e.sci || e.k === 'duel')), anim = has && G.fv !== 'def', live = liveOn(e);
@@ -837,10 +838,10 @@ function vPlay() {
   try { document.body.style.setProperty('--offc', vc); document.body.classList.add('offtint'); } catch (e) { }
   return `${top(true, true)}
   <div class="offband" style="--offc:${vc}"><span class="dot"></span><b>${esc(s.names[vo])}</b> 進攻中<span class="mute">・${esc(s.names[vo === o ? d : E.defT(s)])} 防守</span></div>
-  <div class="play">
+  <div class="play${fanim(s) ? ' anim' : ''}">
   <div class="a-board">${lineScore(s, lv)}</div>
   <div class="a-sb sbug">${s.order.map(t => `<span class="tchip ${tcls(s, t)} ${o === t ? 'off' : ''}">${esc(s.names[t])} <b class="num">${(lv ? lv.score : s.score)[t]}</b></span>`).join('')}<span class="inn">${innLab.replace(' ', '')}</span>${outs}</div>
-  <div class="a-field field">${sciField(s, fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] }))}
+  <div class="a-field field${fanim(s) ? ' fanim' : ''}">${sciField(s, fieldSVG({ align: E.alignOK(s) ? E.align(s, d) : null, runners: basesV.map(id => id ? PL[id].n : null), fielders, ballSvg, runColor: SLOTHEX[slotOf(s, o)], fieldColor: SLOTHEX2[slotOf(s, d)] }))}
     <div class="sit">${innLab}・出局${outs}${alignTag(s, d)}</div></div>
   <div class="a-who who"><div class="pcard ${tcls(s, o)}"><div class="nm">${esc(bt.n)}${fIc(s, btId, 1)} <small class="mute">${bt.b === 'L' ? '左打' : bt.b === 'S' ? '兩打' : '右打'}</small></div>${bar('技巧', bt.sk)}${bar('力量', bt.pw)}${bar('跑速', bt.sp, s.season && LGID === 'tw' ? 80 : 50)}</div>
     <div class="pcard ${tcls(s, d)}"><div class="nm">${esc(pt.n)}${fIc(s, sn ? sn.p : Dt.pitcher, 1)}</div>${bar('控球', ctl)}${bar('球威', vel)}${pt.role === '野手' ? '' : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return staBar('體力', sp.left, sp.max, E.staZone(s, d)); })()}<div class="st">${pt.role === '野手' ? `${bfShow} 人次・體力無限` : (() => { const sp = staPt(s, sn ? sn.p : Dt.pitcher, bfShow); return `${bfShow} 人次・體力 ${sp.left}/${sp.max}${sp.c > 3 ? `・每人 −${sp.c}` : ''}`; })()}${tired}${badC}</div></div></div>

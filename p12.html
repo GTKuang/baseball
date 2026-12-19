@@ -114,6 +114,7 @@ p{margin:0 0 10px}
 .dstat{display:none}
 @media(max-width:900px){
 .play{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:8px;grid-template-areas:"sb sb" "field who" "dice dice" "act act" "lu lu" "tools tools" "log log" "board board"}
+.play.anim{grid-template-areas:"sb sb" "field field" "who who" "dice dice" "act act" "lu lu" "tools tools" "log log" "board board"}.play.anim .a-who{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .a-sb{display:flex}
 .a-field .sit{display:none}
 .a-who{grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}
@@ -163,6 +164,7 @@ table.t.pt td:nth-child(8){grid-column:6;grid-row:1;text-align:right;color:var(-
 }
 .field{position:relative;background:var(--turf);border-radius:16px;border:1px solid var(--line);aspect-ratio:10/9;overflow:hidden}
 .field svg{position:absolute;inset:0;width:100%;height:100%}
+.field.fanim{aspect-ratio:auto;overflow:visible;background:#0b2016;padding:4px}
 .field text{font-family:"Noto Sans TC",system-ui,sans-serif;paint-order:stroke;stroke:#0b2a1b;stroke-width:3px}
 .sit{position:absolute;left:10px;top:10px;display:flex;gap:8px;align-items:center;background:#0a2117cc;border-radius:10px;padding:6px 10px;font-weight:700}
 .outs i{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid var(--red);margin-left:3px}
