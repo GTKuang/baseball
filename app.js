@@ -121,12 +121,17 @@ function rngW(p, pos) { const [lo, hi] = E.fieldRange(p, pos); return hi - lo; }
 function pFind(id) { return (G.L && G.L.pl && G.L.pl[id]) || PL[id]; }
 /* 成長天花板（2026/12/14）：球員資料的「成長空間」、選單的「⛔ 已達上限」 */
 const GROW_N = { sk: '技巧', pw: '力量', sp: '跑速', rng: '守備範圍大小', ctl: '控球', vel: '球威' };
-const capFull = (p, a) => !!(S.growRoom && G.L && S.growRoom(p, a) <= 0);
+const capFull = (p, a) => !!(S.growRoom && G.L && S.growRoom(p, a, G.L) <= 0);
+function potBadge(p) {   // 潛力等級（2026/12/21）：知道就寫等級，不知道寫球探評估的範圍
+  if (!S.potLabel || p.pg == null) return '';
+  const l = S.potLabel(p);
+  return p.pgK !== 0 ? `<b class="pg pg${l}">${l}</b>` : `<span class="pg pgq" title="球探評估，真實等級還沒揭曉">${l}?</span>`;
+}
 function growHTML(p) {
   if (!(G.view === 'season' && G.L && S.growInfo)) return '';
-  const gi = S.growInfo(p); if (!gi.items.length) return '';
-  const room = r => r > 0 ? `<span class="up">還能 +${r}</span>` : '<span class="tired">已達上限</span>';
-  return `<h3>成長空間</h3><table class="t"><thead><tr><th class="l">項目</th><th>目前／天花板</th><th>還能長</th><th>每週練成機率</th></tr></thead><tbody>${gi.items.map(x => `<tr><td class="l">${GROW_N[x.a]}</td><td class="num">${x.cur}／${x.cap}</td><td>${room(x.room)}</td><td class="num">${x.prob ? Math.round(x.prob * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table>
+  const gi = S.growInfo(p, G.L); if (!gi.items.length) return '';
+  const room = x => x.room > 0 ? `<span class="up">還能 +${Math.ceil(x.room)}</span>` : `<span class="tired">${x.pot ? '已達潛力上限' : '已達上限'}</span>`;
+  return `<h3>成長空間${gi.pg ? `・潛力 ${potBadge(p)}` : ''}</h3>${gi.pg ? `<p class="mute">${gi.known ? '天花板已經算進潛力上限' : '潛力還沒揭曉，天花板先照全聯盟上限顯示；入團練滿半季會揭曉'}：S＝全聯盟上限、A＝聯盟前 10%、B＝前 25%、C＝前 50%、D＝入團時 +2。</p>` : ''}<table class="t"><thead><tr><th class="l">項目</th><th>目前／天花板</th><th>還能長</th><th>每週練成機率</th></tr></thead><tbody>${gi.items.map(x => `<tr><td class="l">${GROW_N[x.a]}</td><td class="num">${x.cur}／${x.cap}</td><td>${room(x)}</td><td class="num">${x.prob ? Math.round(x.prob * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table>
     <p class="mute">每週練成機率是一般訓練的基本機率，31–35 歲減半、36 歲以上不再進步。</p>`;
 }
 function capTxt() {
@@ -157,7 +162,8 @@ function pinfoModal(m) {
 function prow(p, o) {
   const ag = p.age != null && (G.view === 'season' || p.rookie != null) ? `${p.age} 歲・` : '';
   const tg = tmTag(p) ? esc(tmTag(p)) + '・' : '';
-  const meta = ag + (p.kind === 'P' ? `${tg}${p.th === 'L' ? '左投' : '右投'}・${esc(p.ty)}` : `${tg}${p.b === 'L' ? '左打' : p.b === 'S' ? '兩打' : '右打'}・${p.pos.join('/')}`);
+  const pgB = G.view === 'season' && p.pg != null ? `潛力 ${potBadge(p)}・` : '';
+  const meta = ag + pgB + (p.kind === 'P' ? `${tg}${p.th === 'L' ? '左投' : '右投'}・${esc(p.ty)}` : `${tg}${p.b === 'L' ? '左打' : p.b === 'S' ? '兩打' : '右打'}・${p.pos.join('/')}`);
   return `<div class="prow${o.wide ? ' wide' : ''}"><div class="nm"><span class="stars">${stars(p.st)}</span> <b class="pn" data-act="pinfo" data-v="${p.id}">${esc(p.n)}</b> <span class="mute">${meta}${o.tag || ''}</span></div>
   <div class="st">${statChips(p, o.sta)}</div>${o.ex ? `<div class="ex">${o.ex}</div>` : ''}
   <div class="sd">${o.price ? `<span class="pr">${o.price}</span>` : ''}${o.btn ? `<span class="bt">${o.btn}</span>` : ''}</div></div>`;
@@ -208,6 +214,8 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/21', '季賽新增「潛力等級」S／A／B／C／D：每位球員每項能力最多只能練到自己的潛力上限（S＝全聯盟上限、A＝聯盟前 10%、B＝前 25%、C＝前 50%、D＝入團時 +2），練滿新秀不再保證變強。新秀選秀只看得到球探評估的範圍（例如「B～A」），可以花 20 萬考察看真實等級（每次選秀 3 人），入團練滿半季自動揭曉；洋將簽約開箱時揭曉；原有球員依實力和年齡給等級，直接公開。舊存檔會自動補上等級，已經練超過的人不會被扣'],
+  ['2026/12/21', '夢幻台灣大聯盟：球員年齡重新安排，依出生年（查得到的照中職資料，其餘依出道年推估）平均分布在 20～35 歲，不再大部分都是 36 歲；舊存檔會自動換成新年齡。PVP 球員資料上的年齡也跟著更新（PVP 不會老化，比賽和訓練規則都不變；季賽的潛力等級也不套用到 PVP）'],
   ['2026/12/19', 'WBC：投手達到用球數上限時，你的球隊改成自己從牛棚選人換投（會標出建議人選），電腦不再幫你換'],
   ['2026/12/19', '首頁加上 WBC 開打提示：一鍵進入 WBC 世界棒球經典賽，有進行中的賽事會顯示戰績和「繼續 WBC」'],
   ['2026/12/18', '「科學擲骰」改名為「🎥 實況擲骰」：球打進場內後先不公布結果，左邊的球場直接改播打擊動畫（上面有按鈕切換「⚾ 打擊動畫」和「🧢 守備陣容」，不會同時出現兩個球場），球落地、被接到或傳到壘包才揭曉（記分板、出局數、壘上跑者也等那時才更新）；想快一點就再點一下骰子區或「⏩ 直接看結果」，動畫繼續播但結果馬上寫出來。三振、四壞照舊直接顯示'],
@@ -1300,9 +1308,14 @@ function vSeasonSetup() {
 /* 季賽開季方式：中職可以「直接開打」或「S 型選秀」，夢幻聯盟只有選秀 */
 function sOpen() { if (LGID === 'tw' || !LGS.length) return S.LG.preset ? 'preset' : 'draft'; const o = G.sopen || ld('yq_open'); return o === 'draft' ? 'draft' : 'preset'; }
 /* 選秀 */
+function inspBtn(p) {   // 新秀選秀：花錢考察真實潛力
+  const L = G.L, d = L.draft;
+  if (!S.inspect || L.phase !== 'draft' || !d || d.kind === 'main' || p.pg == null || p.pgK !== 0 || d.done[L.human] || S.inspLeft(L, L.human) <= 0) return '';
+  return `<button data-act="sdinsp" data-v="${p.id}">考察 ${S.INSP_FEE} 萬</button>`;
+}
 function sPoolTable(ids, act, can, extra) {
   const L = G.L;
-  return `<div class="plist">${ids.map(id => { const p = L.pl[id]; return prow(p, { sta: p.kind === 'P' ? SX(p.mx) : null, tag: p.tag === '新秀' ? '・新秀' : '', price: `${L.sal[id]} 萬`, btn: can(id) ? (G.pickWarn === id && act === 'sdpick' ? `<button class="warn" data-act="${act}" data-v="${id}">確定選？</button>` : `<button class="go" data-act="${act}" data-v="${id}">${extra}</button>`) : '' }); }).join('') || '<p class="mute" style="padding:10px">沒有符合的球員</p>'}</div>`;
+  return `<div class="plist">${ids.map(id => { const p = L.pl[id]; return prow(p, { sta: p.kind === 'P' ? SX(p.mx) : null, tag: p.tag === '新秀' ? '・新秀' : '', price: `${L.sal[id]} 萬`, btn: inspBtn(p) + (can(id) ? (G.pickWarn === id && act === 'sdpick' ? `<button class="warn" data-act="${act}" data-v="${id}">確定選？</button>` : `<button class="go" data-act="${act}" data-v="${id}">${extra}</button>`) : '') }); }).join('') || '<p class="mute" style="padding:10px">沒有符合的球員</p>'}</div>`;
 }
 function sFilter(list) {
   const L = G.L, f = G.sf;
@@ -1357,7 +1370,7 @@ function vSDraft() {
   const recent = d.log.slice(-12).reverse();
   const rookie = d.kind !== 'main', mid = d.kind === 'mid';
   return `${seasonTop()}<div class="row" style="justify-content:space-between;margin:12px 0"><div><h2 style="margin:0">${mid ? '季中新秀選秀' : rookie ? '季末新秀選秀' : '開季選秀'}</h2>
-  <span class="mute">${rookie ? `${mid ? '上半季' : '全年'}戰績最差的球隊先選，每一輪都照同樣順序（不是 S 型），每隊最多 3 位，可以不選。新秀月薪 10～25 萬，第一年有「潛力」：訓練進步的機會比較高、退步少。沒被選走的新秀會直接離開。名單滿了或薪資不夠，可以先在右邊釋出球員再選。` : `S 型輪流，順序抽籤決定。名單總人數上限 ${S.MAXT} 人，至少要有野手 ${S.MINF} 人（含捕手）、投手 ${S.MINP} 人；選到錢不夠或自己結束為止。開季選秀的月薪上限比季中少 ${S.DRAFT_ROOM} 萬，留空間給季中補人。`}選秀順序：${d.ord.map(TN).join(' → ')}</span></div>
+  <span class="mute">${rookie ? `${mid ? '上半季' : '全年'}戰績最差的球隊先選，每一輪都照同樣順序（不是 S 型），每隊最多 3 位，可以不選。新秀月薪 10～25 萬，第一年有「潛力」：訓練進步的機會比較高、退步少。沒被選走的新秀會直接離開。名單滿了或薪資不夠，可以先在右邊釋出球員再選。<br>每位新秀有潛力等級 S／A／B／C／D（決定最多能練到多強），名單上只看得到球探評估的範圍；按「考察」花 ${S.INSP_FEE} 萬看真實等級，這次選秀還能考察 <b>${S.inspLeft(L, me)}</b> 人。沒考察的新秀入團練滿半季會揭曉。` : `S 型輪流，順序抽籤決定。名單總人數上限 ${S.MAXT} 人，至少要有野手 ${S.MINF} 人（含捕手）、投手 ${S.MINP} 人；選到錢不夠或自己結束為止。開季選秀的月薪上限比季中少 ${S.DRAFT_ROOM} 萬，留空間給季中補人。`}選秀順序：${d.ord.map(TN).join(' → ')}</span></div>
   <div class="prompt dturn" style="font-size:20px">${d.done[me] ? '你的選秀已結束' : myTurn ? '輪到你選人' : `${TN(d.turn)}選人中…`}</div></div>
   <div class="grid2"><div>${sFilterBar()}
   ${myTurn && !ids.some(can) && d.pool.some(can) ? `<p class="prompt">這一頁沒有你能選的人，換另一頁看看。</p>` : ''}
@@ -2140,6 +2153,7 @@ function seasonClick(a, v) {
       }
       G.pickWarn = null; if (S.draftPick(L, t, v)) runCpuDraft(); return true;
     }
+    case 'sdinsp': { const r = S.inspect(L, t, v); if (r.err) toast(r.err); else toast(`${L.pl[v].n} 潛力是 ${S.PG[r.g]} 級`); saveL(); render(); return true; }
     case 'sdauto1': { const id = S.cpuDraftChoice(L, t); if (id) S.draftPick(L, t, id); runCpuDraft(); return true; }
     case 'sdautoall': { let k = 0; while (L.phase === 'draft' && k++ < 3000) S.cpuDraftStep(L); runCpuDraft(); return true; }
     case 'sdpass': if (S.draftPass(L, t)) runCpuDraft(); else toast(`至少要有 ${S.MINF} 位野手（含捕手）和 ${S.MINP} 位投手才能結束`); return true;
