@@ -749,12 +749,26 @@ function sciPanel(e) {
     <div class="result ${good ? 'good' : 'bad'}">${esc(e.text)}</div>
     <div class="row" style="justify-content:center"><button class="ghost" data-act="scidet" style="min-height:30px;padding:2px 12px">${G.sciDet ? '收起細節' : '🔍 擲骰細節'}</button><span class="mute" style="font-size:12px">🎥 實況擲骰</span></div>${det}</div>`;
 }
+const HOLD_T = { tag: 1, extra: 1, dive: 1 };   // 跑壘、撲接決定：實況動畫停住等玩家
+function sciHold(e) {   // 回傳要停在第幾秒（球被接到／撿到的瞬間），不用停就回 null
+  const s = G.s, P = s && s.pending; if (!P || !HOLD_T[P.type] || !e || e.k !== 'pa' || !e.A || e.A.af) return null;
+  const last = s.ev.slice().reverse().find(x => x.k === 'pa'); if (last !== e) return null;
+  const ev = YQSCI.unpack(e.A); if (!ev) return null;
+  const t = ev.pick ? ev.pick.t : ev.tair != null ? ev.tair : null; if (t == null) return null;
+  return P.type === 'dive' ? t * 0.85 : t;   // 撲接：還沒接到，停在野手撲過去之前
+}
 function sciAfter() {   // 重畫畫面後接著播（或畫完成畫面）
   const e = G.cur; if (!e || !(e.sci || e.k === 'duel') || !e.A || !window.YQSCI || !document.getElementById('sciCv')) return;
+  const hold = sciHold(e), tE = A => YQSCI.tEnd(YQSCI.unpack(A)) || 1;
   if (!G.sciAn || G.sciAn.n !== e.n) G.sciAn = { n: e.n, t0: performance.now() + (e.k === 'duel' && G.sciDuelWait ? G.sciDuelWait : 0), d: YQSCI.durOf(e.A), af: !!e.A.af };
+  else if (G.sciAn.hc != null && hold == null) {   // 2026/12/22：玩家做完決定，從接到球那一刻接著播（有跑壘資料就換成新的時間軸）
+    const d = YQSCI.durOf(e.A); Object.assign(G.sciAn, { d, af: !!e.A.af, t0: performance.now() - Math.min(0.95, G.sciAn.hc / tE(e.A)) * d * 1000, hc: null });
+  }
   else if (e.A.af && !G.sciAn.af) Object.assign(G.sciAn, { t0: performance.now(), d: YQSCI.durOf(e.A), af: true });   // 跑壘決定之後才有跑者資料：從頭播一次
-  const id = G.sciAn.id = (G.sciAn.id || 0) + 1;
-  const step = () => { const cv = document.getElementById('sciCv'); if (!cv || !G.sciAn || G.sciAn.id !== id || G.sciAn.n !== e.n) return; const u = (performance.now() - G.sciAn.t0) / 1000 / G.sciAn.d; YQSCI.frame(cv, e.A, Math.max(0, u), null, !!(G.live && G.live.n === e.n && G.live.shown)); if (u < 1) requestAnimationFrame(step); else if (liveOn(e)) liveShow(); };
+  const id = G.sciAn.id = (G.sciAn.id || 0) + 1, uh = hold != null ? hold / tE(e.A) : null;
+  const step = () => { const cv = document.getElementById('sciCv'); if (!cv || !G.sciAn || G.sciAn.id !== id || G.sciAn.n !== e.n) return; let u = (performance.now() - G.sciAn.t0) / 1000 / G.sciAn.d;
+    if (uh != null && u >= uh) { u = uh; G.sciAn.hc = hold; G.sciAn.t0 = performance.now() - uh * G.sciAn.d * 1000; }   // 等玩家決定：停在接到球的瞬間
+    YQSCI.frame(cv, e.A, Math.max(0, u), null, !!(G.live && G.live.n === e.n && G.live.shown)); if (uh != null && u >= uh) { if (liveOn(e)) liveShow(); return; } if (u < 1) requestAnimationFrame(step); else if (liveOn(e)) liveShow(); };
   requestAnimationFrame(step);
 }
 function logText(e) {
@@ -2237,7 +2251,7 @@ function render() {
   if (keep && keep.some(x => x > 0)) try { const els = app.querySelectorAll(SCR); if (els.length === keep.length) els.forEach((e, i) => { if (keep[i] && !e.classList.contains('log')) e.scrollTop = keep[i]; }); } catch (e) { }
   try { window.YQA.Snd.scene(v === 'play' && s && s.phase === 'play' && !s.result ? s : null); } catch (e) { }
 }
-window.YQAPP = { dec, get G() { return G; }, render: () => render(), toast: t => toast(t), esc, top: x => top(x), startP12: o => startP12(o), luEditor: (L, t, ok) => luEditor(L, t, ok), fIcM: (id, f) => fIcM(id, f), injTag: id => injTag(id), SX, stars: v => stars(v), ZH, bkMake: () => bkMake(), bkRead: c => bkRead(c), bkImport: c => bkImport(c) };   // 給 cloud.js 用
+window.YQAPP = { dec, get G() { return G; }, sciHold, render: () => render(), toast: t => toast(t), esc, top: x => top(x), startP12: o => startP12(o), luEditor: (L, t, ok) => luEditor(L, t, ok), fIcM: (id, f) => fIcM(id, f), injTag: id => injTag(id), SX, stars: v => stars(v), ZH, bkMake: () => bkMake(), bkRead: c => bkRead(c), bkImport: c => bkImport(c) };   // 給 cloud.js 用
 function toast(t, ms) { G.toast = t; render(); setTimeout(() => { if (G.toast === t) { G.toast = ''; render(); } }, ms || (t.length > 40 ? 8000 : 2200)); }
 
 /* ---------- 事件播放與電腦回合 ---------- */
