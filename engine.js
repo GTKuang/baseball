@@ -456,7 +456,7 @@ function prePA(s) {
 }
 function offenseOptions(s) {
   const b = s.bases, ops = [{ a: 'bat', label: '打擊' }, { a: 'power', label: '強振', sub: `技巧 −${POW_SK}、力量 +${POW_PW}・四壞球算三振` }], c = arm(s, 'C');
-  if (!isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手這位打者扣 6 點體力（後援 15）、省力投球無效' });   // 季賽：干擾投手體力
+  if (!isPP(s.teams[defT(s)].pitcher)) ops.push({ a: 'grind', label: '干擾投手', sub: '技巧 −10、力量 −10・投手這位打者扣 6 點體力、省力投球無效' });   // 季賽：干擾投手體力
   if (!s.stole) {
     if (b[0] && !b[1]) ops.push({ a: 'steal2', label: '盜二壘', p: pWin(spd(s, b[0]), c) });
     if (b[0] && !b[1] && b[2]) ops.push({ a: 'dsteal', label: '雙盜壘', p: null });
@@ -508,7 +508,7 @@ function curBatter(s) { const T = s.teams[offT(s)]; return T.order[T.li % 9]; }
 const BAD_C = 5;
 function badCatcher(s, t) { const c = PL[s.teams[t].field.C]; return !!c && !(c.pos || []).includes('C'); }
 function fatigue(s, t) {
-  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - (p.fsta || 0) - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0, cp = coldPen(s, T.pitcher), hc = hurtCut(s, T.pitcher, p.ctl, HURT_P) + cp, hv = hurtCut(s, T.pitcher, p.vel, HURT_P) + cp;
+  const T = s.teams[t], p = PL[T.pitcher], over = Math.ceil(T.bf + 1 - p.sta - (p.fsta || 0) - 1e-9), bc = badCatcher(s, t) ? BAD_C : 0, cp = coldPen(s, T.pitcher) + (c3On(s, T.pitcher) ? C3_PEN : 0), hc = hurtCut(s, T.pitcher, p.ctl, HURT_P) + cp, hv = hurtCut(s, T.pitcher, p.vel, HURT_P) + cp;
   if (over <= 0) return [p.ctl - bc - hc, p.vel - hv, 0];
   return [Math.max(-10, p.ctl - bc - hc - 10 * over), Math.max(-10, p.vel - hv - 10 * over), over];
 }
@@ -880,11 +880,13 @@ function markHurt(s, id) { (s.hurt || (s.hurt = {}))[id] = 1; }
 const FOCUS_UP = 2, FOCUS_STA = 3;
 /* 體力（2026/12/11，季賽／PVP）：畫面上的體力點數是內部的 3 倍（王牌 35 → 105）；一位打者正常扣 3 點（後援 9 點）＝內部 1 人次。
    專注投球 5 點（+2/3 人次）、省力投球 2 點（2/3 人次，控球 −2、球威 −6）、得點圈有人每位打者再 +1 點（+1/3 人次）；
-   對方纏鬥：先發 6 點、後援 15 點（省力投球被纏鬥抵消）。PA 用掉的人次記在投手紀錄的 su，賽後乘上每人次的點數扣體力 */
+   對方纏鬥：6 點（省力投球被纏鬥抵消）。2026/12/22 起後援也是一位打者 3 點（STA_RP＝1）。PA 用掉的人次記在投手紀錄的 su，賽後乘上每人次的點數扣體力 */
 const FOCUS_U = 2 / 3, ECO_U = 2 / 3, ECO_CTL = 2, ECO_VEL = 6, RISP_U = 1 / 3;
 const costOf = (s, pid) => (s.season && s.season.cost && s.season.cost[pid]) || 1;
 const grindU = (s, pid) => costOf(s, pid) >= 3 ? 5 / 3 : 2;   // 纏鬥：先發 6 點＝2 人次；後援 15 點＝5/3 人次
-function staUse(s, d, u) { const D = s.teams[d]; D.bf += u; const px = boxP(s, d, D.pitcher); px.su = (px.su || 0) + u; }
+const C3_U = 2 / 3, C3_PEN = 2;   // 2026/12/22：連續第 3 天上場，每位打者多扣 2 點、控球球威 −2
+const c3On = (s, id) => !!(s.season && s.season.c3 && s.season.c3[id]);
+function staUse(s, d, u) { const D = s.teams[d]; if (c3On(s, D.pitcher)) u += C3_U; D.bf += u; const px = boxP(s, d, D.pitcher); px.su = (px.su || 0) + u; }
 const rispP = s => !!(s.season && (s.bases[1] || s.bases[2]));   // 得點圈壓力（只在季賽／PVP；非季賽模式投手只有 3–7 人次，加了會太快累垮）
 function focusOK(s, t) { return !isPP(s.teams[t].pitcher); }   // 專注、省力投球所有模式都有（2026/12/15）
 function setFocus(s, on) { const d = defT(s); if (on && !focusOK(s, d)) return false; s.focusArm = on ? d : null; if (on) s.ecoArm = null; return true; }
@@ -1742,6 +1744,7 @@ function cpuCloser(s, d) {
 }
 /* 季賽戰術（模擬時電腦照玩家設定）：1 積極、0 平衡、-1 保守 */
 const TEST = {};
+const RELIEF_SHORT = 5, RELIEF_LONG = 10;
 const tac = (s, t, k) => (s.tac && s.tac[t] && s.tac[t][k]) || 0;
 function cpuPitching(s, t) {
   const T = s.teams[t];
@@ -1750,7 +1753,11 @@ function cpuPitching(s, t) {
     const f = T.bench.filter(id => PL[id].kind === 'F').sort((a, b) => PL[a].sc - PL[b].sc)[0];
     if (f && posPitch(s, t, f)) return;
   }
-  const hook = PL[T.pitcher].sta + (T.usedP.length === 1 ? [2, 0, -3][tac(s, t, 'pc') + 1] : 0);   // 先發：投久多 2 人次、早換少 3 人次
+  let hook = PL[T.pitcher].sta + (T.usedP.length === 1 ? [2, 0, -3][tac(s, t, 'pc') + 1] : 0);   // 先發：投久多 2 人次、早換少 3 人次
+  if (s.season && T.usedP.length > 1) {   // 2026/12/22：後援不再三倍扣體力，電腦照局數控制用量：前段長中繼、後段一局左右，盡量在局首換（換上的人自動熱好）
+    const rh = s.inning <= 5 ? RELIEF_LONG : RELIEF_SHORT, top = s.outs === 0 && !s.bases.some(Boolean);
+    hook = Math.min(hook, T.bf >= rh - 2 && top ? rh - 2 : rh + 3);
+  }
   if (T.bf >= hook && T.pen.length) {
     const sp = (s.season && s.season.spPen) || [], cl = subsOf(s, t, 'cl'), save = s.inning >= 9 && leadOf(s, t) >= 1 && leadOf(s, t) <= 3;
     let rp = T.pen.filter(id => !sp.includes(id)); if (cl && !save && rp.some(id => id !== cl)) rp = rp.filter(id => id !== cl);   // 指定終結者留到救援局面

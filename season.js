@@ -139,7 +139,7 @@ function useScale(L) {
   SCN.F = nw ? SCN_N.F : [1, 0]; SCN.P = nw ? SCN_N.P : [1, 0];
   PAYK = nw ? (LG.payK || 1) : 1; DRAFT_ROOM = Math.round(100 * PAYK);
   TGTF = nw ? TGT_NEW.F : RS.tgtF || MAXF; TGTP = nw ? TGT_NEW.P : RS.tgtP || MAXP;
-  STA_MAX = 35;   // 體力最高 35（新球員庫：先發 24–35、後援 20–32；2026/12/10 從 45 調回 35）
+  STA_MAX = STA_HI;   // 2026/12/22：體力上限統一 20–30（畫面 60–90），不分先發後援
   for (const k in PAY0) PAY[k] = Math.round(PAY0[k] * PAYK * 100) / 100;
   return nw;
 }
@@ -608,9 +608,9 @@ function pickStarter(L, t) {
   const T = L.teams[t]; const n = T.rot.length; if (forcedSP(L, T)) return T.todaySP;
   for (let i = 0; i < n; i++) {
     const id = T.rot[(T.rotI + i) % n];
-    if (!injured(L, id) && !offP(L, id) && L.sta[id] >= spReady(L, id)) { T.rotI = (T.rotI + i) % n; return id; }
+    if (!injured(L, id) && !offP(L, id) && consDays(L, id) < CONS_MAX && L.sta[id] >= spReady(L, id)) { T.rotI = (T.rotI + i) % n; return id; }
   }
-  let all = T.roster.filter(id => L.pl[id].kind === 'P' && !injured(L, id) && !offP(L, id)).sort((a, b) => L.sta[b] - L.sta[a]);
+  let all = T.roster.filter(id => L.pl[id].kind === 'P' && !injured(L, id) && !offP(L, id) && consDays(L, id) < CONS_MAX).sort((a, b) => L.sta[b] - L.sta[a]);
   if (!all.length) all = T.roster.filter(id => L.pl[id].kind === 'P').sort((a, b) => L.sta[b] - L.sta[a]);
   return all[0];
 }
@@ -620,6 +620,7 @@ function smartTac(L, t) {   // 依球隊特性選戰術（模擬測過：早換�
   return { pc: 1, rn: -1, dv: -1, st: avg('sp') >= 45 ? 1 : 0, bt: avg('pw') >= 30 ? 1 : 0, gr: 0 };
 }
 function buildGame(L, g, humanSlots) {
+  staFix(L);
   const teams = [g.a, g.h];
   for (const t of teams) fixRoster(L, t);
   const s = E.newGame({ mode: 'cpu', names: teams.map(t => L.teams[t].name), seed: (rnd(L) * 2 ** 31) | 0, spk: GS.sp });
@@ -632,7 +633,7 @@ function buildGame(L, g, humanSlots) {
   teams.forEach((t, i) => {
     const T = L.teams[t], sp = sps[i];
     const lu = (hellAI(L, t, 'lu') && !s.human[i] && !T.luFix && hellLineup(L, t, sps[1 - i], L.teams[teams[1 - i]])) || gameLineup(L, t), nine = E.SLOTS.map(k => lu.field[k]);
-    const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id) && !offP(L, id));
+    const ps = T.roster.filter(id => L.pl[id].kind === 'P' && id !== sp && !injured(L, id) && !offP(L, id) && consDays(L, id) < CONS_MAX);   // 連投 3 天的人今天休息
     (s.season.nine || (s.season.nine = []))[i] = nine;
     let pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= 2 * staCost(L, t, id, false));
     if (!pen.length) pen = ps.filter(id => !T.rot.includes(id) && L.sta[id] >= staCost(L, t, id, false));
@@ -650,6 +651,8 @@ function buildGame(L, g, humanSlots) {
     const sta0 = s.season.sta0 = s.season.sta0 || {};   // 原始體力點數（畫面上顯示用；比賽內部仍用「能面對幾人」計算）
     cost[sp] = staCost(L, t, sp, true); s.season.sta[sp] = Math.floor(L.sta[sp] / cost[sp]); sta0[sp] = L.sta[sp];
     for (const id of pen) { cost[id] = staCost(L, t, id, false); s.season.sta[id] = Math.floor(L.sta[id] / cost[id]); sta0[id] = L.sta[id]; }
+    const c3 = s.season.c3 = s.season.c3 || {};   // 連續第 3 天上場：每位打者多扣 2 點、控球球威 −2（engine.js staUse／fatigue）
+    for (const id of [sp].concat(pen)) if (consDays(L, id) === CONS_MAX - 1) c3[id] = 1;
   });
   applyGameSta(s);
   s.ready = [false, false]; s.phase = 'lineup';
@@ -801,6 +804,7 @@ function recordGame(L, s) {
       const bx = s.box.pit[i][pid] || { bf: 0 }, bf = bx.bf - (bx.ibb || 0);   // 故意四壞不扣季賽體力
       const used = bx.su != null ? bx.su * staCost(L, t, pid, j === 0) : bf * staCost(L, t, pid, j === 0) + FOCUS_STA * (bx.focus || 0) + 2 * (bx.grind || 0);   // su：這場用掉的人次（含專注、省力、得點圈、纏鬥，2026/12/11）；舊的進行中比賽沒有 su 照舊算
       L.sta[pid] = Math.max(0, Math.round((L.sta[pid] - used) * 3) / 3);   // 內部點數 ×3 才是畫面上的點數，存到 1/3 點
+      (L.cons = L.cons || {})[pid] = consDays(L, pid) + 1; (L.use = L.use || {})[pid] = used;   // 連投天數、這場用掉多少（決定明天恢復多少）
       L.rest[pid] = 0; (L.role = L.role || {})[pid] = j === 0 ? 'S' : 'R'; g.used.push(pid);
     });
     const wp = (s.wpts && s.wpts[i]) || {};   // 牛棚熱身花掉的體力（不管有沒有上場）
@@ -1426,18 +1430,47 @@ const r1 = v => Math.round(v * 10) / 10;
    投手不分先發、後援，看怎麼用（2026/12/08）：
    這場先發：每位打者 1 點；這場後援：每位打者 3 點；專注投球每位打者再多 3 點。
    恢復看「上一場出賽的角色」：上一場先發 → 休息第 1 天 +8、第 2 天 +10、第 3 天 +12…（有上場就中斷重算）；上一場後援 → 每天 +14。 */
-let STA_MAX = 35; const STA_SP = 1, STA_RP = 3, STA_MIS = 0, FOCUS_STA = 3, FOCUS_UP = 2;
+let STA_MAX = 30; const STA_SP = 1, STA_RP = 1, STA_MIS = 0, FOCUS_STA = 3, FOCUS_UP = 2;   // 2026/12/22：後援也是每位打者 1 單位（畫面 3 點）
+/* ---------- 投手體力（2026/12/22 統一） ----------
+   不分先發、後援：體力上限 20–30（畫面 ×3＝60–90），每位打者都扣 3 點，得點圈 +1、專注 +2、省力 −1、被纏鬥 +3。
+   恢復看最近怎麼被使用：每天 +30（手感 ±，見 staRecover）；上一場扣超過 45 點，隔天每多扣 3 點就少回 3 點（最多少回 15，也就是最少 +15）。2026/12/22 整季模擬後由 +15 調成 +30。
+   連投：連續第 3 天上場每位打者多扣 2 點、控球球威 −2；連續 3 天都投了，第 4 天不能上場。
+   舊資料的體力（先發 24–35、後援 20–32 這種）依各自的高低換算到 20–30（staFix）。 */
+const STA_LO = 20, STA_HI = 30, STA_DAY = 10, STA_HEAVY = 15, CONS_MAX = 3;
+function staFix1(L, p) {
+  if (p.kind !== 'P' || p.staV === 2 || p.mx == null) return;
+  if (!L.staR) L.staR = { S: [24, 35], R: [20, 32] };
+  const k = p.role === '先發' ? 'S' : 'R', [lo, hi] = L.staR[k], conv = v => r3(STA_LO + Math.max(0, Math.min(1, (v - lo) / Math.max(1e-9, hi - lo))) * (STA_HI - STA_LO)), old = p.mx, nw = conv(old);
+  p.mx0 = old; p.mx = nw; p.ssta = nw; if (p.base) p.base.ssta = nw;
+  if (p.pg0 && p.pg0.ssta != null) p.pg0.ssta = conv(p.pg0.ssta);
+  if (L.sta && L.sta[p.id] != null) L.sta[p.id] = r3(Math.min(nw, L.sta[p.id] * nw / Math.max(1e-9, old)));
+  p.staV = 2;
+}
+function staFix(L) {
+  const ps = []; for (const id in L.pl) { const p = L.pl[id]; if (p.kind === 'P' && p.staV !== 2 && p.mx != null) ps.push(p); }
+  if (!ps.length) return;
+  if (!L.staR) {   // 第一次換算：記下這個聯盟原本先發、後援體力的範圍（之後的新秀、洋將照同一個範圍換算）
+    const R = { S: [Infinity, -Infinity], R: [Infinity, -Infinity] };
+    for (const p of ps) { const k = p.role === '先發' ? 'S' : 'R'; R[k][0] = Math.min(R[k][0], p.mx); R[k][1] = Math.max(R[k][1], p.mx); }
+    for (const k of ['S', 'R']) if (!(R[k][1] > R[k][0])) R[k] = k === 'S' ? [24, 35] : [20, 32];
+    L.staR = R;
+  }
+  for (const p of ps) staFix1(L, p);
+}
+const consDays = (L, id) => L.rest && L.rest[id] === 0 ? ((L.cons && L.cons[id]) || 0) : 0;   // 到昨天為止連續幾天有上場投球
 const relBump = v => Math.max(v, Math.min(STA_MAX, Math.round(20 + (v - 12) * 0.75)));   // 牛棚投手原本 12～20 → 20～26
 function staCost(L, t, id, started) { return started ? STA_SP : STA_RP; }
 const lastRole = (L, id) => (L.role && L.role[id]) || (L.own[id] != null && L.teams[L.own[id]].rot.includes(id) ? 'S' : 'R');   // 還沒出賽過：輪值裡的當先發
 /* 2026/12/11：每天恢復另外隨機 ±2 點（畫面點數；後援 ±6），再依今天的手感：🔥 +4、😊 +2、😐 0、😟 −2、🥶 −4（後援 ×3）。手感在比賽結束後先更新，所以用的是新的手感 */
 const FORM_REC = [0, -4, -2, 0, 2, 4];
-function staRecover(L, id) {
-  const r = L.rest[id] || 1, sp = lastRole(L, id) === 'S', base = sp ? 8 + 2 * (r - 1) : RP_REC;
-  const x = ri(L, 5) - 2 + FORM_REC[formOf(L, id).lv || 3], bonus = sp ? x / 3 : x;   // 內部點數：畫面點數 ÷ 3
+// 2026/12/22：上一場扣超過 15（畫面 45）的部分，隔天每多 1 就少回 1（畫面每多扣 3 少回 3），最多少回一半
+const staDay1 = (L, id, r) => r === 1 && L.use ? STA_DAY - Math.min(STA_DAY / 2, Math.max(0, (L.use[id] || 0) - STA_HEAVY)) : STA_DAY;
+function staRecover(L, id) {   // 2026/12/22：每天 +10（畫面 30），上一場扣超過 45 點隔天漸進少回（最多 −15）；手感 ± 見 FORM_REC
+  const r = L.rest[id] || 1, base = staDay1(L, id, r);
+  const x = ri(L, 5) - 2 + FORM_REC[formOf(L, id).lv || 3], bonus = x / 3;   // 內部點數：畫面點數 ÷ 3
   return Math.max(0, Math.round((base + bonus) * 3) / 3);
 }
-const staNext = (L, id) => { const r = (L.rest[id] || 0) + 1; return lastRole(L, id) === 'S' ? 8 + 2 * (r - 1) : RP_REC; };   // 明天沒上場的話會回幾點
+const staNext = (L, id) => { const r = (L.rest[id] || 0) + 1; return Math.round(3 * staDay1(L, id, r)); };   // 明天沒上場的話大約回幾點（畫面點數，不含手感）
 const RP_REC = 14;   // 上一場後援：每天恢復 14
 /* 輪值進出：季中改過之後要等一週（4 場）才能再改 */
 function rotLock(L, t, id) { return 0; }   // 體力恢復改看上一場角色，輪值隨時可以改
@@ -1554,6 +1587,7 @@ function tstatBackfill(L) {   // 舊存檔沒有球隊成績：用個人成績�
   L.tstatApx = any ? 1 : 0;
 }
 function mgmtFix(L) {   // 舊存檔補欄位
+  staFix(L);   // 2026/12/22 投手體力統一 60–90
   potInit(L);   // 2026/12/21 潛力等級
   if (LGD && LG.id === 'tw' && L.ageTw !== 1) {   // 2026/12/21 夢幻聯盟年齡重排（依出生年攤到 20–35）：舊存檔的原有球員改成新年齡＋已過的季數
     const A = {}; for (const q of LGD.fielders.concat(LGD.pitchers)) A[q.id] = q.age;
@@ -1980,7 +2014,7 @@ function scoutTick(L) {   // 每天檢查：球探回來了沒
         else { const ks = Object.keys(sc.kind === 'F' ? SCOUT_F : SCOUT_P).filter(k => k !== sc.style); style = ks[ri(L, ks.length)]; }
       }
       const tru = rateP(genForeign(L, sc.kind, pos, style, L.year, i));
-      potSet(L, tru, potPick(L, POT_FOREIGN), false);   // 潛力：報告只給範圍，簽約開箱揭曉
+      staFix1(L, tru); potSet(L, tru, potPick(L, POT_FOREIGN), false);   // 潛力：報告只給範圍，簽約開箱揭曉
       // 球探報告：一樣／偏低（真實比報告差）／偏高（真實比報告好）
       const r = rnd(L), dir = r < S0.odds[0] ? 0 : r < S0.odds[0] + S0.odds[1] ? -1 : 1, rep = JSON.parse(JSON.stringify(tru));
       const m = () => S0.mag[0] + ri(L, S0.mag[1] - S0.mag[0] + 1);
@@ -2404,7 +2438,7 @@ function makeRookies(L, kind) {
     if (zOn()) zRookie(L, p, lv);
     gsScale(p); p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta, k: p.tb.K[1] }; p.dctl = 1.07; p.dvel = 2.67;
     p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
-    potSet(L, p, potPick(L, POT_ROOKIE), false);
+    staFix1(L, p); potSet(L, p, potPick(L, POT_ROOKIE), false);
     L.pl[p.id] = p; L.sal[p.id] = p.sal; L.free.push(p.id); ids.push(p.id);
   }
   apply(L);
@@ -2468,12 +2502,23 @@ function startNext(L) {
 function pvpTemplate(seed, opt) {   // opt.full：先發體力不打九折（世界 12 強用）
   const L = newLeague({ seed: seed || 20261210, names: TEAM_NAMES, diff: 2, human: 0, preset: true });
   for (const T of L.teams) { T.roster = []; T.lu = null; T.rot = []; T.rotI = 0; }
-  L.own = {}; L.free = Object.keys(L.pl); L.sta = {}; L.rest = {}; L.form = {}; L.streak = {}; L.inj = {}; L.stats = {}; L.log = []; L.news = []; L.role = {};
-  if (!(opt && opt.full)) for (const p of Object.values(L.pl)) if (p.kind === 'P' && p.role === '先發') { p.mx = p.ssta = Math.floor(p.mx * 3 * 0.9) / 3; if (p.base) p.base.ssta = p.ssta; }   // 2026/12/12：PVP 先發投手體力 ×0.9（畫面點數無條件捨去）
+  L.own = {}; L.free = Object.keys(L.pl); L.sta = {}; L.rest = {}; L.form = {}; L.streak = {}; L.inj = {}; L.stats = {}; L.log = []; L.news = []; L.role = {}; L.use = {}; L.cons = {};
+  if (opt && opt.full) L.tplFull = 1;   // 2026/12/22：體力統一 60–90，PVP 先發不再打九折（舊存檔換算見 pvpStaFix）
   L.human = -1; L.gm = 1; L.gmY = L.year;
   return L;
 }
-const PVP_KEYS = ['sta', 'rest', 'form', 'streak', 'inj', 'role'];
+const PVP_KEYS = ['sta', 'rest', 'form', 'streak', 'inj', 'role', 'use', 'cons'];
+function pvpStaFix(L, Z) {   // 2026/12/22：舊的 PVP／12 強／WBC 隊伍狀態（體力是舊刻度）換算一次，Z.staV＝2
+  if (!Z || Z.staV === 2) return;
+  for (const id of new Set(Object.keys(Z.sta || {}).concat(Object.keys(Z.ab || {})))) {
+    const b = L.pl[id]; if (!b || b.kind !== 'P' || b.mx0 == null) continue;
+    const old = !L.tplFull && b.role === '先發' ? Math.floor(b.mx0 * 3 * 0.9) / 3 : b.mx0, k = b.mx / Math.max(1e-9, old), a = Z.ab && Z.ab[id];
+    let mx = b.mx;
+    if (a && a.mx != null) { a.mx = r3(Math.min(STA_MAX, Math.max(b.mx, a.mx * k))); a.ssta = a.mx; if (a.base && a.base.ssta != null) a.base.ssta = a.mx; mx = a.mx; }
+    if (Z.sta && Z.sta[id] != null) Z.sta[id] = r3(Math.min(mx, Z.sta[id] * k));
+  }
+  Z.staV = 2;
+}
 /* PVP 一場比賽拆成三步（2026/12/11 主動挑戰制）：
    pvpSetup：建好聯盟和比賽（humanSlots＝哪一隊由玩家親自操作；後台重播與玩家網頁用同一個種子，結果完全一樣）
    pvpFinish：比賽結束後照季賽規則記錄（收入、體力、傷病、手感、成績），寫回兩隊
@@ -2481,6 +2526,7 @@ const PVP_KEYS = ['sta', 'rest', 'form', 'streak', 'inj', 'role'];
 function pvpSetup(tplJSON, X, Y, seed, humanSlots, diff) {
   const L = JSON.parse(tplJSON); L.rng = seed | 0 || 1; L.diff = diff == null ? 2 : diff; L.human = -1;
   const sides = [X, Y], base = {};
+  for (const Z of sides) pvpStaFix(L, Z);
   sides.forEach((Z, k) => {
     const pre = k ? 'b~' : 'a~', m = id => pre + id;
     for (const id of Z.roster) {
@@ -2680,6 +2726,7 @@ function pvpReplay(tplJSON, X, Y, seed, side, log) {
 const PVP_AB = ['sk', 'pw', 'sp', 'ar', 'lo', 'hi', 'er', 'ctl', 'vel', 'mx', 'tb'];
 function pvpTrain(tplJSON, Z) {
   const L = JSON.parse(tplJSON); L.rng = (Z.g || 0) * 7919 + (Z.w || 0) * 31 + String(Z.key || '').length || 1; L.human = -1; L.diff = 1;
+  pvpStaFix(L, Z);
   const T = L.teams[0], base = {}, out = [];
   T.roster = []; T.train = {};
   for (const id of Z.roster || []) {
@@ -2712,7 +2759,7 @@ const api = {
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   PG, potLabel, potCap, inspect, inspLeft, INSP_FEE, INSP_MAX, POT_HALF, tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, growRoom, growInfo, capTbl, BAND, BAND_P, bandProb, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
-  pvpTemplate, staRecover, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
+  pvpTemplate, staRecover, pvpStaFix, staFix, consDays, CONS_MAX, STA_LO, STA_HI, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;

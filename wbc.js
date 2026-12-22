@@ -119,7 +119,7 @@
   }
   function simGame(g) { setOff(g); record(g, S.pvpMatch(tplJ(), T.Z[g.a], T.Z[g.h], g.seed, R => prep(R, g), T.diff)); }
   function restDay(t) {   // 這天沒比賽：投手照季賽恢復體力
-    const Z = T.Z[t], P = tplL().pl, mL = { pl: P, rest: Z.rest, role: Z.role, form: Z.form, own: {}, teams: [], rng: (hash(T.seed + t + T.day) % 2147483646) + 1 };
+    const Z = T.Z[t], P = tplL().pl; S.pvpStaFix(tplL(), Z); Z.use = Z.use || {}; const mL = { pl: P, rest: Z.rest, role: Z.role, form: Z.form, use: Z.use, own: {}, teams: [], rng: (hash(T.seed + t + T.day) % 2147483646) + 1 };
     for (const id of Z.roster) { const p = P[id]; if (!p || p.kind !== 'P') continue;
       Z.rest[id] = (Z.rest[id] || 0) + 1; Z.sta[id] = Math.min(p.mx, (Z.sta[id] == null ? p.mx : Z.sta[id]) + S.staRecover(mL, id)); }
   }
