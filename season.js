@@ -282,6 +282,7 @@ function apply(L) {
     { const p0 = L.pl[id]; if (p0.kind === 'F' && p0.er == null) p0.er = E.erOf(p0); }   // 失誤值寫進聯盟資料（舊存檔第一次讀取時補上，之後訓練、老化都改這個值）
     const q = PL[id] = Object.assign(PL[id] || {}, L.pl[id]); delete q.fsta;
     const f = L.form && L.form[id]; if (f && f.lv !== 3) formFx(q, f.lv - 3);   // 球員狀況只加在比賽用的數值上（球員頁面看的是原始數值）
+    if (q.kind === 'F') ftgFx(q, ftgLv(L, id));   // 野手疲勞（季賽）
   }
 }
 /* ---------- 球員狀況（手感，只在季賽）：1 低潮 … 3 普通 … 5 火燙 ----------
@@ -290,6 +291,15 @@ function apply(L) {
    第 1、5 級：方向自動朝中間，30% 不變、70% 往中間移一級 */
 const FORM_N = ['', '低潮', '手感差', '普通', '手感好', '手感火燙'], FORM_I = ['', '🥶', '😟', '😐', '😊', '🔥'];
 const formOf = (L, id) => (L.form && L.form[id]) || { lv: 3, dir: 1 };
+/* ---------- 野手疲勞（2026/12/22，只在季賽；PVP／12 強／WBC 不用） ----------
+   每場比賽後：先發 +1（先發捕手 +1.5）、替補上場 0、沒上場 −4（最少 0）。
+   疲勞 6／9／12 以上：技巧、力量 −1／−2／−3，跑速 0／−1／−2；每場受傷機會 1%／3%／6%；疲勞 9 以上撲接、盜壘、本壘攻防受傷機會 ×1.5 */
+const FTG_ST = 1, FTG_C = 1.5, FTG_SUB = 0, FTG_RST = 4, FTG_AUTO = 6;   // 2026/12/22 加重版：主力約每 4～5 場休 1 場
+const FTG_LV = [6, 9, 12], FTG_PEN = [[0, 0], [1, 0], [2, 1], [3, 2]], FTG_INJ = [0, 0.01, 0.03, 0.06];
+const ftgOn = L => !!L && L.human !== -1 && !L.pvpT;
+const ftgOf = (L, id) => (ftgOn(L) && L.ftg && L.ftg[id]) || 0;
+const ftgLv = (L, id) => { const f = ftgOf(L, id); return f >= FTG_LV[2] ? 3 : f >= FTG_LV[1] ? 2 : f >= FTG_LV[0] ? 1 : 0; };
+function ftgFx(q, lv) { if (!lv || q.kind !== 'F') return; const [a, b] = FTG_PEN[lv]; q.sk = Math.max(0, q.sk - a); q.pw = Math.max(0, q.pw - a); q.sp = Math.max(0, q.sp - b); }
 function formFx(q, d) {   // d = 等級 − 3（−2…+2）
   if (q.kind === 'F') {
     q.sk = Math.max(0, q.sk + 3 * d); q.pw = Math.max(0, q.pw + 2 * d); q.ar = Math.max(0, q.ar + d); q.sp = Math.max(0, q.sp + d);
@@ -304,6 +314,9 @@ function formFx(q, d) {   // d = 等級 − 3（−2…+2）
 }
 function formStep(L, id, rested) {
   const f = Object.assign({}, formOf(L, id)), r = rnd(L);
+  if (rested && ftgOn(L) && L.pl[id] && L.pl[id].kind === 'F' && f.lv <= 3) {   // 2026/12/22 季賽野手輪休：低潮／手感差 50% 回升一級，普通 25% 變手感好
+    if (r < (f.lv <= 2 ? 0.5 : 0.25)) { f.lv++; f.dir = 1; (L.form = L.form || {})[id] = f; return; }
+  }
   if (f.lv === 1 || f.lv === 5) { f.dir = f.lv === 1 ? 1 : -1; if (r < 0.7) f.lv += f.dir; }
   else { const flip = rested && f.dir < 0 ? 0.4 : 0.2; if (r < flip) f.dir = -f.dir; else if (r < flip + 0.3) f.lv += f.dir; }
   (L.form = L.form || {})[id] = f;
@@ -312,6 +325,12 @@ function formGame(L, s) {   // 一場比賽結束：兩隊全隊判定，沒上�
   s.season.teams.forEach((t, i) => {
     const played = new Set(Object.keys(s.box.bat[i] || {}).concat(Object.keys(s.box.pit[i] || {})).map(String));
     for (const id of L.teams[t].roster) formStep(L, id, !played.has(String(id)));
+    if (ftgOn(L)) {   // 野手疲勞
+      const F = L.ftg = L.ftg || {}, nine = (s.season.nine || [])[i] || [], c = nine[E.SLOTS.indexOf('C')];
+      for (const id of L.teams[t].roster) { if (L.pl[id].kind !== 'F') continue;
+        const v = (F[id] || 0) + (id === c ? FTG_C : nine.includes(id) ? FTG_ST : played.has(String(id)) ? FTG_SUB : -FTG_RST);
+        if (v > 0) F[id] = Math.round(v * 2) / 2; else delete F[id]; }
+    }
   });
   apply(L);
 }
@@ -582,7 +601,7 @@ function startSeason(L) {
   L.form = {}; apply(L);   // 新球季：每個人的狀況重設回普通、朝火燙方向
   L.teams.forEach(T => { for (const k in (T.sub || {})) T.sub[k].until = 0; }); subTick(L);   // 新球季：還在訂閱的情蒐小組重新開始一期
   L.rec = { h1: emptyRec(), h2: emptyRec(), year: emptyRec() };
-  L.stats = {}; L.tstat = {}; L.tstatApx = 0; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {};
+  L.stats = {}; L.tstat = {}; L.tstatApx = 0; L.log = []; L.playoff = null; L.champ = {}; L.relWeek = {}; L.inj = {}; L.ftg = {};
   for (const id in L.pl) if (L.pl[id].kind === 'P') L.sta[id] = L.pl[id].mx;
   for (const T of L.teams) { T.rotI = 0; T.earn = 0; T.spent = 0; }
   if (!L.started) { L.started = true; addNews(L, LUX ? `第 ${L.year} 季開打！選秀時的硬預算 ${curCap(L) - DRAFT_ROOM} 萬取消，改成豪華稅：稅線 ${curCap(L)} 萬、硬上限 ${hardCap(L)} 萬` : `第 ${L.year} 季開打！月薪上限從選秀時的 ${curCap(L) - DRAFT_ROOM} 萬放寬到 ${curCap(L)} 萬`); }
@@ -651,6 +670,7 @@ function buildGame(L, g, humanSlots) {
     const sta0 = s.season.sta0 = s.season.sta0 || {};   // 原始體力點數（畫面上顯示用；比賽內部仍用「能面對幾人」計算）
     cost[sp] = staCost(L, t, sp, true); s.season.sta[sp] = Math.floor(L.sta[sp] / cost[sp]); sta0[sp] = L.sta[sp];
     for (const id of pen) { cost[id] = staCost(L, t, id, false); s.season.sta[id] = Math.floor(L.sta[id] / cost[id]); sta0[id] = L.sta[id]; }
+    if (ftgOn(L)) { const fx = s.season.ftgX = s.season.ftgX || {}; for (const id of T.roster) if (ftgOf(L, id) >= FTG_LV[1]) fx[id] = 1.5; }   // 疲勞 9 以上：撲接、盜壘、本壘攻防受傷 ×1.5
     const c3 = s.season.c3 = s.season.c3 || {};   // 連續第 3 天上場：每位打者多扣 2 點、控球球威 −2（engine.js staUse／fatigue）
     for (const id of [sp].concat(pen)) if (consDays(L, id) === CONS_MAX - 1) c3[id] = 1;
   });
@@ -668,7 +688,7 @@ function autoRest(L, t) { const T = L.teams[t]; return t !== L.human || !T.tac |
    打席期望值（得分價值）：照比賽規則把兩顆骰子 100×100 種結果全算出來——第一顆骰 r1−控球+技巧 落在投手結果表哪一區（三振、四壞、各守位），
    第二顆骰 r2−球威+力量 跟那個守位守備員的範圍比（範圍內出局、低於範圍一壘安打、高於範圍長打、100 以上全壘打），再乘上每種結果的得分價值 */
 const paEV = (b, p, rng) => E.paEV(b, p, rng);
-const formed = (L, id) => { const p = L.pl[id], f = L.form && L.form[id]; if (!f || f.lv === 3) return p; const q = Object.assign({}, p, { tb: p.tb }); formFx(q, f.lv - 3); return q; };   // 套上今天的手感
+const formed = (L, id) => { const p = L.pl[id], f = L.form && L.form[id], fl = p.kind === 'F' ? ftgLv(L, id) : 0; if ((!f || f.lv === 3) && !fl) return p; const q = Object.assign({}, p, { tb: p.tb }); if (f && f.lv !== 3) formFx(q, f.lv - 3); ftgFx(q, fl); return q; };   // 套上今天的手感、疲勞   // 套上今天的手感
 const POS_SHARE = { C: 0.04, '1B': 0.09, '2B': 0.11, '3B': 0.09, SS: 0.11, LF: 0.12, CF: 0.13, RF: 0.12 };   // 大約多少比例的打席會打到這個守位
 function hellLineup(L, t, oppSP, oppT) {
   const T = L.teams[t], bats = T.roster.filter(id => L.pl[id].kind === 'F' && !injured(L, id));
@@ -676,7 +696,8 @@ function hellLineup(L, t, oppSP, oppT) {
   const rng = {}; for (const pos of E.POS) { const f = OF[pos] && L.pl[OF[pos]]; rng[pos] = f ? E.fieldRange(f, pos) : [10, 60]; }
   const ev = {}; for (const id of bats) ev[id] = paEV(formed(L, id), P, rng) * 4.2;   // 一場約 4.2 個打席
   const def = (id, pos) => { if (pos === 'DH') return 0; const q = formed(L, id), [lo, hi] = E.fieldRange(q, pos); return ((hi - lo) - E.errVal({}, q, pos) * 0.4) * 0.028 * POS_SHARE[pos] * 10; };   // 失誤每 1 點約等於守備範圍 0.4 點   // 守備範圍每 1 點一場約少失 0.028×比例 分
-  const tired = id => (L.streak && (L.streak[id] || 0) >= REST_AT ? 0.15 : 0);   // 連續先發太久：小扣分（還是可以上）
+  const weakSP = oppT && oppT.rot && oppT.rot.length > 2 && oppT.rot.slice().sort((a, b) => (L.pl[b].ctl + L.pl[b].vel) - (L.pl[a].ctl + L.pl[a].vel)).indexOf(oppSP) >= 2;   // 對方先發不是前兩號：主力趁這場休
+  const tired = id => ftgOn(L) ? (ftgOf(L, id) >= FTG_LV[0] ? 0.08 * (ftgOf(L, id) - FTG_LV[0] + 1) * (weakSP ? 1.5 : 1) : 0) : (L.streak && (L.streak[id] || 0) >= REST_AT ? 0.15 : 0);   // 疲勞：扣分（季賽看疲勞值，其他看連續先發）
   const val = (id, pos) => ev[id] + def(id, pos) - tired(id) - (pos === 'C' && !L.pl[id].pos.includes('C') ? 99 : 0);
   // 貪婪先排，再用交換／換人局部最佳化
   const field = {}, used = new Set();
@@ -700,7 +721,8 @@ function gameLineup(L, t) {
   const rest = new Set();   // 自動輪休：連續先發 8 場以上的人提早休息，每場最多休 2 位（休最久的先休，板凳要有人能頂）
   if (autoRest(L, t) && L.streak) {
     const free = T.roster.filter(x => L.pl[x].kind === 'F' && !E.SLOTS.some(k => lu.field[k] === x) && !injured(L, x));
-    for (const c of E.SLOTS.map(k => lu.field[k]).filter(id => id && (L.streak[id] || 0) >= REST_AT && !injured(L, id)).sort((a, b) => L.streak[b] - L.streak[a])) {
+    const tv = id => ftgOn(L) ? ftgOf(L, id) : (L.streak[id] || 0), th = ftgOn(L) ? FTG_AUTO : REST_AT;   // 季賽：疲勞 6 以上自動休
+    for (const c of E.SLOTS.map(k => lu.field[k]).filter(id => id && tv(id) >= th && !injured(L, id)).sort((a, b) => tv(b) - tv(a))) {
       if (rest.size >= 2 || rest.size >= free.length) break;
       if (lu.field.C === c && !free.some(x => L.pl[x].pos.includes('C'))) continue;
       rest.add(c); }
@@ -863,11 +885,11 @@ function recordGame(L, s) {
   g.teams.forEach((t, i) => {
     const nine = (s.season.nine || [])[i] || [];
     for (const id of L.teams[t].roster) if (L.pl[id].kind === 'F') L.streak[id] = nine.includes(id) ? (L.streak[id] || 0) + 1 : 0;
-    for (const id of nine) { const k = L.streak[id] || 0; if (k > STREAK_MAX && !injured(L, id) && rnd(L) < Math.min(0.08, 0.01 * (k - STREAK_MAX))) {
+    for (const id of nine) { const k = L.streak[id] || 0, fv = ftgOf(L, id); if (ftgOn(L) ? (FTG_INJ[ftgLv(L, id)] && !injured(L, id) && rnd(L) < FTG_INJ[ftgLv(L, id)]) : (k > STREAK_MAX && !injured(L, id) && rnd(L) < Math.min(0.08, 0.01 * (k - STREAK_MAX)))) {
       const T = L.teams[t]; let r = rnd(L) * 100, d0 = 6; for (let j = 0; j < 6; j++) { r -= [35, 25, 17, 11, 7, 5][j]; if (r < 0) { d0 = j + 1; break; } }
       const n = L.injFix ? 1 : Math.max(0, d0 - (T.fac && T.fac.med ? 1 : 0));
       if (n > 0) L.inj[id] = n; L.streak[id] = 0;
-      addNews(L, `${T.name} ${L.pl[id].n} 連續先發 ${k} 場，體力透支受傷${n > 0 ? `，要休息 ${n} 場` : '（醫療團隊處理後不用休息）'}`, 'bad'); } }
+      addNews(L, `${T.name} ${L.pl[id].n} ${ftgOn(L) ? `疲勞 ${Math.round(fv)}` : `連續先發 ${k} 場`}，體力透支受傷${n > 0 ? `，要休息 ${n} 場` : '（醫療團隊處理後不用休息）'}`, 'bad'); } }
   });
   const item = { cheer: rev.map(r => r.cheer), y: L.year, d: L.day, kind: g.kind, a, h, sc: sc.slice(), w: win, inn: s.result.innings, rev: [rev[0].total, rev[1].total], head: E.news(s).head };
   L.log.unshift(item); if (L.log.length > 300) L.log.length = 300;
@@ -2503,6 +2525,7 @@ function pvpTemplate(seed, opt) {   // opt.full：先發體力不打九折（世
   const L = newLeague({ seed: seed || 20261210, names: TEAM_NAMES, diff: 2, human: 0, preset: true });
   for (const T of L.teams) { T.roster = []; T.lu = null; T.rot = []; T.rotI = 0; }
   L.own = {}; L.free = Object.keys(L.pl); L.sta = {}; L.rest = {}; L.form = {}; L.streak = {}; L.inj = {}; L.stats = {}; L.log = []; L.news = []; L.role = {}; L.use = {}; L.cons = {};
+  L.pvpT = 1;   // PVP／12 強／WBC：沒有野手疲勞
   if (opt && opt.full) L.tplFull = 1;   // 2026/12/22：體力統一 60–90，PVP 先發不再打九折（舊存檔換算見 pvpStaFix）
   L.human = -1; L.gm = 1; L.gmY = L.year;
   return L;
@@ -2759,7 +2782,7 @@ const api = {
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   PG, potLabel, potCap, inspect, inspLeft, INSP_FEE, INSP_MAX, POT_HALF, tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, growRoom, growInfo, capTbl, BAND, BAND_P, bandProb, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
-  pvpTemplate, staRecover, pvpStaFix, staFix, consDays, CONS_MAX, STA_LO, STA_HI, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
+  pvpTemplate, staRecover, pvpStaFix, staFix, consDays, ftgOn, ftgOf, ftgLv, FTG_LV, FTG_PEN, FTG_AUTO, CONS_MAX, STA_LO, STA_HI, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;
