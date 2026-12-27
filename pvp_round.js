@@ -342,18 +342,18 @@ function hbClean(t) {   // 檢查、整理玩家上傳的球隊快照（能力�
    合理成長：技巧／力量／跑速／守備／控球／球威 第 1 季最多 +15，之後每季再 +10；肩力 +5、每季 +2（遊戲裡肩力幾乎不會成長）。
    季數用「年齡比開局大幾歲」來核對（只改季數不改年齡沒用）；新秀、洋將沒有原始資料，用該聯盟最強的原始值當基準。
    另外：3 個以上野手技巧、力量、跑速全部頂到上限，或 3 個以上投手控球、球威都 40，一律視為異常（正常玩 4 季模擬一個都沒有） */
+const HB_MAXY = 5;   // 2026/12/27 修正：「整隊頂滿」只查第 5 季以內（老存檔可能真的練滿）；也拿掉年齡上限（遊戲沒有強制退休）
 const HB_GROW = { sk: [15, 10], pw: [15, 10], sp: [15, 10], rng: [15, 10], ctl: [15, 10], vel: [15, 10], ar: [5, 2] };
 const HB_KN = { 中: '能力', sk: '技巧', pw: '力量', sp: '跑速', ar: '肩力', rng: '守備範圍', ctl: '控球', vel: '球威' };
 function hbSus(t) {   // 回傳異常說明（正常回傳 ''）
   const REF = typeof HB_REF !== 'undefined' ? HB_REF : null, pl = t.pl || [];
   const F = pl.filter(p => p.kind !== 'P'), P = pl.filter(p => p.kind === 'P');
-  if (F.filter(p => p.sk >= 40 && p.pw >= 45 && p.sp >= 90).length >= 3 || P.filter(p => p.ctl >= 40 && p.vel >= 40).length >= 3) return '太多球員所有能力都頂到上限';
-  const old = pl.find(p => +p.age > 45); if (old) return `${old.n} 年齡 ${old.age} 歲不合理`;   // 球員 40 歲前後就退休
   if (!REF) return '';
   const lgs = Object.values(REF), mine = lgs.find(r => r.title === t.lg) || REF.tw, refOf = id => (mine.p[id] ? mine.p : (lgs.find(r => r.p[id]) || {}).p || {})[id];
   const gaps = pl.map(p => { const r = refOf(p.id); return r ? (+p.age || 0) - r[0] : null; }).filter(v => v != null).sort((a, b) => a - b);
   const ageY = gaps.length ? gaps[gaps.length >> 1] + 2 : 1;   // 年齡差的中位數 +1 季，再多給 1 季寬限
   const y = Math.max(1, Math.min(+t.y || 1, ageY));
+  if (y <= HB_MAXY && (F.filter(p => p.sk >= 40 && p.pw >= 45 && p.sp >= 90).length >= 3 || P.filter(p => p.ctl >= 40 && p.vel >= 40).length >= 3)) return '太多球員所有能力都頂到上限';   // 玩很多季的老存檔真的可能練滿，只查前 5 季
   for (const p of pl) {
     const r = refOf(p.id), ks = p.kind === 'P' ? ['ctl', 'vel'] : ['sk', 'pw', 'sp', 'ar', 'rng'];
     ks.forEach((k, i) => { if (t.bad) return; const v = k === 'rng' ? p.hi - p.lo : p[k], b = r ? r[i + 1] : mine.max[k], g = HB_GROW[k], lim = b + g[0] + g[1] * (y - 1);
@@ -365,7 +365,17 @@ function hbSus(t) {   // 回傳異常說明（正常回傳 ''）
 // 已經公布的結果：用存下來的陣容（簡化格式 ['F', 名字, 守位, 技巧, 力量, 跑速, 肩力, 守備, 年齡]／['P', 名字, 控球, 球威, 體力, 年齡, 角色]）找出整隊頂滿的
 function hbSusRow(t) {
   const pl = (t && t.pl) || [], F = pl.filter(r => r[0] === 'F'), P = pl.filter(r => r[0] === 'P');
-  return F.filter(r => r[3] >= 40 && r[4] >= 45 && r[5] >= 90).length >= 3 || P.filter(r => r[2] >= 40 && r[3] >= 40).length >= 3 || pl.some(r => +r[r[0] === 'F' ? 8 : 5] > 45);
+  if (!(+t.y > 0 && +t.y <= HB_MAXY)) return false;
+  return F.filter(r => r[3] >= 40 && r[4] >= 45 && r[5] >= 90).length >= 3 || P.filter(r => r[2] >= 40 && r[3] >= 40).length >= 3;
+}
+// 撤銷系統自動的取消資格（管理員手動取消的保留），照勝率、得失分差、得分重新排名次
+function hbUnDQ(R) {
+  let ch = false; for (const r of R.rows) if (r.dq && r.dq !== '管理員取消資格') { delete r.dq; ch = true; }
+  if (!ch) return false;
+  const pc = r => r.w / Math.max(1, r.w + r.l), ok = R.rows.filter(r => !r.dq), bad = R.rows.filter(r => r.dq);
+  ok.sort((x, y) => pc(y) - pc(x) || (y.rs - y.ra) - (x.rs - x.ra) || y.rs - x.rs);
+  ok.forEach((r, k) => { r.rank = k + 1; r.prize = HB.JOIN + (R.n >= 2 && k < 3 ? HB.PRIZE[k] : 0); });
+  R.rows = ok.concat(bad); return true;
 }
 // 取消資格：那隊排到最後、沒有名次和獎金，其他隊照原本順序往前補，獎金重算（2026/12/27）
 function hbDQ(R, keys, why) {
@@ -429,6 +439,6 @@ function hbRun(S, baseTplJSON, H, day, deadline, now) {
   delete H.entries[day]; delete H.prog;
   return true;
 }
-root.YQPVP = { PVP, HB, hbClean, hbSus, hbSusRow, hbDQ, hbRun, hbSched, betOffer, betPlace, betCheck, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
+root.YQPVP = { PVP, HB, hbClean, hbSus, hbSusRow, hbDQ, hbUnDQ, hbRun, hbSched, betOffer, betPlace, betCheck, runRound, tpDate, tpWeek, dayId, weekId, champOf, rankOf, bayes, oppAdj, oppMul, betterPts, betterPct, betterWins, validateTeam, applyTeam, capLine, budget, stopped, settle, startChallenge, finishChallenge, expire, forfeit, bookGame, autoFill, mulberry, teamOf, eligible };
 if (typeof module !== 'undefined') module.exports = root.YQPVP;
 })(typeof window !== 'undefined' ? window : globalThis);

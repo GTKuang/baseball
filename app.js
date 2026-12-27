@@ -1211,11 +1211,11 @@ function hbClaim(d) {   // 結果裡有這個存檔的名次：把獎金入帳�
   for (const R of d.results) { const r = R.rows.find(x => x.key === d.key && x.hbId === L.hbId); if (!r) continue;
     const old = L.hbGot[R.day], T = myT();
     if (old) {   // 2026/12/27 名次有變（前面有隊伍被取消資格）：補差額；自己被取消就扣回
-      const diff = (r.dq ? 0 : r.prize) - pz(old, R.n); if (!diff || old === r.rank || (old < 0)) continue;
+      const diff = (r.dq ? 0 : r.prize) - (old < 0 ? 0 : pz(old, R.n)); if (!diff || old === r.rank) continue;   // old = -1：之前被取消資格（後來撤銷就補發）
       L.hbGot[R.day] = r.dq ? -1 : r.rank; T.cash = Math.round((T.cash + diff) * 10) / 10; S.finAdd ? S.finAdd(L, L.human, 'i', 'hb', diff) : null; got += diff; continue; }
     L.hbGot[R.day] = r.dq ? -1 : r.rank; if (r.dq) continue; T.cash = Math.round((T.cash + r.prize) * 10) / 10; S.finAdd ? S.finAdd(L, L.human, 'i', 'hb', r.prize) : null; got += r.prize; }
   for (const k of Object.keys(L.hbGot)) if (!d.results.some(R => R.day === k) && Object.keys(L.hbGot).length > 30) delete L.hbGot[k];
-  if (got) { saveL(); toast(got > 0 ? `🏆 霸主挑戰獎金 ${got} 萬入帳！` : `霸主挑戰獎金扣回 ${-got} 萬（陣容數值異常，取消資格）`); }
+  if (got) { saveL(); toast(got > 0 ? `🏆 霸主挑戰獎金 ${got} 萬入帳！` : `霸主挑戰名次調整，獎金扣回 ${-got} 萬`); }
 }
 async function hbLoad(join) {
   const au = hbAuth(); if (!au) return;
