@@ -2463,8 +2463,39 @@ function makeRookies(L, kind) {
     staFix1(L, p); potSet(L, p, potPick(L, POT_ROOKIE), false);
     L.pl[p.id] = p; L.sal[p.id] = p.sal; L.free.push(p.id); ids.push(p.id);
   }
+  legendRookies(L, ids, pot);
   apply(L);
   return ids;
+}
+/* ---------- 傳奇新秀（2026/12/26，只在中職季賽）：每次新秀選秀隨機出現 1 位（30% 機會 2 位）已退休或旅外的本土球星年輕版
+   名單在 legend_data.js（tools/gen_legend.js 產生，巔峰能力已換算成中職刻度）。年輕版：技巧、力量、控球、球威約巔峰七成，跑速、肩力、守備接近巔峰，潛力固定 S（公開）
+   被選走的傳奇在同一份存檔不會再出現；沒人選的會回到名單，之後還有機會出現 */
+const LEG_YOUNG = { sk: 0.7, pw: 0.7, ctl: 0.7, vel: 0.7, sp: 0.95, ar: 0.9, rng: 0.9 }, LEG_N2 = 0.3;
+function legendRookies(L, ids, pot) {
+  const LEG = root.YQ_LEGEND; if (!LEG || !LGX || LGX.id !== 'cpbl') return;
+  const own = L.legOwn = L.legOwn || {};
+  for (const i of L.legUsed || []) if (L.own['LGD' + i] != null) own[i] = 1;   // 被選走過
+  const used = L.legUsed = (L.legUsed || []).filter(i => own[i] || L.pl['LGD' + i]), left = LEG.filter(x => !used.includes(x.id)); if (!left.length) return;
+  const n = Math.min(left.length, 1 + (rnd(L) < LEG_N2 ? 1 : 0)), yr = L.year;
+  for (const x of shuffle(L, left).slice(0, n)) {
+    used.push(x.id); const Y = LEG_YOUNG, id = 'LGD' + x.id;
+    let p;
+    if (x.kind === 'F') {
+      const c = (x.lo + x.hi) / 2, h = (x.hi - x.lo) / 2 * Y.rng;
+      p = { kind: 'F', id, n: x.n, tm: '新秀', pos: x.pos.slice(), sk: Math.max(1, Math.round(x.sk * Y.sk)), pw: Math.max(1, Math.round(x.pw * Y.pw)), sp: Math.max(1, Math.round(x.sp * Y.sp)), ar: Math.max(1, Math.round(x.ar * Y.ar)),
+        lo: Math.max(2, Math.round(c - h)), hi: Math.min(96, Math.round(c + h)), dv: x.dv || 0, b: x.b || 'R', rookie: yr, pot, age: 20, tag: '傳奇新秀', legend: 1, zgen: 1 };
+      p.sc = fScore(p);
+    } else {
+      p = { kind: 'P', id, n: x.n, tm: '新秀', role: x.role || '先發', ty: x.ty, sta: 5, ctl: Math.max(1, Math.round(x.ctl * Y.ctl)), vel: Math.max(1, Math.round(x.vel * Y.vel)),
+        th: x.th || 'R', rookie: yr, pot, age: 20, tag: '傳奇新秀', legend: 1, zgen: 1 };
+      p.tb = JSON.parse(JSON.stringify(x.tb)); p._ctr = 1; p.mx = p.ssta = p.mx0 = x.mx; p.staV = 2;
+      p.sc = pScore(p); p.base = { sc: p.sc, ctl: p.ctl, vel: p.vel, ssta: p.ssta, k: p.tb.K[1] }; p.dctl = 1.07; p.dvel = 2.67;
+    }
+    p.st = starOf(p, p.sc); p.sal = rookieSal(p); p.val = p.sal;
+    potSet(L, p, 4, true);
+    L.pl[id] = p; L.sal[id] = p.sal; L.free.push(id); ids.push(id);
+    addNews(L, `🌟 傳奇新秀登場：年輕的 ${x.n} 出現在這次新秀選秀名單！`);
+  }
 }
 const rookieSal = p => Math.max(10, Math.min(25, Math.round(10 + (p.st - 1) * 5)));   // 新秀合約：10～25 萬
 function setRaise(L, t, id, v) { if (L.phase === 'offseason' && L.off.step === 'raise' && L.teams[t].roster.includes(id)) L.teams[t].raise[id] = v; }
@@ -2782,7 +2813,7 @@ const api = {
   autoLineup, autoRotation, lineupOK, tstatOf, luxTax, luxTaxLine, hardCap, capFor, cashBlock, get LUX() { return LUX; }, fixRoster, release, signFree, rosterReady, buildGame, simGame, recordGame, playDay, humanGame, todaysGames,
   standingsOrder, pct, weekOf, monthOf, applyGameSta, setRaise, raisedSal, payrollAfterRaise, confirmRaises, canStartNext, startNext,
   PG, potLabel, potCap, inspect, inspLeft, INSP_FEE, INSP_MAX, POT_HALF, tiebreakGame, nextStarter, TRADE_CASH, TRADE_MAX, DEADLINE_M, MODE_N, POS_N, monthWeek, dayText, tradeOpen, tradeKey, tradeGain, tradeThr, buildOffer, cashRate, tradeCheck, tradeAsk, offerReply, teamMode, weakSpot, talent, freshTal, FIN_IN, FIN_OUT, CHEER_COST, SCOUT, SCOUT_F, SCOUT_P, sendScout, scoutSign, scoutDrop, FAC, subOK, STA_MAX, STA_SP, STA_RP, STA_MIS, FOCUS_STA, FOCUS_UP, agePct, ageDecline, TRAIN_UP, trainLevel, trainUp, staCost, staNext, lastRole, rotLock, rotSet, BOOST_CAP, growRoom, growInfo, capTbl, BAND, BAND_P, bandProb, FOREIGN_MAX, COACHES, COACH_KIND, COACH_SPEC, coachOf, coachTaken, mgmtFix, foreignCnt, upkeep, buildFac, razeFac, hireCoach, fireCoach, setSpecial, revenueOf, scoreOf, starOf, salOf, autoFix, seasonAwards, AWARD, fixSchedule,
-  pvpTemplate, staRecover, pvpStaFix, staFix, consDays, ftgOn, ftgOf, ftgLv, FTG_LV, FTG_PEN, FTG_AUTO, CONS_MAX, STA_LO, STA_HI, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
+  pvpTemplate, staRecover, pvpStaFix, staFix, consDays, LEG_YOUNG, ftgOn, ftgOf, ftgLv, FTG_LV, FTG_PEN, FTG_AUTO, CONS_MAX, STA_LO, STA_HI, pvpMatch, pvpPayroll, pvpSetup, pvpFinish, pvpReplay, pvpStep, pvpTrain, presetPick,
   LG, NT, TIDX, DIVS, divOf, lgOf, divOrder, divMagic, wcOrder, poName, serWin, DAYS, HALF, WEEK, MAXF, MAXP, MAXT, MINF, MINP, get TGTF() { return TGTF; }, get TGTP() { return TGTP; }, PAY, BONUS, TRAIN_F, TRAIN_P, FORM_N, FORM_I, formOf, TEAM_NAMES, START_CASH
 };
 if (typeof module !== 'undefined') module.exports = api; else root.YQS = api;

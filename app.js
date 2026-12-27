@@ -214,6 +214,9 @@ const TOT = (L, t) => { const n = L.teams[t].roster.length; return `・<span cla
 const tmTag = p => ((p.tm === '洋將' && !S.LG.intl) || p.tm === '新秀') ? p.tm : '';   // MLB 版的國際球員不標國籍
 const FR = p => !!(p && p.fr && !S.LG.intl);
 const UPDATES = [
+  ['2026/12/27', '📢 公告：最近發現台灣霸主挑戰有少數隊伍的陣容數值明顯不合理，疑似修改存檔。霸主挑戰是大家一起比調度、比養成的地方，請各位玩家自律，公平競爭才好玩。系統已加上檢查，數值異常的隊伍會取消資格，謝謝大家的配合'],
+  ['2026/12/27', '中職季賽新增傳奇新秀：每次新秀選秀會隨機出現 1 位（有機會 2 位）已退休或旅外的本土球星年輕版，例如彭政閔、王建民、陳金鋒，20 歲、能力約巔峰七成、潛力固定 S，練起來就是你的王牌；沒人選的會留在自由球員名單。每位傳奇被選走後同一份存檔不會再出現，電腦也會搶。另外選秀、自由球員名單上方新增名字搜尋，輸入「建民」就能找到人'],
+  ['2026/12/26', '台灣霸主挑戰加上防作弊檢查：報名時會跟球員開局的原始能力比對，成長超過合理範圍（例如跑速從 20 變 90），或太多球員所有能力都頂到上限，就不能報名；今天已經報名但數值異常的隊伍，今晚也不會排進賽程。最近幾天已經公布的結果也會重新檢查：整隊能力頂滿的隊伍取消資格，名次和獎金由後面的隊伍往前遞補，已經領過獎金的下次打開霸主挑戰會自動補差額。正常養成的球隊不受影響，如果你覺得被誤判，請用回報功能告訴我們'],
   ['2026/12/22', '季賽新增野手疲勞，板凳更重要：每場先發疲勞 +1（先發捕手 +1.5），替補上場不變，沒上場 −4；主力大約每 4～5 場要休 1 場。疲勞 6 以上技巧、力量 −1，9 以上 −2、跑速 −1，12 以上 −3、跑速 −2；疲勞越高每場越容易受傷（1%／3%／6%），9 以上撲接、盜壘、本壘攻防受傷機會 ×1.5。輪休也會讓手感回升：沒上場的低潮、手感差的野手 50% 回升一級，普通的 25% 變手感好。自動輪休改成疲勞 6 以上休息（剛好不會被扣能力）；電腦也會輪休，強的電腦會挑對方弱的先發那場讓主力休。名單和打序上看得到每個人的疲勞。PVP、12 強、WBC 不受影響'],
   ['2026/12/22', '投手體力大改（季賽、PVP、世界 12 強、WBC）：投手不分先發後援，體力上限統一 60～90（原本的高低照比例換算，存檔裡的體力也一起換算），每位打者都扣 3 點（後援不再扣 9 點），得點圈 +1、專注投球 +2、省力投球 −1、被纏鬥 +3。恢復改成看最近怎麼用：每天 +30，上一場扣超過 45 點的話，超過的部分每多扣 3 點，隔天就少回 3 點（最少 +15）；連續第 3 天上場每位打者多扣 2 點、控球球威 −2，連投 3 天後第 4 天不能上場。PVP 先發投手體力不再打九折'],
   ['2026/12/21', '季賽新增「潛力等級」S／A／B／C／D：每位球員每項能力最多只能練到自己的潛力上限（S＝全聯盟上限、A＝聯盟前 10%、B＝前 25%、C＝前 50%、D＝入團時 +2），練滿新秀不再保證變強。新秀選秀只看得到球探評估的範圍（例如「B～A」），可以花 20 萬考察看真實等級（每次選秀 3 人），入團練滿半季自動揭曉；洋將簽約開箱時揭曉；原有球員依實力和年齡給等級，直接公開。舊存檔會自動補上等級，已經練超過的人不會被扣'],
@@ -1204,10 +1207,15 @@ async function hbCall(body) { const r = await fetch(HB_API, { method: 'POST', he
 function hbClaim(d) {   // 結果裡有這個存檔的名次：把獎金入帳（每天一次）
   const L = G.L; if (!L || !L.hbId || !d || !d.results) return;
   L.hbGot = L.hbGot || {}; let got = 0;
-  for (const R of d.results) { const r = R.rows.find(x => x.key === d.key && x.hbId === L.hbId); if (!r || L.hbGot[R.day]) continue;
-    L.hbGot[R.day] = r.rank; const T = myT(); T.cash = Math.round((T.cash + r.prize) * 10) / 10; S.finAdd ? S.finAdd(L, L.human, 'i', 'hb', r.prize) : null; got += r.prize; }
+  const HBP = (d.prize || [300, 150, 80]), pz = (rank, n) => rank > 0 ? (d.join || 20) + (n >= 2 && rank <= 3 ? HBP[rank - 1] : 0) : 0;
+  for (const R of d.results) { const r = R.rows.find(x => x.key === d.key && x.hbId === L.hbId); if (!r) continue;
+    const old = L.hbGot[R.day], T = myT();
+    if (old) {   // 2026/12/27 名次有變（前面有隊伍被取消資格）：補差額；自己被取消就扣回
+      const diff = (r.dq ? 0 : r.prize) - pz(old, R.n); if (!diff || old === r.rank || (old < 0)) continue;
+      L.hbGot[R.day] = r.dq ? -1 : r.rank; T.cash = Math.round((T.cash + diff) * 10) / 10; S.finAdd ? S.finAdd(L, L.human, 'i', 'hb', diff) : null; got += diff; continue; }
+    L.hbGot[R.day] = r.dq ? -1 : r.rank; if (r.dq) continue; T.cash = Math.round((T.cash + r.prize) * 10) / 10; S.finAdd ? S.finAdd(L, L.human, 'i', 'hb', r.prize) : null; got += r.prize; }
   for (const k of Object.keys(L.hbGot)) if (!d.results.some(R => R.day === k) && Object.keys(L.hbGot).length > 30) delete L.hbGot[k];
-  if (got) { saveL(); toast(`🏆 霸主挑戰獎金 ${got} 萬入帳！`); }
+  if (got) { saveL(); toast(got > 0 ? `🏆 霸主挑戰獎金 ${got} 萬入帳！` : `霸主挑戰獎金扣回 ${-got} 萬（陣容數值異常，取消資格）`); }
 }
 async function hbLoad(join) {
   const au = hbAuth(); if (!au) return;
@@ -1271,8 +1279,8 @@ function vSHb() {
     <span class="mute sm">帳號：${esc(d.name)}</span>
     ${d.list.length ? `<p class="mute sm" style="margin:8px 0 0">已報名：${d.list.map(x => `${esc(x.name)}（${esc(x.acct)}）`).join('、')}</p>` : ''}</div>`;
   const res = (d.results || []).map((R, k) => { const me = R.rows.find(x => x.key === d.key);
-    return `<details ${k === 0 ? 'open' : ''} class="card"><summary><b>${esc(R.day)}</b>：${R.n} 隊、${R.games} 場・冠軍 ${esc(R.rows[0] ? R.rows[0].name : '—')}${me ? `・你第 ${me.rank} 名（+${me.prize} 萬）` : ''}</summary>
-      <div class="scroll"><table class="t"><thead><tr><th>#</th><th class="l">球隊</th><th class="l">帳號</th><th>勝</th><th>敗</th><th>得分</th><th>失分</th><th>獎金</th></tr></thead><tbody>${R.rows.map(r => `<tr class="${r.key === d.key ? 'sel' : ''}"><td>${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td class="l"><a href="#" data-act="hbteam" data-v="${esc(R.day + '|' + r.key)}" title="看陣容">${esc(r.name)} 👁</a> <span class="mute sm">${esc(r.lg)} 第 ${r.y} 季</span></td><td class="l">${esc(r.acct)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.rs}</td><td>${r.ra}</td><td>${r.prize} 萬</td></tr>`).join('')}</tbody></table></div>
+    return `<details ${k === 0 ? 'open' : ''} class="card"><summary><b>${esc(R.day)}</b>：${R.n} 隊、${R.games} 場・冠軍 ${esc(R.rows[0] && !R.rows[0].dq ? R.rows[0].name : '—')}${me ? (me.dq ? '・你被取消資格' : `・你第 ${me.rank} 名（+${me.prize} 萬）`) : ''}</summary>
+      <div class="scroll"><table class="t"><thead><tr><th>#</th><th class="l">球隊</th><th class="l">帳號</th><th>勝</th><th>敗</th><th>得分</th><th>失分</th><th>獎金</th></tr></thead><tbody>${R.rows.map(r => `<tr class="${r.key === d.key ? 'sel' : ''}"><td>${r.dq ? '✖' : r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td><td class="l"><a href="#" data-act="hbteam" data-v="${esc(R.day + '|' + r.key)}" title="看陣容">${esc(r.name)} 👁</a> <span class="mute sm">${esc(r.lg)} 第 ${r.y} 季</span>${r.dq ? ` <b class="neg sm">${esc(r.dq)}</b>` : ''}</td><td class="l">${esc(r.acct)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.rs}</td><td>${r.ra}</td><td>${r.prize} 萬</td></tr>`).join('')}</tbody></table></div>
       ${R.big ? `<p class="mute sm">最多分的一場：${esc(R.big.a)} ${R.big.sc[0]} : ${R.big.sc[1]} ${esc(R.big.h)}</p>` : ''}${hbTeamHTML(R.day)}${hbLeadHTML(R, me)}</details>`; }).join('');
   return intro + joinBox + (d.running ? '<div class="card"><p>⏳ 昨晚的賽事還在後台跑，等一下再來看結果。</p></div>' : '') + (res ? `<h3>最近的結果</h3>${res}` : '<div class="card"><p class="mute">還沒有比賽結果。</p></div>') + `<div class="row" style="margin:10px 0"><button class="ghost" data-act="hbload">🔄 重新整理</button></div>`;
 }
@@ -1331,10 +1339,11 @@ function inspBtn(p) {   // 新秀選秀：花錢考察真實潛力
 }
 function sPoolTable(ids, act, can, extra) {
   const L = G.L;
-  return `<div class="plist">${ids.map(id => { const p = L.pl[id]; return prow(p, { sta: p.kind === 'P' ? SX(p.mx) : null, tag: p.tag === '新秀' ? '・新秀' : '', price: `${L.sal[id]} 萬`, btn: inspBtn(p) + (can(id) ? (G.pickWarn === id && act === 'sdpick' ? `<button class="warn" data-act="${act}" data-v="${id}">確定選？</button>` : `<button class="go" data-act="${act}" data-v="${id}">${extra}</button>`) : '') }); }).join('') || '<p class="mute" style="padding:10px">沒有符合的球員</p>'}</div>`;
+  return `<div class="plist">${ids.map(id => { const p = L.pl[id]; return prow(p, { sta: p.kind === 'P' ? SX(p.mx) : null, tag: p.tag === '新秀' ? '・新秀' : p.legend ? '・🌟傳奇新秀' : '', price: `${L.sal[id]} 萬`, btn: inspBtn(p) + (can(id) ? (G.pickWarn === id && act === 'sdpick' ? `<button class="warn" data-act="${act}" data-v="${id}">確定選？</button>` : `<button class="go" data-act="${act}" data-v="${id}">${extra}</button>`) : '') }); }).join('') || '<p class="mute" style="padding:10px">沒有符合的球員</p>'}</div>`;
 }
 function sFilter(list) {
-  const L = G.L, f = G.sf;
+  const L = G.L, f = G.sf, q = (f.q || '').trim();
+  if (q) return list.filter(id => L.pl[id].n.includes(q)).sort((a, b) => L.pl[b].sc - L.pl[a].sc);   // 2026/12/27 輸入名字找球員：野手投手一起找
   let ids = list.filter(id => L.pl[id].kind === f.kind);
   if (f.pos !== 'all') ids = ids.filter(id => f.kind === 'F' ? L.pl[id].pos.includes(f.pos) : L.pl[id].ty === f.pos);
   const key = { sc: p => -p.sc, sk: p => -p.sk, pw: p => -p.pw, sp: p => -p.sp, ar: p => -p.ar, rng: p => -(p.hi - p.lo), er: p => E.erOf(p), ctl: p => -p.ctl, vel: p => -p.vel, sta: p => -p.mx, sal: p => -G.L.sal[p.id], cheap: p => G.L.sal[p.id] }[f.sort] || (p => -p.sc);
@@ -1344,7 +1353,8 @@ function sFilterBar() {
   const f = G.sf;
   const tys = new Set(Object.values(G.L.pl).filter(p => p.kind === 'P').map(p => p.ty));   // 只列這個球員庫有的類型（新球員庫照 Excel，沒有軟投、精準控球、火球暴投）
   const posOpts = f.kind === 'F' ? ['all'].concat(E.POS) : ['all'].concat(['三振王', '三振型', '火球暴投', '精準控球', '軟投', '滾地球高手', '滾地球', '飛球', '平均'].filter(t => tys.has(t) || f.pos === t));
-  return `<div class="row" style="margin-bottom:8px"><button class="${f.kind === 'F' ? 'go' : ''}" data-act="sfk" data-v="F">野手</button><button class="${f.kind === 'P' ? 'go' : ''}" data-act="sfk" data-v="P">投手</button>
+  return `<div class="row" style="margin-bottom:6px"><input id="sq" type="search" placeholder="🔍 輸入名字找球員" value="${esc(f.q || '')}" aria-label="輸入名字找球員" style="flex:1;min-width:0">${f.q ? '<button data-act="sqx">清除</button>' : ''}</div>
+  <div class="row" style="margin-bottom:8px"><button class="${f.kind === 'F' ? 'go' : ''}" data-act="sfk" data-v="F">野手</button><button class="${f.kind === 'P' ? 'go' : ''}" data-act="sfk" data-v="P">投手</button>
   <select id="ssort" aria-label="排序">${(f.kind === 'F' ? [['sc', '綜合'], ['sk', '技巧'], ['pw', '力量'], ['sp', '跑速'], ['ar', '肩膀'], ['rng', '守備範圍'], ['er', '失誤少'], ['sal', '月薪高到低'], ['cheap', '月薪低到高']] : [['sc', '綜合'], ['ctl', '控球'], ['vel', '球威'], ['sta', '體力'], ['sal', '月薪高到低'], ['cheap', '月薪低到高']]).map(([v, l]) => `<option value="${v}" ${f.sort === v ? 'selected' : ''}>依${l}排序</option>`).join('')}</select></div>
   <div class="fchips" role="group" aria-label="篩選">${posOpts.map(o => `<button class="fchip ${f.pos === o ? 'on' : ''}" data-act="sfpos" data-v="${o}">${o === 'all' ? '全部' : esc(o)}</button>`).join('')}</div>`;
 }
@@ -2164,6 +2174,7 @@ function seasonClick(a, v) {
       if (v === 'yes' && !G.offAsk) { G.offAsk = true; render(); return true; }
       G.offAsk = false; const r = S.offerReply(G.L, v === 'yes'); if (r.err) toast(r.err); else if (r.ok) toast('交易成交！'); saveL(); render(); return true; }
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
+    case 'sqx': G.sf.q = ''; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
     case 'sdpick': {
       if (L.draft.kind === 'main' && G.pickWarn !== v) {   // 高風險的選擇要按兩次
@@ -2554,6 +2565,12 @@ app.addEventListener('click', ev => {
     case 'delbug': delBug(b.dataset.u, b.dataset.t); break;
   }
 });
+app.addEventListener('input', ev => {   // 名字搜尋：打字就篩，重畫後把游標放回去
+  const el = ev.target; if (el.id !== 'sq' || !G.sf || ev.isComposing) return;   // 注音、拼音選字中不重畫
+  G.sf.q = el.value; const pos = el.selectionStart; render();
+  const n = document.getElementById('sq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } }
+});
+app.addEventListener('compositionend', ev => { const el = ev.target; if (el.id === 'sq') el.dispatchEvent(new Event('input', { bubbles: true })); });
 app.addEventListener('change', ev => {
   const el = ev.target;
   if (el.id === 'bkfile' && el.files && el.files[0]) { el.files[0].text().then(t => bkImport(t)); return; }
