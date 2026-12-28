@@ -1379,7 +1379,16 @@ function draftBudget(L, t) {
 }
 function myRosterCard(showRelease) {
   const L = G.L, t = L.human, T = L.teams[t];
-  const ids = T.roster.slice().sort((a, b) => (L.pl[a].kind > L.pl[b].kind ? 1 : -1) || L.pl[b].sc - L.pl[a].sc);
+  const srt = G.rcSort || 'sc', st = id => (L.stats || {})[id] || {};
+  const perf = id => { const p = L.pl[id], x = st(id);   // 本季表現：野手 OPS（10 打數以上），投手 防禦率越低越好（3 局以上）；沒成績排最後
+    if (p.kind === 'P') return x.outs >= 9 ? -E.ern(x) * 27 / x.outs : -999;
+    const n = (x.ab || 0) + (x.bb || 0); return x.ab >= 10 ? (n ? (x.h + (x.bb || 0)) / n : 0) + (x.h + (x.d || 0) + 3 * (x.hr || 0)) / x.ab : -999; };
+  const key = { sc: id => (L.pl[id].st || 0) * 1000 + L.pl[id].sc, sal: id => L.sal[id], perf, age: id => L.pl[id].age || 0 }[srt];
+  const kd = (a, b) => (L.pl[a].kind === L.pl[b].kind ? 0 : L.pl[a].kind === 'F' ? -1 : 1);   // 野手在前（原本少了「一樣」的情況，同類不會照能力排）
+  const ids = T.roster.slice().sort((a, b) => kd(a, b) || key(b) - key(a) || L.pl[b].sc - L.pl[a].sc);
+  const sortBar = `<div class="row" style="gap:4px;margin:6px 0"><span class="mute sm">排序：</span>${[['sc', '能力'], ['sal', '月薪'], ['perf', '本季表現'], ['age', '年齡']].map(([k, n]) => `<button class="sm ${srt === k ? 'go' : 'ghost'}" data-act="rcsort" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const row = id => prow(L.pl[id], { price: `${L.sal[id]} 萬`, ex: `本季：${statBrief(id)}${injTag(id) ? ' ' + injTag(id) : ''}`,   // 2026/12/28 跟其他名單同一種球員列：年齡、潛力、能力、本季成績
+    btn: showRelease ? `<button class="sm" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` : '' });
   return `<div class="card"><h3>我的名單 <span class="mute" style="font-size:14px">野手 ${S.cntK(L, t, 'F')}${LIM('F')}・投手 ${S.cntK(L, t, 'P')}${LIM('P')}${TOT(L, t)}</span></h3>
   <p class="mute">月薪 ${S.payroll(L, t)}／${S.capFor(L, t)} 萬・還能用 ${S.capFor(L, t) - S.payroll(L, t)} 萬</p>
   ${L.phase === 'draft' && L.draft.kind === 'main' ? draftBudget(L, t) : ''}
@@ -1387,7 +1396,7 @@ function myRosterCard(showRelease) {
     const cnt = E.POS.map(q => [q, fs.filter(id => L.pl[id].pos.includes(q)).length]), miss = cnt.filter(([, c]) => !c).map(([q]) => ZH[q]);
     return `<div class="poscov">${cnt.map(([q, c]) => `<span class="${c ? (c === 1 ? 'one' : '') : 'none'}">${ZH[q]} ${c}</span>`).join('')}</div>
     <p class="${miss.length ? 'tired' : 'mute'}" style="margin:4px 0">${miss.length ? `還沒有人守：${miss.join('、')}` : '每個守位都有人了'}</p>`; })()}
-  ${ids.length ? ids.map(id => `<div class="row" style="justify-content:space-between;padding:2px 0"><span><span class="stars">${stars(L.pl[id].st)}</span> ${esc(L.pl[id].n)} <span class="mute">${L.pl[id].kind === 'P' ? esc(L.pl[id].ty) : L.pl[id].pos.join('/')}</span></span><span><span class="num mute">${L.sal[id]} 萬</span>${showRelease ? ` <button class="sm" data-act="srel" data-v="${id}">${G.relPending === id ? '確定釋出？' : '釋出'}</button>` : ''}</span></div>`).join('') : '<span class="mute">尚未選人</span>'}</div>`;
+  ${ids.length ? sortBar + `<div class="plist">${ids.map(row).join('')}</div>` : '<span class="mute">尚未選人</span>'}</div>`;
 }
 function vSDraft() {
   const L = G.L, d = L.draft, me = L.human, myTurn = d.turn === me && !d.done[me];
@@ -2175,6 +2184,7 @@ function seasonClick(a, v) {
       G.offAsk = false; const r = S.offerReply(G.L, v === 'yes'); if (r.err) toast(r.err); else if (r.ok) toast('交易成交！'); saveL(); render(); return true; }
     case 'sfk': G.sf = { kind: v, pos: 'all', sort: 'sc' }; render(); return true;
     case 'sqx': G.sf.q = ''; render(); return true;
+    case 'rcsort': G.rcSort = v; render(); return true;
     case 'sfpos': G.sf.pos = v; render(); return true;
     case 'sdpick': {
       if (L.draft.kind === 'main' && G.pickWarn !== v) {   // 高風險的選擇要按兩次
